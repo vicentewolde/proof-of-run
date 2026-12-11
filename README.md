@@ -1,0 +1,101 @@
+# Run or Pay
+
+**Put money on your running goal. Prove every run with zero knowledge. Your route never leaves your phone.**
+
+Built for the [Build Your Bridge hackathon](https://demo.stellarpassport.xyz/hackathons/build-your-bridge-hackathon)
+(Stellar Chile, Stellar Türkiye, Rise In). Everything runs on Stellar **testnet**.
+
+## The idea
+
+Commitment contracts work: when people put their own money on a habit, they stick to it far more often
+(StepBet reports 73% of players meeting their goal). But today they need a company to hold your money and to see
+your GPS tracks to judge you.
+
+Run or Pay removes both:
+
+1. **Commit.** Set a goal ("10 km between Dec 8 and Dec 20"), stake USDC in a
+   [Trustless Work](https://www.trustlesswork.com) escrow, and choose where it goes if you fail: a cause, or your
+   running club's pool.
+2. **Run and prove.** Upload the GPX your watch or Strava exports. Your browser turns it into a Groth16 proof that
+   says "this run covered *N* meters inside the challenge window and never went faster than the pace limit"
+   without revealing a single GPS point.
+3. **Verify on Stellar.** A Soroban contract verifies the proof with the native BN254 host functions, refuses the
+   same run twice, adds up the meters and marks the challenge **met**.
+4. **Release.** Met: the escrow pays the stake back to the runner. Deadline passed and not met: the stake goes to
+   the cause or the pool.
+
+## What works today
+
+| Piece | Status |
+| --- | --- |
+| ZK circuit (`circuits/run.circom`) | Done: 77,017 constraints, 256 GPS points, Groth16 over BN254 |
+| GPX to circuit input (`circuits/gpx.mjs`) | Done, no dependencies, same code in Node and the browser |
+| Soroban run registry (`contracts/contracts/run-registry`) | Done, 4 tests, deployed to testnet |
+| On-chain verification of a real 10.07 km run | Done ([contract on testnet](https://lab.stellar.org/r/testnet/contract/CDEX6HMZ35POWVDAQH6IDALPEFQNIEPCPOI3FWCMS4JM5WV5GTVKY2UI)) |
+| Trustless Work escrow + judge service | In progress |
+| Web app (create a challenge, prove in the browser, passkeys) | In progress |
+
+Testnet run registry: `CDEX6HMZ35POWVDAQH6IDALPEFQNIEPCPOI3FWCMS4JM5WV5GTVKY2UI`
+
+## How the proof works
+
+Private input: up to 256 points of the run, projected to meters around the start, with their timestamps, plus the
+meters claimed for each segment. The circuit only accepts a segment's meters if they are:
+
+- **no longer than the straight line** between its two points (`d² ≤ dx² + dy²`), and
+- **no faster than the challenge's pace limit** (`10·d ≤ vmax10·dt`), so a car or bike segment adds almost nothing.
+
+It also checks that the run starts and ends inside the challenge window and that time only moves forward.
+
+Public signals: a Poseidon commitment to the points (seeded with the challenge id, so a run counts once and for one
+challenge), the meters proven, the minimum per run, the window, the pace limit and the challenge id.
+
+The contract rebuilds the public signals from the challenge it stores (window, pace limit, id), so a proof cannot be
+replayed in another challenge or window, and a commitment already counted is rejected.
+
+### Honest limits
+
+- The proof shows what the file says, not that the file is genuine. The pace limit and a human witness (a friend or
+  the club, who resolves disputes) are the mitigations.
+- The trusted setup (`run.zkey`) is a single-party hackathon setup on top of a local powers-of-tau. A production
+  version needs a multi-party ceremony.
+- Testnet only.
+
+## Stellar tools used
+
+- **ZK on Soroban**: Groth16 verification with `env.crypto().bn254()` (`g1_msm`, `g1_add`, `pairing_check`).
+- **Trustless Work**: single-release escrow; the judge service approves and releases only when the registry says
+  met, and the dispute resolver sends the stake to the cause or pool after the deadline.
+- **Passkey Kit / smart wallets**: seedless onboarding (Freighter as a fallback).
+
+## Run it yourself
+
+Requirements: Node 20+, Rust with the `wasm32v1-none` target, [Stellar CLI](https://developers.stellar.org/docs/tools/cli),
+circom 2.2 (only to recompile the circuit).
+
+```bash
+# 1. circuit dependencies
+cd circuits && npm install
+
+# 2. the proving key (80 MB) is a release asset, not in git
+curl -L -o build/run.zkey https://github.com/vicentewolde/run-or-pay/releases/download/v0.1-testnet/run.zkey
+sha256sum build/run.zkey   # 640de9a9166677320dfcc8b47a00a372a7b5b345d21f20db8d4aff6ecab3a0f2
+
+# 3. prove the sample 10 km run (about 10 s)
+node prove-node.mjs sample-10k.gpx 1
+
+# 4. contract tests (they verify a real proof)
+cd ../contracts && cargo test
+```
+
+## Layout
+
+```
+circuits/   run.circom, GPX parsing, proving and encoding for Soroban, sample run
+contracts/  Soroban workspace with the run-registry contract
+SPEC.md     plan and decisions (Spanish)
+```
+
+## License
+
+Apache 2.0

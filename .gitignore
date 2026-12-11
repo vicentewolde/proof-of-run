@@ -1,0 +1,11 @@
+.env
+circuits/node_modules/
+circuits/build/*.ptau
+circuits/build/*.wtns
+circuits/build/run_0.zkey
+contracts/target/
+# large or local build outputs: run.zkey ships as a GitHub release asset
+circuits/build/run.zkey
+circuits/build/run.r1cs
+circuits/build/run.sym
+circuits/build/*.log
