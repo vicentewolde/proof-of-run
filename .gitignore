@@ -11,3 +11,7 @@ circuits/build/run.sym
 circuits/build/*.log
 escrow/node_modules/
 circuits/build/e2e.json
+server/node_modules/
+server/data/
+web/node_modules/
+web/dist/

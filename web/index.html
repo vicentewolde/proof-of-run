@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Run or Pay</title>
+  <meta name="description" content="Put money on your running goal. Prove every run with zero knowledge on Stellar.">
+  <meta name="theme-color" content="#14181d">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;800&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500&display=swap">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23ff5a1f'/%3E%3Cpath d='M9 22l5-12 4 7 2-3 3 8' stroke='%23fff' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <script src="/zk/snarkjs.min.js" defer></script>
+</head>
+<body>
+  <header class="top">
+    <div class="wrap top-row">
+      <a class="brand" href="/"><span class="mark">R/P</span> Run or Pay</a>
+      <button id="connect" class="btn ghost">Connect wallet</button>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="hero" id="hero">
+      <p class="kicker">Testnet · Stellar · Zero knowledge</p>
+      <h1>Put money on your running goal.</h1>
+      <p class="lede">Stake USDC, run, and prove every kilometre with a zero-knowledge proof made on your phone.
+        Hit the goal and your stake comes back. Miss it and it goes to a cause or your club. <strong>Your route never leaves your device.</strong></p>
+      <ol class="how">
+        <li><b>Stake</b><span>USDC in a Trustless Work escrow</span></li>
+        <li><b>Run</b><span>upload the GPX from your watch or Strava</span></li>
+        <li><b>Prove</b><span>verified on chain, no GPS revealed</span></li>
+      </ol>
+    </section>
+
+    <div id="notice" class="notice" hidden></div>
+
+    <section id="account" class="card" hidden>
+      <div class="row between">
+        <div>
+          <div class="label">Wallet</div>
+          <div class="mono" id="addr"></div>
+        </div>
+        <div class="right">
+          <div class="label">USDC</div>
+          <div class="big" id="usdc">–</div>
+        </div>
+      </div>
+      <button id="faucet" class="btn small" hidden>Get test USDC</button>
+    </section>
+
+    <section id="mine" hidden>
+      <div class="row between">
+        <h2>Your challenges</h2>
+        <button id="refresh" class="btn link">Refresh</button>
+      </div>
+      <div id="list" class="list"></div>
+    </section>
+
+    <section id="create" class="card" hidden>
+      <h2>New challenge</h2>
+      <form id="form">
+        <fieldset>
+          <legend>Distance</legend>
+          <div class="chips" id="km">
+            <button type="button" data-km="5">5 km</button>
+            <button type="button" data-km="10" class="on">10 km</button>
+            <button type="button" data-km="21.1">21.1 km</button>
+            <button type="button" data-km="42.2">42.2 km</button>
+            <button type="button" data-km="40">40 km total</button>
+          </div>
+          <p class="hint">Add up runs until the deadline. Every run must be at least 1 km.</p>
+        </fieldset>
+        <div class="grid2">
+          <label>Deadline<input type="date" id="deadline" required></label>
+          <label>Stake (USDC)<input type="number" id="amount" min="1" step="1" value="10" required></label>
+        </div>
+        <fieldset>
+          <legend>If you fail, the stake goes to</legend>
+          <div class="seg">
+            <label><input type="radio" name="dest" value="cause" checked> A cause</label>
+            <label><input type="radio" name="dest" value="pool"> My club's pool</label>
+          </div>
+          <select id="cause"></select>
+          <input id="pool" placeholder="Club pool address (G…)" hidden>
+        </fieldset>
+        <details>
+          <summary>Witness and pace limit</summary>
+          <label>Witness (resolves a failed challenge)<input id="witness" placeholder="G…"></label>
+          <label>Fastest allowed pace
+            <select id="pace">
+              <option value="50" selected>3:20 min/km (5.0 m/s)</option>
+              <option value="60">2:47 min/km (6.0 m/s)</option>
+              <option value="42">4:00 min/km (4.2 m/s)</option>
+            </select>
+          </label>
+          <p class="hint">Anything faster than this (a car, a bike) does not add distance.</p>
+        </details>
+        <button class="btn primary wide" id="go">Stake and start</button>
+        <ol class="steps" id="steps" hidden>
+          <li data-s="escrow">Create the escrow</li>
+          <li data-s="fund">Deposit the stake</li>
+          <li data-s="open">Register the challenge on chain</li>
+        </ol>
+      </form>
+    </section>
+
+    <section class="card subtle">
+      <h3>How the proof works</h3>
+      <p>Your browser reads the GPX and builds a Groth16 proof (circom, 77k constraints) that the run covered
+        <i>N</i> metres inside the challenge window without going faster than the pace limit. A Soroban contract verifies it
+        with Stellar's BN254 host functions and refuses the same run twice. Only the proof and a commitment leave your phone.</p>
+      <p class="hint">The first proof downloads an 80 MB proving key; use Wi-Fi.</p>
+    </section>
+  </main>
+
+  <dialog id="prove">
+    <form method="dialog" class="dlg">
+      <h3 id="pTitle">Prove a run</h3>
+      <div id="pBody"></div>
+      <div class="bar" id="pBarWrap" hidden><div id="pBar"></div></div>
+      <p class="hint" id="pStatus"></p>
+      <div class="row end"><button class="btn ghost" id="pClose">Close</button><button class="btn primary" id="pGo" hidden>Prove and submit</button></div>
+    </form>
+  </dialog>
+
+  <footer class="wrap foot">
+    <span>Build Your Bridge hackathon · testnet only</span>
+    <a href="https://github.com/vicentewolde/run-or-pay" target="_blank" rel="noopener">Source</a>
+  </footer>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

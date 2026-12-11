@@ -4,17 +4,13 @@
 // and the witness (dispute resolver) sends the stake to the cause or the club pool.
 //
 //   node judge.mjs <challengeId>     judge one challenge once
-import { execFileSync } from "node:child_process";
 import { approve, cliKey, dispute, getEscrow, parseTerms, release } from "./tw.mjs";
+import { readChallenge, REGISTRY } from "../web/src/registry.js";
 
-export const REGISTRY = process.env.RUN_REGISTRY ?? "CDEX6HMZ35POWVDAQH6IDALPEFQNIEPCPOI3FWCMS4JM5WV5GTVKY2UI";
-const JUDGE_KEY = process.env.JUDGE_KEY ?? "corre-juez";
-
-/** A challenge as the registry stores it (read-only simulation, nothing is sent). */
-export function registryChallenge(id) {
-  const out = execFileSync("stellar", ["contract", "invoke", "--id", REGISTRY, "--source", JUDGE_KEY, "--network", "testnet", "--send=no", "--", "challenge", "--id", String(id)], { encoding: "utf8" });
-  return JSON.parse(out.trim().split("\n").pop());
-}
+export { REGISTRY };
+const JUDGE_KEY = "corre-juez";
+let judgeKp;
+export const judgeKey = () => (judgeKp ??= cliKey(JUDGE_KEY));
 
 /** What the judge should do with this challenge and its escrow, and why. Pure, so it is easy to test. */
 export function decide(c, escrow, judgeAddress, now = Math.floor(Date.now() / 1000)) {
@@ -35,8 +31,8 @@ export function decide(c, escrow, judgeAddress, now = Math.floor(Date.now() / 10
 }
 
 export async function judge(id, log = console.log) {
-  const kp = cliKey(JUDGE_KEY);
-  const c = registryChallenge(id);
+  const kp = judgeKey();
+  const c = await readChallenge(id, kp.publicKey());
   const escrow = await getEscrow(c.escrow);
   const d = decide(c, escrow, kp.publicKey());
   log(`challenge ${id}: ${d.action} (${d.why})`);

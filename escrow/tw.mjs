@@ -20,10 +20,12 @@ export function apiKey() {
 
 /** A keypair from the Stellar CLI's keystore (testnet keys only). */
 export function cliKey(name) {
+  const env = process.env[`SECRET_${name.replace(/-/g, "_").toUpperCase()}`];
+  if (env) return Keypair.fromSecret(env);
   return Keypair.fromSecret(execFileSync("stellar", ["keys", "show", name], { encoding: "utf8" }).trim());
 }
 
-async function call(method, path, body) {
+export async function call(method, path, body) {
   const res = await fetch(TW_API + path, {
     method,
     headers: { "Content-Type": "application/json", "x-api-key": apiKey() },
@@ -59,14 +61,14 @@ const SR = "/escrow/single-release";
  * The challenge's terms are written into the escrow's engagementId (`rop-<goal_m>-<t_start>-<t_end>-<vmax10>-<nonce>`),
  * so the judge can refuse a registry challenge that points at this escrow with easier terms.
  */
-export function challengeEscrow({ terms, nonce = Date.now(), amount, runner, judge, witness }) {
+export function challengeEscrow({ terms, nonce = Date.now(), amount, runner, judge, witness, ifFailed = "the cause or pool chosen by the runner" }) {
   const { goal_m, t_start, t_end, vmax10 } = terms;
   const km = goal_m / 1000, until = new Date(t_end * 1000).toISOString().slice(0, 10);
   return {
     signer: runner,
     engagementId: termsId(terms, nonce),
     title: `Run or Pay: ${km} km by ${until}`,
-    description: `Stake for a Run or Pay challenge: ${km} km by ${until}. Released to the runner when the run registry marks it met; otherwise the witness resolves it to the chosen cause or pool.`,
+    description: `Stake for a Run or Pay challenge: ${km} km by ${until}. Released to the runner when the run registry marks it met; otherwise the witness resolves it to ${ifFailed}.`,
     roles: {
       approver: judge,
       serviceProvider: runner,
