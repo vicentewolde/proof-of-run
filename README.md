@@ -32,7 +32,7 @@ Run or Pay removes both:
 | GPX to circuit input (`circuits/gpx.mjs`) | Done, no dependencies, same code in Node and the browser |
 | Soroban run registry (`contracts/contracts/run-registry`) | Done, 4 tests, deployed to testnet |
 | On-chain verification of a real 10.07 km run | Done ([contract on testnet](https://lab.stellar.org/r/testnet/contract/CDEX6HMZ35POWVDAQH6IDALPEFQNIEPCPOI3FWCMS4JM5WV5GTVKY2UI)) |
-| Trustless Work escrow + judge service | In progress |
+| Trustless Work escrow + judge (`escrow/`) | Done: both endings run end to end on testnet (`node e2e.mjs`), 5 judge tests |
 | Web app (create a challenge, prove in the browser, passkeys) | In progress |
 
 Testnet run registry: `CDEX6HMZ35POWVDAQH6IDALPEFQNIEPCPOI3FWCMS4JM5WV5GTVKY2UI`
@@ -53,12 +53,34 @@ challenge), the meters proven, the minimum per run, the window, the pace limit a
 The contract rebuilds the public signals from the challenge it stores (window, pace limit, id), so a proof cannot be
 replayed in another challenge or window, and a commitment already counted is rejected.
 
+## The escrow and the judge
+
+Each challenge's stake is a Trustless Work **single-release escrow** in USDC:
+
+| Role | Who | Why |
+| --- | --- | --- |
+| receiver, service provider | the runner | the stake can only ever go back to the runner through a release |
+| approver, release signer, platform | the judge service | approves and releases only when the registry says met |
+| dispute resolver | the witness (a friend or the club) | after the deadline, sends the stake to the cause or the pool |
+
+The challenge's terms (goal, window, pace limit) are written into the escrow's `engagementId`, and the judge refuses
+a registry challenge whose terms differ, so a runner cannot point an easier challenge at the same stake.
+
+`escrow/e2e.mjs` runs both endings on testnet:
+
+- **met**: stake 10 USDC, open the challenge, prove the sample 10 km run, the registry marks it met, the judge
+  approves and releases, the runner gets 9.97 USDC back (Trustless Work keeps a 0.3% fee). An easier 1 km challenge
+  pointed at the same escrow is refused.
+- **fail**: stake 10 USDC on a challenge whose deadline passed, the judge opens a dispute, the witness resolves it
+  to the cause, which receives 9.97 USDC.
+
 ### Honest limits
 
 - The proof shows what the file says, not that the file is genuine. The pace limit and a human witness (a friend or
   the club, who resolves disputes) are the mitigations.
 - The trusted setup (`run.zkey`) is a single-party hackathon setup on top of a local powers-of-tau. A production
   version needs a multi-party ceremony.
+- The witness is trusted to resolve a failed challenge to the agreed cause or pool.
 - Testnet only.
 
 ## Stellar tools used
@@ -86,6 +108,10 @@ node prove-node.mjs sample-10k.gpx 1
 
 # 4. contract tests (they verify a real proof)
 cd ../contracts && cargo test
+
+# 5. escrow: judge tests, then both endings on testnet
+#    (needs TW_API_KEY in .env and Stellar CLI testnet keys: corre-juez, run-corredor, run-testigo, run-causa)
+cd ../escrow && npm install && node --test && node e2e.mjs
 ```
 
 ## Layout
@@ -93,6 +119,7 @@ cd ../contracts && cargo test
 ```
 circuits/   run.circom, GPX parsing, proving and encoding for Soroban, sample run
 contracts/  Soroban workspace with the run-registry contract
+escrow/     Trustless Work escrow client, the judge, end-to-end script
 SPEC.md     plan and decisions (Spanish)
 ```
 

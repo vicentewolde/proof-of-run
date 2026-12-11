@@ -9,3 +9,5 @@ circuits/build/run.zkey
 circuits/build/run.r1cs
 circuits/build/run.sym
 circuits/build/*.log
+escrow/node_modules/
+circuits/build/e2e.json
