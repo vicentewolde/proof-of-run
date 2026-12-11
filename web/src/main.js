@@ -3,12 +3,14 @@ import { isAllowed, isConnected, requestAccess, getNetwork, signTransaction } fr
 import { Asset, Horizon, Operation, TransactionBuilder } from "@stellar/stellar-sdk";
 import { circuitInput, parseGpx, summarize } from "../../circuits/gpx.mjs";
 import { encodeProof, encodePublic } from "../../circuits/encode.mjs";
-import { NETWORK, explain, openTx, send } from "./registry.js";
+import { carCheat, CHEAT_SECONDS, HONEST_SECONDS, honestRun } from "../../circuits/samples.mjs";
+import { NETWORK, REGISTRY, explain, openTx, send } from "./registry.js";
 
 const $ = (id) => document.getElementById(id);
 const horizon = new Horizon.Server("https://horizon-testnet.stellar.org");
+const EXPERT = "https://stellar.expert/explorer/testnet";
 const MIN_RUN_M = 1000;
-let me = null, cfg = null, usdc = null;
+let me = null, cfg = null, usdc = null, rows = [];
 
 // ---------- small helpers ----------
 async function api(path, body) {
@@ -17,38 +19,85 @@ async function api(path, body) {
   if (!r.ok) throw new Error(j.error ?? `HTTP ${r.status}`);
   return j;
 }
-function notice(msg, bad = false) {
-  const n = $("notice");
-  n.hidden = !msg;
-  n.className = "notice" + (bad ? " bad" : "");
-  n.textContent = msg ?? "";
-  if (msg) n.scrollIntoView({ behavior: "smooth", block: "nearest" });
-}
 const short = (a) => (a ? `${a.slice(0, 4)}…${a.slice(-4)}` : "");
-const km = (m) => (m / 1000).toLocaleString("en", { maximumFractionDigits: 2 });
-const day = (t) => new Date(t * 1000).toLocaleDateString("en", { month: "short", day: "numeric" });
+const km = (m, d = 1) => (m / 1000).toLocaleString("en", { minimumFractionDigits: 0, maximumFractionDigits: d });
+const day = (t) => new Date(t * 1000).toLocaleDateString("en", { weekday: "short", month: "short", day: "numeric" });
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const money = (n) => Number(n).toLocaleString("en", { maximumFractionDigits: 2 });
+const now = () => Date.now() / 1000;
+function left(tEnd) {
+  const s = tEnd - now();
+  if (s <= 0) return "ended";
+  if (s < 3600) return `${Math.ceil(s / 60)} min left`;
+  if (s < 86400 * 2) return `${Math.round(s / 3600)} h left`;
+  return `${Math.floor(s / 86400)} days left`;
+}
+
+function toast(msg, kind = "", ms = 6000) {
+  const t = document.createElement("div");
+  t.className = `toast ${kind}`;
+  t.innerHTML = `<p>${esc(msg)}</p><button aria-label="Dismiss">✕</button>`;
+  t.querySelector("button").onclick = () => t.remove();
+  $("toasts").append(t);
+  if (ms) setTimeout(() => t.remove(), kind === "bad" ? ms * 2 : ms);
+}
 
 async function sign(xdrText) {
   const r = await signTransaction(xdrText, { networkPassphrase: NETWORK, address: me });
-  if (r.error) throw new Error(r.error.message ?? "signature declined");
+  if (r.error) throw new Error(/reject|declin|denied/i.test(r.error.message ?? "") ? "you declined the signature in Freighter" : r.error.message ?? "signature declined");
   return r.signedTxXdr;
+}
+
+// ---------- the public board (landing) ----------
+function status(c) {
+  if (c.flags?.released) return ["Met · stake returned", "ok"];
+  if (c.flags?.resolved) return ["Missed · stake donated", "bad"];
+  if (c.flags?.disputed) return ["Missed · waiting for witness", "warn"];
+  if (c.met) return ["Goal met · releasing", "ok"];
+  if (now() > c.t_end) return ["Deadline passed", "warn"];
+  return ["Running", "run"];
+}
+
+async function loadBoard() {
+  try {
+    const { stats, rows: recent } = await api("/api/recent");
+    if (!recent.length) return;
+    $("board").hidden = false;
+    $("stats").innerHTML = [
+      ["Challenges", stats.challenges, ""], ["Runs proven", stats.runs, ""],
+      ["Distance proven", km(stats.proven_m, 0), "km"], ["USDC staked", money(stats.staked), ""],
+    ].map(([k, v, u]) => `<div><dt>${k}</dt><dd>${v}${u ? `<small>${u}</small>` : ""}</dd></div>`).join("");
+    $("recent").innerHTML = recent.map((c) => {
+      const [label, cls] = status(c), pct = Math.min(100, (100 * c.proven_m) / c.goal_m);
+      return `<article class="ch mini is-${cls}">
+        <div class="head"><div><div class="goal">${km(c.goal_m)}<small>km</small></div><div class="sub">${short(c.runner)} · ${money(c.amount ?? 0)} USDC · by ${day(c.t_end)}</div></div><span class="tag ${cls}">${label}</span></div>
+        <div class="lane"><i style="width:${pct}%"></i></div>
+        <div class="links"><span>${km(c.proven_m)} of ${km(c.goal_m)} km in ${c.runs} run${c.runs === 1 ? "" : "s"}</span><a href="${EXPERT}/contract/${c.escrow}" target="_blank" rel="noopener">Escrow ↗</a></div>
+      </article>`;
+    }).join("");
+  } catch { /* the board is a nice-to-have */ }
 }
 
 // ---------- wallet ----------
 async function connect() {
-  const c = await isConnected();
-  if (!c.isConnected) return notice("Install Freighter (freighter.app) and switch it to Testnet to use Run or Pay.", true);
+  let c;
+  try { c = await isConnected(); } catch { c = { isConnected: false }; }
+  if (!c.isConnected) {
+    toast("Freighter is not installed in this browser. Install it from freighter.app, switch it to Testnet, then connect.", "bad");
+    $("setup").scrollIntoView({ behavior: "smooth" });
+    return;
+  }
   const a = await requestAccess();
-  if (a.error) return notice(a.error.message ?? "Wallet access declined", true);
+  if (a.error) return toast(a.error.message ?? "Wallet access declined", "bad");
   const n = await getNetwork();
-  if (n.networkPassphrase !== NETWORK) return notice("Switch Freighter to Testnet, then connect again.", true);
+  if (n.networkPassphrase !== NETWORK) return toast("Freighter is on another network. Open Freighter → Settings → Network → Test net, then connect again.", "bad", 0);
   me = a.address;
-  $("connect").textContent = short(me);
-  $("addr").textContent = me;
-  ["account", "mine", "create"].forEach((id) => ($(id).hidden = false));
-  $("hero").classList.add("compact");
-  notice(null);
+  $("landing").hidden = true; $("app").hidden = false;
+  $("connect").hidden = true; $("who").hidden = false;
+  $("whoAddr").textContent = short(me);
+  $("addr").textContent = short(me) + "  ";
+  $("addr").title = `${me} (click to copy)`;
+  window.scrollTo({ top: 0 });
   await Promise.all([balance(), refresh()]);
 }
 
@@ -56,20 +105,22 @@ async function balance() {
   try {
     const acc = await horizon.loadAccount(me);
     const b = acc.balances.find((x) => x.asset_code === "USDC" && x.asset_issuer === cfg.usdc.issuer);
-    usdc = b ? Number(b.balance) : null;
-  } catch { usdc = null; }
-  $("usdc").textContent = usdc == null ? "–" : usdc.toFixed(2);
-  $("faucet").hidden = usdc != null && usdc >= 20;
+    usdc = b ? Number(b.balance) : 0;
+  } catch { usdc = 0; }
+  $("usdc").textContent = money(usdc);
+  $("whoBal").textContent = `${money(usdc)} USDC`;
+  $("faucetBox").hidden = usdc >= 20;
+  updateSummary();
 }
 
 /** Testnet only: friendbot XLM if needed, a USDC trustline, and 50 XLM swapped to USDC on the testnet DEX. */
 async function faucet() {
   const btn = $("faucet");
-  btn.disabled = true;
+  btn.disabled = true; btn.innerHTML = '<span class="spin"></span> Waiting for Freighter…';
   try {
     let acc = await horizon.loadAccount(me).catch(() => null);
     if (!acc) {
-      notice("Funding your testnet account with friendbot…");
+      btn.innerHTML = '<span class="spin"></span> Creating your testnet account…';
       await fetch(`https://friendbot.stellar.org/?addr=${me}`);
       acc = await horizon.loadAccount(me);
     }
@@ -77,119 +128,209 @@ async function faucet() {
     const b = new TransactionBuilder(acc, { fee: "1000", networkPassphrase: NETWORK });
     if (!acc.balances.some((x) => x.asset_code === "USDC" && x.asset_issuer === cfg.usdc.issuer)) b.addOperation(Operation.changeTrust({ asset }));
     b.addOperation(Operation.pathPaymentStrictSend({ sendAsset: Asset.native(), sendAmount: "50", destination: me, destAsset: asset, destMin: "0.0000001", path: [] }));
-    notice("Sign in Freighter: a USDC trustline and 50 test XLM swapped to test USDC.");
+    btn.innerHTML = '<span class="spin"></span> Approve in Freighter…';
     const signed = await sign(b.setTimeout(120).build().toXDR());
+    btn.innerHTML = '<span class="spin"></span> Swapping test XLM for USDC…';
     await horizon.submitTransaction(TransactionBuilder.fromXDR(signed, NETWORK));
-    notice("You have test USDC.");
     await balance();
+    toast(`You have ${money(usdc)} test USDC.`, "ok");
   } catch (e) {
-    notice("Could not get test USDC: " + e.message, true);
-  } finally { btn.disabled = false; }
+    toast("Could not get test USDC: " + e.message, "bad");
+  } finally { btn.disabled = false; btn.textContent = "Get test USDC"; }
 }
 
 // ---------- create a challenge ----------
 let goalKm = 10;
-function setupForm() {
-  $("km").addEventListener("click", (e) => {
-    const b = e.target.closest("button[data-km]");
+const destName = () => {
+  const pool = document.querySelector("input[name=dest]:checked").value === "pool";
+  return pool ? "your club's pool" : $("cause").selectedOptions[0]?.textContent ?? "the cause";
+};
+function chipGroup(id, attr, onPick) {
+  $(id).addEventListener("click", (e) => {
+    const b = e.target.closest(`button[${attr}]`);
     if (!b) return;
-    goalKm = Number(b.dataset.km);
-    [...$("km").children].forEach((x) => x.classList.toggle("on", x === b));
+    [...$(id).querySelectorAll("button")].forEach((x) => x.classList.toggle("on", x === b));
+    onPick(b.getAttribute(attr));
+    updateSummary();
   });
-  const d = new Date(); d.setDate(d.getDate() + 7);
+}
+function setDays(n) {
+  const d = new Date(); d.setDate(d.getDate() + Number(n));
   $("deadline").value = d.toISOString().slice(0, 10);
+}
+function terms() {
+  const end = new Date($("deadline").value + "T23:59:59");
+  return { goal_m: Math.round(goalKm * 1000), t_start: Math.floor(now()) - 60, t_end: Math.floor(end.getTime() / 1000), vmax10: Number($("pace").value) };
+}
+function updateSummary() {
+  const t = terms(), amount = Number($("amount").value) || 0;
+  const valid = Number.isFinite(t.t_end) && t.t_end > now();
+  let html = valid
+    ? `You stake <b>${money(amount)} USDC</b> to run <b>${km(t.goal_m)} km</b> by <b>${day(t.t_end)}</b> (${left(t.t_end)}). Miss it and it goes to <b>${esc(destName())}</b>.`
+    : "Pick a deadline in the future.";
+  if (usdc != null && amount > usdc) html += `<span class="warn">You have ${money(usdc)} USDC. Get test USDC above first.</span>`;
+  $("summary").innerHTML = html;
+  $("go").textContent = amount ? `Stake ${money(amount)} USDC and start` : "Stake and start";
+}
+function setupForm() {
+  chipGroup("km", "data-km", (v) => (goalKm = Number(v)));
+  chipGroup("days", "data-days", setDays);
+  chipGroup("stake", "data-usdc", (v) => ($("amount").value = v));
+  setDays(7);
   $("deadline").min = new Date().toISOString().slice(0, 10);
+  $("deadline").addEventListener("input", () => { $("days").querySelectorAll("button").forEach((x) => x.classList.remove("on")); updateSummary(); });
+  $("amount").addEventListener("input", () => { $("stake").querySelectorAll("button").forEach((x) => x.classList.toggle("on", x.dataset.usdc === $("amount").value)); updateSummary(); });
   $("cause").innerHTML = cfg.causes.map((c) => `<option value="${c.address}">${esc(c.name)}</option>`).join("");
+  $("cause").addEventListener("change", updateSummary);
   $("witness").placeholder = `${short(cfg.witness)} (Run or Pay test witness)`;
   document.querySelectorAll("input[name=dest]").forEach((r) => r.addEventListener("change", () => {
     const pool = document.querySelector("input[name=dest]:checked").value === "pool";
     $("pool").hidden = !pool; $("cause").hidden = pool;
+    updateSummary();
   }));
   $("form").addEventListener("submit", (e) => { e.preventDefault(); create(); });
+  $("newBtn").addEventListener("click", () => showCreate(true));
+  $("closeCreate").addEventListener("click", () => showCreate(false));
+  updateSummary();
+}
+function showCreate(on) {
+  $("create").hidden = !on;
+  $("newBtn").hidden = on;
+  if (on) $("create").scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
-function step(name, state) {
-  $("steps").hidden = false;
-  const li = $("steps").querySelector(`[data-s=${name}]`);
-  li.className = state;
+function step(list, name, state) {
+  const li = $(list).querySelector(`[data-s=${name}]`);
+  if (li) li.className = state;
 }
 
 async function create() {
-  const go = $("go");
   const amount = Number($("amount").value);
   const kind = document.querySelector("input[name=dest]:checked").value;
   const destination = { kind, address: kind === "pool" ? $("pool").value.trim() : $("cause").value };
-  const end = new Date($("deadline").value + "T23:59:59");
-  const terms = { goal_m: Math.round(goalKm * 1000), t_start: Math.floor(Date.now() / 1000) - 60, t_end: Math.floor(end.getTime() / 1000), vmax10: Number($("pace").value) };
-  if (usdc == null || usdc < amount) return notice(`You need ${amount} USDC on testnet. Use "Get test USDC" first.`, true);
-  if (terms.t_end <= terms.t_start) return notice("Pick a deadline in the future.", true);
-  go.disabled = true;
-  $("steps").querySelectorAll("li").forEach((li) => (li.className = ""));
+  const t = terms();
+  if (!(amount > 0)) return toast("Choose a stake.", "bad");
+  if (usdc == null || usdc < amount) return toast(`You need ${amount} USDC on testnet. Use "Get test USDC" first.`, "bad");
+  if (!(t.t_end > t.t_start)) return toast("Pick a deadline in the future.", "bad");
+  if (kind === "pool" && !/^G[A-Z2-7]{55}$/.test(destination.address)) return toast("Paste the club pool's Stellar address (starts with G).", "bad");
+
+  const dlg = $("flow");
+  $("fTitle").textContent = `${km(t.goal_m)} km by ${day(t.t_end)}`;
+  $("fSub").textContent = `Approve each step in Freighter. Your ${money(amount)} USDC goes into a Trustless Work escrow, not to Run or Pay.`;
+  $("fSteps").querySelectorAll("li").forEach((li) => (li.className = ""));
+  $("fDone").hidden = true; $("fClose").hidden = true;
+  dlg.showModal();
+  let cur = "escrow";
   try {
-    step("escrow", "now");
-    const dep = await api("/api/escrow", { runner: me, terms, amount, witness: $("witness").value.trim() || undefined, destination });
+    step("fSteps", "escrow", "now");
+    const dep = await api("/api/escrow", { runner: me, terms: t, amount, witness: $("witness").value.trim() || undefined, destination });
     const created = await api("/api/tw/send", { signedXdr: await sign(dep.unsignedTransaction) });
     const escrow = created.contractId;
     if (!escrow) throw new Error("Trustless Work did not return the escrow address");
-    step("escrow", "done"); step("fund", "now");
+    step("fSteps", "escrow", "done"); cur = "fund"; step("fSteps", "fund", "now");
     const fund = await api("/api/escrow/fund", { contractId: escrow, runner: me, amount });
     await api("/api/tw/send", { signedXdr: await sign(fund.unsignedTransaction) });
-    step("fund", "done"); step("open", "now");
-    const tx = await openTx(me, terms, escrow);
+    step("fSteps", "fund", "done"); cur = "open"; step("fSteps", "open", "now");
+    const tx = await openTx(me, t, escrow);
     const { value: id } = await send(await sign(tx.toXDR()));
     await api("/api/challenges", { id, destination });
-    step("open", "done");
-    notice(`Challenge #${id} is live: ${goalKm} km by ${day(terms.t_end)}, ${amount} USDC at stake. Go run.`);
+    step("fSteps", "open", "done");
+    $("fDone").innerHTML = `<div class="win"><span class="num acc">Go run.</span><p>Challenge #${id} is live. Upload your GPX after each run.</p>
+      <a href="${EXPERT}/contract/${escrow}" target="_blank" rel="noopener">See the escrow on Stellar Expert ↗</a></div>`;
+    $("fDone").hidden = false;
+    showCreate(false);
     await Promise.all([balance(), refresh()]);
   } catch (e) {
-    notice("Could not create the challenge: " + explain(e), true);
-  } finally { go.disabled = false; }
+    step("fSteps", cur, "fail");
+    $("fDone").innerHTML = `<div class="errbox">${esc(explain(e))}</div>`;
+    $("fDone").hidden = false;
+  } finally { $("fClose").hidden = false; }
 }
 
 // ---------- the list ----------
-function status(c) {
-  if (c.flags?.released) return ["Met · stake returned", "ok"];
-  if (c.flags?.resolved) return ["Missed · stake donated", "bad"];
-  if (c.flags?.disputed) return ["Missed · waiting for witness", "warn"];
-  if (c.met) return ["Met · releasing", "ok"];
-  if (Date.now() / 1000 > c.t_end) return ["Deadline passed", "warn"];
-  return ["Running", ""];
+function card(c) {
+  if (c.error) return `<article class="ch"><span class="hint">#${c.id}: ${esc(c.error)}</span></article>`;
+  const [label, cls] = status(c);
+  const pct = Math.min(100, (100 * c.proven_m) / c.goal_m);
+  const mine = c.runner === me, witness = c.witness === me;
+  const canRun = mine && !c.met && !c.flags?.disputed && now() <= c.t_end;
+  const canResolve = witness && c.flags?.disputed && !c.flags?.resolved;
+  const to = c.destination?.kind === "pool" ? "the club pool" : "the cause";
+  let note = "";
+  if (c.flags?.released) note = `<div class="note ok">Goal met. ${money(c.amount)} USDC went back to your wallet (Trustless Work keeps 0.3%).</div>`;
+  else if (c.met) note = `<div class="note ok">Goal met. The judge releases your stake within a minute.</div>`;
+  else if (c.flags?.resolved) note = `<div class="note">The deadline passed. The stake went to ${to}.</div>`;
+  else if (c.flags?.disputed) note = `<div class="note">The deadline passed short of the goal. The witness sends the stake to ${to}.</div>`;
+  return `<article class="ch is-${cls}">
+    <div class="head"><div><div class="goal">${km(c.goal_m)}<small>km</small></div><div class="sub">by ${day(c.t_end)} · ${c.flags?.released || c.flags?.resolved ? "settled" : now() <= c.t_end ? left(c.t_end) : "ended"}</div></div><span class="tag ${cls}">${label}</span></div>
+    <div class="lane" role="progressbar" aria-valuenow="${Math.round(pct)}" aria-valuemin="0" aria-valuemax="100"><i style="width:${pct}%"></i></div>
+    <div class="lane-legend"><span>${km(c.proven_m)} km proven</span><span>${Math.round(pct)}%</span></div>
+    <dl class="meta">
+      <div><dt>Stake</dt><dd>${c.amount != null ? money(c.amount) : "?"} USDC</dd></div>
+      <div><dt>Runs</dt><dd>${c.runs}</dd></div>
+      <div><dt>If missed</dt><dd>${c.destination?.kind === "pool" ? "Club pool" : "Cause"}</dd></div>
+    </dl>
+    ${note}
+    ${canRun ? `<div class="acts">
+      <label class="btn primary">⬆ Upload a run (GPX)<input type="file" accept=".gpx,application/gpx+xml" data-run="${c.id}" hidden></label>
+      <div class="menu"><button class="btn sm" data-menu="${c.id}" aria-haspopup="true">Try a sample</button></div>
+    </div>` : ""}
+    ${canResolve ? `<div class="acts"><button class="btn primary" data-resolve="${c.id}">Send the stake to ${to}</button></div>` : ""}
+    <div class="links"><span>#${c.id}</span>${witness && !mine ? "<span>you are the witness</span>" : ""}<a href="${EXPERT}/contract/${c.escrow}" target="_blank" rel="noopener">Escrow ↗</a><a href="${EXPERT}/contract/${REGISTRY}" target="_blank" rel="noopener">Run registry ↗</a></div>
+  </article>`;
 }
 
 async function refresh() {
   const list = $("list");
-  list.innerHTML = '<p class="hint">Loading…</p>';
+  if (!rows.length) list.innerHTML = '<div class="skeleton"></div>';
   try {
-    const rows = await api(`/api/challenges?address=${me}`);
-    if (!rows.length) { list.innerHTML = '<p class="hint">No challenges yet. Create one below.</p>'; return; }
-    list.innerHTML = rows.map((c) => {
-      if (c.error) return `<div class="ch"><span class="hint">#${c.id}: ${esc(c.error)}</span></div>`;
-      const [label, cls] = status(c);
-      const pct = Math.min(100, (100 * c.proven_m) / c.goal_m);
-      const mine = c.runner === me, witness = c.witness === me;
-      const canRun = mine && !c.met && !c.flags?.disputed && Date.now() / 1000 <= c.t_end;
-      const canResolve = witness && c.flags?.disputed && !c.flags?.resolved;
-      return `<article class="ch">
-        <div class="head"><span class="goal">${km(c.goal_m)} km</span><span class="tag ${cls}">${label}</span></div>
-        <div class="lane" role="progressbar" aria-valuenow="${Math.round(pct)}" aria-valuemin="0" aria-valuemax="100"><i style="width:${pct}%"></i></div>
-        <div class="meta"><span><b>${km(c.proven_m)}</b> km proven in ${c.runs} run${c.runs === 1 ? "" : "s"}</span><span>by <b>${day(c.t_end)}</b></span><span><b>${c.amount ?? "?"}</b> USDC</span><span>#${c.id}</span>${witness && !mine ? "<span>you are the witness</span>" : ""}</div>
-        ${canRun ? `<label class="btn primary">Upload a run (GPX)<input type="file" accept=".gpx,application/gpx+xml" data-run="${c.id}" hidden></label>` : ""}
-        ${canResolve ? `<button class="btn primary" data-resolve="${c.id}">Send the stake to ${c.destination?.kind === "pool" ? "the club pool" : "the cause"}</button>` : ""}
-      </article>`;
-    }).join("");
+    rows = (await api(`/api/challenges?address=${me}`)).filter((c) => c.runner === me || c.witness === me);
+    if (!rows.length) {
+      $("mineTitle").textContent = "Your first challenge";
+      list.innerHTML = "";
+      $("newBtn").hidden = true;
+      showCreate(true);
+      $("closeCreate").hidden = true;
+      return;
+    }
+    $("mineTitle").textContent = "Your challenges";
+    $("closeCreate").hidden = false;
+    if ($("create").hidden) $("newBtn").hidden = false;
+    list.innerHTML = rows.map(card).join("");
   } catch (e) {
-    list.innerHTML = `<p class="hint">Could not load: ${esc(e.message)}</p>`;
+    list.innerHTML = `<div class="errbox">Could not load your challenges: ${esc(e.message)}</div>`;
   }
 }
 
 async function resolve(id, btn) {
-  btn.disabled = true;
+  btn.disabled = true; btn.innerHTML = '<span class="spin"></span> Approve in Freighter…';
   try {
     const r = await api("/api/escrow/resolve", { id, witness: me });
     await api("/api/tw/send", { signedXdr: await sign(r.unsignedTransaction) });
-    notice(`Challenge #${id} settled: the stake went to its destination.`);
+    toast(`Challenge #${id} settled: the stake went to its destination.`, "ok");
     await refresh();
-  } catch (e) { notice("Could not resolve: " + e.message, true); btn.disabled = false; }
+  } catch (e) { toast("Could not resolve: " + explain(e), "bad"); btn.disabled = false; btn.textContent = "Try again"; }
+}
+
+function sampleMenu(btn) {
+  document.querySelector(".menu-list")?.remove();
+  const id = Number(btn.dataset.menu);
+  const m = document.createElement("div");
+  m.className = "menu-list";
+  m.innerHTML = `<button data-sample="honest"><b>An honest 10.2 km run</b><span>6 laps of a park at 5:30 min/km</span></button>
+    <button data-sample="cheat"><b>A cheat: 3 km run + 12 km by car</b><span>See how much the proof accepts</span></button>`;
+  btn.parentElement.append(m);
+  m.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-sample]");
+    if (!b) return;
+    m.remove();
+    const c = rows.find((r) => r.id === id);
+    const cheat = b.dataset.sample === "cheat", secs = cheat ? CHEAT_SECONDS : HONEST_SECONDS;
+    // date it inside the window: ending now if the challenge is old enough, otherwise just after it opened
+    const start = Math.min(Math.max(c.t_start + 60, Math.floor(now()) - secs - 60), c.t_end - secs - 1);
+    proveDialog(id, cheat ? carCheat(start) : honestRun(start), cheat ? "Sample: car cheat" : "Sample: 10.2 km").catch((err) => toast(err.message, "bad"));
+  });
+  setTimeout(() => document.addEventListener("click", function off(e) { if (!m.contains(e.target)) { m.remove(); document.removeEventListener("click", off); } }), 0);
 }
 
 // ---------- proving a run, in the browser ----------
@@ -215,71 +356,105 @@ async function loadZkey(onProgress) {
   return (zkeyBytes = out.subarray(0, got));
 }
 
-async function proveDialog(id, file) {
-  const c = await api(`/api/challenge?id=${id}`);
-  const pts = parseGpx(await file.text());
+async function proveDialog(id, gpxText, source) {
   const dlg = $("prove"), go = $("pGo");
-  $("pTitle").textContent = `Prove a run for #${id}`;
-  $("pBarWrap").hidden = true; $("pStatus").textContent = "";
-  go.hidden = true; go.disabled = false;
+  $("pTitle").textContent = source ?? "Prove a run";
+  $("pBody").innerHTML = '<div class="skeleton" style="height:120px"></div>';
+  $("pSteps").hidden = true; $("pBarWrap").hidden = true; $("pResult").innerHTML = "";
+  $("pSteps").querySelectorAll("li").forEach((li) => (li.className = ""));
+  go.hidden = true; go.disabled = false; $("pClose").textContent = "Close";
   dlg.showModal();
-  if (pts.length < 2) { $("pBody").innerHTML = "<p>That file has no track points with times.</p>"; return; }
+  const c = await api(`/api/challenge?id=${id}`);
+  const pts = parseGpx(gpxText);
+  if (pts.length < 2) { $("pBody").innerHTML = '<div class="errbox">That file has no track points with times. Export the GPX again from Strava (activity → ⋯ → Export GPX).</div>'; return; }
   const s = summarize(pts);
   const inWindow = pts[0].time >= c.t_start && pts[pts.length - 1].time <= c.t_end;
   const { input, provable } = circuitInput(pts, { goal: MIN_RUN_M, tStart: c.t_start, tEnd: c.t_end, vmax10: c.vmax10, challenge: id });
-  const pace = s.paceMinKm ? `${Math.floor(s.paceMinKm)}:${String(Math.round((s.paceMinKm % 1) * 60)).padStart(2, "0")} /km` : "–";
+  const pace = s.paceMinKm ? `${Math.floor(s.paceMinKm)}:${String(Math.round((s.paceMinKm % 1) * 60)).padStart(2, "0")}` : "–";
+  const capped = provable < s.meters * 0.95;
   $("pBody").innerHTML = `<dl class="facts">
-      <div><dt>In the file</dt><dd>${km(s.meters)} km</dd></div>
-      <div><dt>Provable</dt><dd>${km(provable)} km</dd></div>
-      <div><dt>Pace</dt><dd>${pace}</dd></div>
-      <div><dt>Date</dt><dd>${new Date(pts[0].time * 1000).toLocaleString("en", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}</dd></div>
+      <div class="${capped ? "lo" : ""}"><dt>In the file</dt><dd>${km(s.meters, 2)} km</dd></div>
+      <div class="hi"><dt>Provable</dt><dd>${km(provable, 2)} km</dd></div>
+      <div><dt>Avg pace</dt><dd>${pace} /km</dd></div>
+      <div><dt>Started</dt><dd>${new Date(pts[0].time * 1000).toLocaleString("en", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}</dd></div>
     </dl>
-    <p class="hint">Read on this device. Only the proof and a commitment are sent; the route stays here.${provable < s.meters * 0.95 ? " Some of the file does not count: straight-line distance between sampled points, or faster than the pace limit." : ""}</p>`;
-  if (!inWindow) { $("pStatus").textContent = `This run is outside the challenge window (${day(c.t_start)} to ${day(c.t_end)}).`; return; }
-  if (provable < MIN_RUN_M) { $("pStatus").textContent = "A run must prove at least 1 km."; return; }
+    ${capped ? `<div class="warnbox">Only ${km(provable, 2)} of ${km(s.meters, 2)} km counts. Stretches faster than the pace limit (${(c.vmax10 / 10).toFixed(1)} m/s) are capped, and long gaps between points count as a straight line.</div>` : ""}
+    <p class="privacy">Read on this device. Only the proof and a commitment are sent; the route stays here.</p>`;
+  if (!inWindow) { $("pResult").innerHTML = `<div class="errbox">This run is outside the challenge window (${day(c.t_start)} to ${day(c.t_end)}). Only runs after you created the challenge count.</div>`; return; }
+  if (provable < MIN_RUN_M) { $("pResult").innerHTML = '<div class="errbox">A run must prove at least 1 km.</div>'; return; }
   go.hidden = false;
+  go.textContent = `Prove ${km(provable, 2)} km`;
   go.onclick = async (e) => {
     e.preventDefault();
-    go.disabled = true;
-    const bar = $("pBar"), st = $("pStatus");
-    $("pBarWrap").hidden = false;
+    go.disabled = true; go.innerHTML = '<span class="spin"></span> Working…';
+    $("pSteps").hidden = false;
+    let cur = "key";
+    step("pSteps", "read", "done"); step("pSteps", "key", "now");
+    const bar = $("pBar");
     try {
-      const zkey = await loadZkey((f, cached) => { bar.style.width = `${Math.round(f * 100)}%`; st.textContent = cached ? "Loading the proving key…" : `Downloading the proving key (80 MB)… ${Math.round(f * 100)}%`; });
-      st.textContent = "Proving on this device… (10–60 s)";
-      bar.style.width = "100%";
-      await new Promise((r) => setTimeout(r, 50));
+      $("pBarWrap").hidden = false;
+      const zkey = await loadZkey((f, cached) => { bar.style.width = `${Math.round(f * 100)}%`; $("pKey").textContent = cached ? "from this browser's cache" : `downloading 80 MB… ${Math.round(f * 100)}%`; });
+      $("pBarWrap").hidden = true; $("pKey").textContent = "ready";
+      step("pSteps", "key", "done"); cur = "prove"; step("pSteps", "prove", "now");
       const t0 = performance.now();
-      const { proof, publicSignals } = await window.snarkjs.groth16.fullProve(input, "/zk/run.wasm", { type: "mem", data: zkey });
-      st.textContent = `Proved in ${((performance.now() - t0) / 1000).toFixed(1)} s. Verifying on Stellar…`;
-      const r = await api("/api/runs", { id, public: encodePublic(publicSignals), proof: encodeProof(proof) });
-      st.textContent = `Verified on chain: +${km(encodePublic(publicSignals).meters)} km. ${r.challenge.met ? "Goal met! The judge will release your stake." : `${km(r.challenge.proven_m)} of ${km(r.challenge.goal_m)} km.`}`;
-      go.hidden = true;
+      const tick = setInterval(() => ($("pProve").textContent = `in your browser… ${((performance.now() - t0) / 1000).toFixed(0)} s`), 500);
+      await new Promise((r) => setTimeout(r, 60));
+      let res;
+      try { res = await window.snarkjs.groth16.fullProve(input, "/zk/run.wasm", { type: "mem", data: zkey }); } finally { clearInterval(tick); }
+      $("pProve").textContent = `done in ${((performance.now() - t0) / 1000).toFixed(1)} s`;
+      step("pSteps", "prove", "done"); cur = "chain"; step("pSteps", "chain", "now");
+      const pub = encodePublic(res.publicSignals);
+      const r = await api("/api/runs", { id, public: pub, proof: encodeProof(res.proof) });
+      step("pSteps", "chain", "done");
+      const met = r.challenge.met;
+      $("pResult").innerHTML = `<div class="win"><span class="num">+${km(pub.meters, 2)} km</span>
+        <p>${met ? "<b>Goal met!</b> The judge releases your stake within a minute." : `${km(r.challenge.proven_m)} of ${km(r.challenge.goal_m)} km. Keep going.`}</p>
+        <a href="${EXPERT}/tx/${r.hash}" target="_blank" rel="noopener">See the verification on Stellar Expert ↗</a></div>`;
+      go.hidden = true; $("pClose").textContent = "Done";
       refresh();
+      if (met) setTimeout(() => { refresh(); balance(); }, 25_000);
     } catch (err) {
-      st.textContent = "Could not prove this run: " + explain(err);
-      go.disabled = false;
+      step("pSteps", cur, "fail");
+      $("pBarWrap").hidden = true;
+      $("pResult").innerHTML = `<div class="errbox">${esc(explain(err))}</div>`;
+      go.disabled = false; go.textContent = "Try again";
     }
   };
 }
 
 // ---------- boot ----------
 async function boot() {
+  loadBoard();
   cfg = await api("/api/config").catch(() => null);
-  if (!cfg) return notice("The Run or Pay server is not reachable.", true);
+  if (!cfg) return toast("The Run or Pay server is not reachable right now.", "bad", 0);
   setupForm();
+  document.querySelectorAll("[data-connect]").forEach((b) => b.addEventListener("click", connect));
   $("connect").addEventListener("click", connect);
+  $("who").addEventListener("click", () => { $("app").scrollIntoView({ behavior: "smooth" }); });
+  $("addr").addEventListener("click", async () => {
+    try { await navigator.clipboard.writeText(me); toast("Address copied.", "ok", 2000); } catch { toast(me, "", 8000); }
+  });
   $("faucet").addEventListener("click", faucet);
-  $("refresh").addEventListener("click", refresh);
+  $("refresh").addEventListener("click", () => { refresh(); balance(); });
   $("pClose").addEventListener("click", () => $("prove").close());
-  $("list").addEventListener("change", (e) => {
+  $("pX").addEventListener("click", () => $("prove").close());
+  $("fClose").addEventListener("click", () => $("flow").close());
+  $("list").addEventListener("change", async (e) => {
     const inp = e.target.closest("input[data-run]");
-    if (inp?.files?.[0]) proveDialog(Number(inp.dataset.run), inp.files[0]).catch((err) => notice(err.message, true));
+    if (inp?.files?.[0]) {
+      const f = inp.files[0];
+      proveDialog(Number(inp.dataset.run), await f.text(), f.name).catch((err) => toast(err.message, "bad"));
+    }
     if (inp) inp.value = "";
   });
   $("list").addEventListener("click", (e) => {
-    const b = e.target.closest("button[data-resolve]");
-    if (b) resolve(Number(b.dataset.resolve), b);
+    const r = e.target.closest("button[data-resolve]");
+    if (r) return resolve(Number(r.dataset.resolve), r);
+    const m = e.target.closest("button[data-menu]");
+    if (m) sampleMenu(m);
   });
+  // keep "Met · releasing" cards moving while the page is open
+  setInterval(() => { if (me && rows.some((c) => c.met && !c.flags?.released)) { refresh(); balance(); } }, 20_000);
   try { if ((await isConnected()).isConnected && (await isAllowed()).isAllowed) await connect(); } catch { /* not connected yet */ }
 }
 boot();

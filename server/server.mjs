@@ -52,6 +52,7 @@ async function view(id) {
   return { id: Number(id), ...c, amount: e?.amount ?? null, balance: e?.balance ?? null, flags: e?.flags ?? {}, witness: e?.roles?.disputeResolver ?? null, destination: meta?.destination ?? null, judge: d };
 }
 
+let recent = null;
 const api = {
   "GET /api/config": async () => ({
     registry: REGISTRY, judge: judgeKey().publicKey(), witness: WITNESS, causes: CAUSES, usdc: { code: "USDC", issuer: USDC.getIssuer() }, maxStake: MAX_STAKE,
@@ -98,6 +99,7 @@ const api = {
     need(destination && isG(destination.address), "destination required");
     db.challenges[id] = { escrow: c.escrow, runner: c.runner, destination, at: new Date().toISOString() };
     save();
+    recent = null;
     return view(id);
   },
 
@@ -107,6 +109,22 @@ const api = {
     const out = [];
     for (const id of ids.sort((a, b) => b - a).slice(0, 30)) out.push(await view(id).catch((e) => ({ id: Number(id), error: e.message })));
     return out.filter((x) => !who || x.runner === who || x.witness === who);
+  },
+
+  /** The public board for visitors without a wallet: totals and the latest challenges, cached for a minute. */
+  "GET /api/recent": async () => {
+    if (recent && Date.now() - recent.at < 60_000) return recent.out;
+    const rows = [];
+    for (const id of Object.keys(db.challenges).sort((a, b) => b - a).slice(0, 12)) {
+      const v = await view(id).catch(() => null);
+      if (v) rows.push({ id: v.id, runner: v.runner, goal_m: v.goal_m, proven_m: v.proven_m, runs: v.runs, t_end: v.t_end, met: v.met, amount: v.amount, flags: v.flags, escrow: v.escrow });
+    }
+    const out = {
+      stats: { challenges: rows.length, proven_m: rows.reduce((a, r) => a + r.proven_m, 0), staked: rows.reduce((a, r) => a + Number(r.amount ?? 0), 0), runs: rows.reduce((a, r) => a + r.runs, 0) },
+      rows: rows.slice(0, 6),
+    };
+    recent = { at: Date.now(), out };
+    return out;
   },
 
   "GET /api/challenge": async (_b, q) => view(Number(q.get("id"))),
@@ -121,6 +139,7 @@ const api = {
     tx.sign(kp);
     const r = await send(tx.toXDR());
     judgeSoon(id);
+    recent = null;
     return { hash: r.hash, challenge: r.value };
   },
 
@@ -151,6 +170,9 @@ async function judgeAll() {
   }
 }
 setInterval(judgeAll, 30_000);
+// keep the public board warm so the landing page loads it at once
+setInterval(() => api["GET /api/recent"]().catch(() => {}), 50_000);
+setTimeout(() => api["GET /api/recent"]().catch(() => {}), 2_000);
 
 function serveFile(res, file) {
   if (!existsSync(file) || !statSync(file).isFile()) return false;

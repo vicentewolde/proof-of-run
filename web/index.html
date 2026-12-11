@@ -4,129 +4,242 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Run or Pay</title>
-  <meta name="description" content="Put money on your running goal. Prove every run with zero knowledge on Stellar.">
+  <meta name="description" content="Put money on your running goal. Prove every run with zero knowledge on Stellar. Your route never leaves your device.">
   <meta name="theme-color" content="#14181d">
+  <meta property="og:title" content="Run or Pay">
+  <meta property="og:description" content="Stake USDC on your running goal. Prove each run with a zero-knowledge proof on Stellar.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;800&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500&display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500&display=swap">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23ff5a1f'/%3E%3Cpath d='M9 22l5-12 4 7 2-3 3 8' stroke='%23fff' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
   <script src="/zk/snarkjs.min.js" defer></script>
 </head>
 <body>
   <header class="top">
     <div class="wrap top-row">
-      <a class="brand" href="/"><span class="mark">R/P</span> Run or Pay</a>
-      <button id="connect" class="btn ghost">Connect wallet</button>
+      <a class="brand" href="/" aria-label="Run or Pay, home"><span class="mark" aria-hidden="true">
+        <svg viewBox="0 0 32 32" width="26" height="26"><rect width="32" height="32" rx="7" fill="currentColor"/><path d="M9 22l5-12 4 7 2-3 3 8" stroke="#fff" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </span>Run or Pay</a>
+      <div class="top-right">
+        <span class="net" title="Everything runs on Stellar testnet with test USDC">Testnet</span>
+        <button id="connect" class="btn dark">Connect wallet</button>
+        <button id="who" class="who" hidden aria-label="Your wallet"><span class="dot"></span><span id="whoAddr"></span><span class="who-bal" id="whoBal"></span></button>
+      </div>
     </div>
   </header>
 
-  <main class="wrap">
-    <section class="hero" id="hero">
-      <p class="kicker">Testnet · Stellar · Zero knowledge</p>
-      <h1>Put money on your running goal.</h1>
-      <p class="lede">Stake USDC, run, and prove every kilometre with a zero-knowledge proof made on your phone.
-        Hit the goal and your stake comes back. Miss it and it goes to a cause or your club. <strong>Your route never leaves your device.</strong></p>
+  <!-- ============ Landing: what visitors see before connecting ============ -->
+  <main id="landing">
+    <section class="hero wrap">
+      <div class="hero-copy">
+        <p class="kicker">Stellar · Zero knowledge · Trustless Work</p>
+        <h1>Put money on <span class="hl">your run.</span></h1>
+        <p class="lede">Stake USDC on a running goal. Prove every kilometre with a zero-knowledge proof made on your device.
+          Hit the goal and the stake comes back. Miss it and it goes to a cause or your club.</p>
+        <div class="cta">
+          <button class="btn primary big" data-connect>Connect Freighter</button>
+          <a class="btn ghost big" href="#how">How it works</a>
+        </div>
+        <p class="fine">Testnet demo. The app gives you test USDC, and you can try it with a sample run if you have not run yet.</p>
+      </div>
+      <div class="hero-art" aria-hidden="true">
+        <div class="bib tilt">
+          <span class="pin tl"></span><span class="pin tr"></span><span class="pin bl"></span><span class="pin br"></span>
+          <div class="bib-top"><span>Run or Pay</span><span>Dec 18</span></div>
+          <div class="bib-num">10<small>km</small></div>
+          <div class="lane"><i style="width:72%"></i></div>
+          <div class="bib-foot"><span><b>7.2</b> of 10 km proven</span><span><b>10</b> USDC</span></div>
+        </div>
+        <div class="stamp">Proof verified<br>on Stellar</div>
+      </div>
+    </section>
+
+    <section class="wrap board" id="board" hidden>
+      <div class="sec-head"><h2>Live on testnet</h2><span class="live"><span class="dot"></span>updated every minute</span></div>
+      <dl class="stats" id="stats"></dl>
+      <div class="list" id="recent"></div>
+    </section>
+
+    <section class="wrap how-sec" id="how">
+      <h2>How it works</h2>
       <ol class="how">
-        <li><b>Stake</b><span>USDC in a Trustless Work escrow</span></li>
-        <li><b>Run</b><span>upload the GPX from your watch or Strava</span></li>
-        <li><b>Prove</b><span>verified on chain, no GPS revealed</span></li>
+        <li><span class="n">01</span><b>Stake</b><p>Pick a distance and a deadline. Your USDC goes into a Trustless Work escrow, not to us.</p></li>
+        <li><span class="n">02</span><b>Run</b><p>With any watch or phone. Export the GPX from Strava, Garmin or your watch.</p></li>
+        <li><span class="n">03</span><b>Prove</b><p>Your browser turns the route into a proof. A Soroban contract checks it. The route never leaves.</p></li>
+        <li><span class="n">04</span><b>Settle</b><p>Goal met: the stake comes back. Deadline missed: it goes to the cause or club you chose.</p></li>
       </ol>
     </section>
 
-    <div id="notice" class="notice" hidden></div>
-
-    <section id="account" class="card" hidden>
-      <div class="row between">
-        <div>
-          <div class="label">Wallet</div>
-          <div class="mono" id="addr"></div>
-        </div>
-        <div class="right">
-          <div class="label">USDC</div>
-          <div class="big" id="usdc">–</div>
-        </div>
+    <section class="wrap split">
+      <div class="panel">
+        <p class="kicker">What leaves your device</p>
+        <h3>The proof, not the map</h3>
+        <ul class="ticks">
+          <li class="no">GPS points, your home, your usual route</li>
+          <li class="yes">A 256-byte Groth16 proof</li>
+          <li class="yes">The distance it proves, and a commitment to the file</li>
+        </ul>
       </div>
-      <button id="faucet" class="btn small" hidden>Get test USDC</button>
+      <div class="panel dark">
+        <p class="kicker">What a cheat gets</p>
+        <h3>A car does not count</h3>
+        <div class="cheat">
+          <div><span class="label">The file says</span><span class="num strike">15.0 km</span></div>
+          <div><span class="label">The proof accepts</span><span class="num acc">7.3 km</span></div>
+        </div>
+        <p class="small">3 km jogged plus 12 km driven. Distance above the pace limit is capped, and the same run never counts twice.</p>
+      </div>
     </section>
 
-    <section id="mine" hidden>
-      <div class="row between">
-        <h2>Your challenges</h2>
-        <button id="refresh" class="btn link">Refresh</button>
+    <section class="wrap setup" id="setup">
+      <h2>Try it in two minutes</h2>
+      <ol class="setup-steps">
+        <li><b>Install Freighter</b><span>The Stellar wallet extension for Chrome, Brave or Firefox. <a href="https://www.freighter.app" target="_blank" rel="noopener">freighter.app ↗</a></span></li>
+        <li><b>Switch it to Testnet</b><span>In Freighter: Settings → Network → Test net.</span></li>
+        <li><b>Connect and get test USDC</b><span>One click; it is free test money.</span></li>
+      </ol>
+      <button class="btn primary big" data-connect>Connect Freighter</button>
+    </section>
+  </main>
+
+  <!-- ============ App: after connecting ============ -->
+  <main id="app" class="wrap" hidden>
+    <section class="account">
+      <div class="acc-main">
+        <div>
+          <div class="label">Your wallet</div>
+          <button class="addr" id="addr" title="Copy address"></button>
+        </div>
+        <div class="acc-bal">
+          <div class="label">Balance</div>
+          <div class="bal-big"><span id="usdc">–</span> <small>USDC</small></div>
+        </div>
+      </div>
+      <div class="faucet" id="faucetBox" hidden>
+        <p>You need test USDC to stake. Get 100+ for free: one signature in Freighter.</p>
+        <button id="faucet" class="btn primary">Get test USDC</button>
+      </div>
+    </section>
+
+    <section id="mine">
+      <div class="sec-head">
+        <h2 id="mineTitle">Your challenges</h2>
+        <div class="row"><button id="refresh" class="btn link" aria-label="Refresh">↻ Refresh</button><button id="newBtn" class="btn dark">+ New challenge</button></div>
       </div>
       <div id="list" class="list"></div>
     </section>
 
-    <section id="create" class="card" hidden>
-      <h2>New challenge</h2>
-      <form id="form">
-        <fieldset>
-          <legend>Distance</legend>
+    <section id="create" class="card create" hidden>
+      <div class="sec-head"><h2>New challenge</h2><button type="button" class="btn link" id="closeCreate">Cancel</button></div>
+      <form id="form" novalidate>
+        <div class="field">
+          <div class="field-l">Distance</div>
           <div class="chips" id="km">
             <button type="button" data-km="5">5 km</button>
             <button type="button" data-km="10" class="on">10 km</button>
-            <button type="button" data-km="21.1">21.1 km</button>
-            <button type="button" data-km="42.2">42.2 km</button>
-            <button type="button" data-km="40">40 km total</button>
+            <button type="button" data-km="21.1">Half · 21.1</button>
+            <button type="button" data-km="42.2">Marathon · 42.2</button>
+            <button type="button" data-km="50">50 km total</button>
           </div>
-          <p class="hint">Add up runs until the deadline. Every run must be at least 1 km.</p>
-        </fieldset>
-        <div class="grid2">
-          <label>Deadline<input type="date" id="deadline" required></label>
-          <label>Stake (USDC)<input type="number" id="amount" min="1" step="1" value="10" required></label>
+          <p class="hint">Add up as many runs as you like before the deadline. Each run counts from 1 km.</p>
         </div>
-        <fieldset>
-          <legend>If you fail, the stake goes to</legend>
-          <div class="seg">
-            <label><input type="radio" name="dest" value="cause" checked> A cause</label>
-            <label><input type="radio" name="dest" value="pool"> My club's pool</label>
+        <div class="field">
+          <div class="field-l">Deadline</div>
+          <div class="chips" id="days">
+            <button type="button" data-days="3">3 days</button>
+            <button type="button" data-days="7" class="on">1 week</button>
+            <button type="button" data-days="14">2 weeks</button>
+            <button type="button" data-days="30">1 month</button>
+            <input type="date" id="deadline" aria-label="Deadline date">
           </div>
-          <select id="cause"></select>
-          <input id="pool" placeholder="Club pool address (G…)" hidden>
-        </fieldset>
+        </div>
+        <div class="field">
+          <div class="field-l">Stake</div>
+          <div class="chips" id="stake">
+            <button type="button" data-usdc="5">5</button>
+            <button type="button" data-usdc="10" class="on">10</button>
+            <button type="button" data-usdc="25">25</button>
+            <button type="button" data-usdc="50">50</button>
+            <label class="custom">USDC <input type="number" id="amount" min="1" max="1000" step="1" value="10" inputmode="numeric"></label>
+          </div>
+        </div>
+        <div class="field">
+          <div class="field-l">If you miss it, the stake goes to</div>
+          <div class="seg" role="radiogroup">
+            <label><input type="radio" name="dest" value="cause" checked><span>A cause</span></label>
+            <label><input type="radio" name="dest" value="pool"><span>My club's pool</span></label>
+          </div>
+          <select id="cause" aria-label="Cause"></select>
+          <input id="pool" placeholder="Club pool address (G…)" hidden aria-label="Club pool address">
+        </div>
         <details>
-          <summary>Witness and pace limit</summary>
-          <label>Witness (resolves a failed challenge)<input id="witness" placeholder="G…"></label>
+          <summary>Advanced: witness and pace limit</summary>
+          <label>Witness: who sends a missed stake to its destination<input id="witness" placeholder="G…"></label>
           <label>Fastest allowed pace
             <select id="pace">
-              <option value="50" selected>3:20 min/km (5.0 m/s)</option>
-              <option value="60">2:47 min/km (6.0 m/s)</option>
-              <option value="42">4:00 min/km (4.2 m/s)</option>
+              <option value="50" selected>3:20 min/km (5.0 m/s), for most runners</option>
+              <option value="60">2:47 min/km (6.0 m/s), for fast runners</option>
+              <option value="42">4:00 min/km (4.2 m/s), stricter</option>
             </select>
           </label>
-          <p class="hint">Anything faster than this (a car, a bike) does not add distance.</p>
+          <p class="hint">Distance covered faster than this (a car, a bike) is capped, so it adds nothing.</p>
         </details>
+        <div class="summary" id="summary"></div>
         <button class="btn primary wide" id="go">Stake and start</button>
-        <ol class="steps" id="steps" hidden>
-          <li data-s="escrow">Create the escrow</li>
-          <li data-s="fund">Deposit the stake</li>
-          <li data-s="open">Register the challenge on chain</li>
-        </ol>
+        <p class="hint center">Freighter asks you to sign 3 times: create the escrow, deposit the stake, register the challenge.</p>
       </form>
     </section>
 
-    <section class="card subtle">
-      <h3>How the proof works</h3>
-      <p>Your browser reads the GPX and builds a Groth16 proof (circom, 77k constraints) that the run covered
-        <i>N</i> metres inside the challenge window without going faster than the pace limit. A Soroban contract verifies it
-        with Stellar's BN254 host functions and refuses the same run twice. Only the proof and a commitment leave your phone.</p>
-      <p class="hint">The first proof downloads an 80 MB proving key; use Wi-Fi.</p>
+    <section class="explain">
+      <details>
+        <summary>How the proof works</summary>
+        <p>Your browser reads the GPX and builds a Groth16 proof (circom, 77k constraints) that the run covered <i>N</i> metres
+          inside the challenge window without going faster than the pace limit. A Soroban contract verifies it with Stellar's
+          BN254 host functions and refuses the same run twice. Only the proof and a commitment leave your device.</p>
+        <p class="hint">The first proof downloads an 80 MB proving key (kept in the browser cache after that). Use Wi-Fi.</p>
+      </details>
     </section>
   </main>
 
-  <dialog id="prove">
-    <form method="dialog" class="dlg">
-      <h3 id="pTitle">Prove a run</h3>
-      <div id="pBody"></div>
-      <div class="bar" id="pBarWrap" hidden><div id="pBar"></div></div>
-      <p class="hint" id="pStatus"></p>
-      <div class="row end"><button class="btn ghost" id="pClose">Close</button><button class="btn primary" id="pGo" hidden>Prove and submit</button></div>
-    </form>
+  <!-- Signing three transactions to open a challenge -->
+  <dialog id="flow" class="sheet">
+    <div class="dlg">
+      <h3 id="fTitle">Starting your challenge</h3>
+      <p class="hint" id="fSub">Approve each step in Freighter.</p>
+      <ol class="stepper" id="fSteps">
+        <li data-s="escrow"><b>Create the escrow</b><span>Trustless Work contract with your terms</span></li>
+        <li data-s="fund"><b>Deposit the stake</b><span>USDC moves into the escrow</span></li>
+        <li data-s="open"><b>Register on chain</b><span>The run registry starts counting</span></li>
+      </ol>
+      <div id="fDone" hidden></div>
+      <div class="row end"><button class="btn primary" id="fClose" hidden>Done</button></div>
+    </div>
   </dialog>
 
-  <footer class="wrap foot">
-    <span>Build Your Bridge hackathon · testnet only</span>
-    <a href="https://github.com/vicentewolde/run-or-pay" target="_blank" rel="noopener">Source</a>
+  <!-- Proving a run -->
+  <dialog id="prove" class="sheet">
+    <div class="dlg">
+      <div class="row between"><h3 id="pTitle">Prove a run</h3><button class="x" id="pX" aria-label="Close">✕</button></div>
+      <div id="pBody"></div>
+      <ol class="stepper compact" id="pSteps" hidden>
+        <li data-s="read"><b>Read the route on this device</b></li>
+        <li data-s="key"><b>Proving key</b><span id="pKey">80 MB, once</span></li>
+        <li data-s="prove"><b>Make the proof</b><span id="pProve">in your browser</span></li>
+        <li data-s="chain"><b>Verify on Stellar</b><span>Soroban run registry</span></li>
+      </ol>
+      <div class="bar" id="pBarWrap" hidden><div id="pBar"></div></div>
+      <div id="pResult"></div>
+      <div class="row end"><button class="btn ghost" id="pClose">Close</button><button class="btn primary" id="pGo" hidden>Prove and submit</button></div>
+    </div>
+  </dialog>
+
+  <div class="toasts" id="toasts" aria-live="polite"></div>
+
+  <footer class="foot">
+    <div class="wrap foot-row">
+      <span>Run or Pay · Build Your Bridge hackathon · testnet only</span>
+      <span class="row"><a href="https://github.com/vicentewolde/run-or-pay" target="_blank" rel="noopener">Source ↗</a></span>
+    </div>
   </footer>
   <script type="module" src="/src/main.js"></script>
 </body>
