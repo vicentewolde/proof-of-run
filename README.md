@@ -2,7 +2,7 @@
 
 **Put money on your running goal. Prove every run with zero knowledge. Your route never leaves your phone.**
 
-**Live demo (testnet):** https://dell-t3600.taila131c0.ts.net:10000/ · needs [Freighter](https://freighter.app) on Testnet; the app gives you test USDC.
+**Live demo (testnet):** https://dell-t3600.taila131c0.ts.net:10000/ · needs [Varial](https://varialwallet.com) (formerly Freighter) on Testnet; the app gives you test USDC.
 
 Built for the [Build Your Bridge hackathon](https://demo.stellarpassport.xyz/hackathons/build-your-bridge-hackathon)
 (Stellar Chile, Stellar Türkiye, Rise In). Everything runs on Stellar **testnet**.
@@ -36,7 +36,7 @@ Run or Pay removes both:
 | On-chain verification of a real 10.07 km run | Done ([contract on testnet](https://lab.stellar.org/r/testnet/contract/CDEX6HMZ35POWVDAQH6IDALPEFQNIEPCPOI3FWCMS4JM5WV5GTVKY2UI)) |
 | Trustless Work escrow + judge (`escrow/`) | Done: both endings run end to end on testnet (`node e2e.mjs`), 5 judge tests |
 | Web app (`web/`) + server (`server/`) | Done: create a challenge in three wallet signatures, test USDC, prove a GPX in the browser (~10 s on a laptop), judge every 30 s; both endings run through the API (`server/flow.mjs`) |
-| Passkey onboarding | Not yet: Freighter for now |
+| Passkey onboarding | Not yet: Varial (formerly Freighter) for now |
 
 Testnet run registry: `CDEX6HMZ35POWVDAQH6IDALPEFQNIEPCPOI3FWCMS4JM5WV5GTVKY2UI`
 
@@ -95,7 +95,7 @@ a registry challenge whose terms differ, so a runner cannot point an easier chal
 - **ZK on Soroban**: Groth16 verification with `env.crypto().bn254()` (`g1_msm`, `g1_add`, `pairing_check`).
 - **Trustless Work**: single-release escrow; the judge service approves and releases only when the registry says
   met, and the dispute resolver sends the stake to the cause or pool after the deadline.
-- Wallet: Freighter today; Passkey Kit smart wallets are the next step.
+- Wallet: Varial (formerly Freighter) today; Passkey Kit smart wallets are the next step.
 
 ## Run it yourself
 
@@ -132,7 +132,7 @@ cd ../escrow && npm install && node --test && node e2e.mjs
 circuits/   run.circom, GPX parsing, proving and encoding for Soroban, sample run
 contracts/  Soroban workspace with the run-registry contract
 escrow/     Trustless Work escrow client, the judge, end-to-end script
-web/        the app (Vite, Freighter, snarkjs in the browser)
+web/        the app (Vite, Varial wallet, snarkjs in the browser)
 server/     API that keeps the Trustless Work key, pays proof fees and runs the judge
 SPEC.md     plan and decisions (Spanish)
 ```

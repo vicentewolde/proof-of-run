@@ -1,5 +1,5 @@
 import "./style.css";
-import { isAllowed, isConnected, requestAccess, getNetwork, signTransaction } from "@stellar/freighter-api";
+import { isAllowed, isConnected, requestAccess, getNetwork, signTransaction } from "@stellar/varial-sdk";
 import { Asset, Horizon, Operation, TransactionBuilder } from "@stellar/stellar-sdk";
 import { circuitInput, parseGpx, summarize } from "../../circuits/gpx.mjs";
 import { encodeProof, encodePublic } from "../../circuits/encode.mjs";
@@ -44,7 +44,7 @@ function toast(msg, kind = "", ms = 6000) {
 
 async function sign(xdrText) {
   const r = await signTransaction(xdrText, { networkPassphrase: NETWORK, address: me });
-  if (r.error) throw new Error(/reject|declin|denied/i.test(r.error.message ?? "") ? "you declined the signature in Freighter" : r.error.message ?? "signature declined");
+  if (r.error) throw new Error(/reject|declin|denied/i.test(r.error.message ?? "") ? "you declined the signature in Varial" : r.error.message ?? "signature declined");
   return r.signedTxXdr;
 }
 
@@ -83,14 +83,14 @@ async function connect() {
   let c;
   try { c = await isConnected(); } catch { c = { isConnected: false }; }
   if (!c.isConnected) {
-    toast("Freighter is not installed in this browser. Install it from freighter.app, switch it to Testnet, then connect.", "bad");
+    toast("Varial is not installed in this browser. Install it from varialwallet.com, switch it to Testnet, then connect.", "bad");
     $("setup").scrollIntoView({ behavior: "smooth" });
     return;
   }
   const a = await requestAccess();
   if (a.error) return toast(a.error.message ?? "Wallet access declined", "bad");
   const n = await getNetwork();
-  if (n.networkPassphrase !== NETWORK) return toast("Freighter is on another network. Open Freighter → Settings → Network → Test net, then connect again.", "bad", 0);
+  if (n.networkPassphrase !== NETWORK) return toast("Varial is on another network. Open Varial → Settings → Network → Testnet, then connect again.", "bad", 0);
   me = a.address;
   $("landing").hidden = true; $("app").hidden = false;
   $("connect").hidden = true; $("who").hidden = false;
@@ -116,7 +116,7 @@ async function balance() {
 /** Testnet only: friendbot XLM if needed, a USDC trustline, and 50 XLM swapped to USDC on the testnet DEX. */
 async function faucet() {
   const btn = $("faucet");
-  btn.disabled = true; btn.innerHTML = '<span class="spin"></span> Waiting for Freighter…';
+  btn.disabled = true; btn.innerHTML = '<span class="spin"></span> Waiting for Varial…';
   try {
     let acc = await horizon.loadAccount(me).catch(() => null);
     if (!acc) {
@@ -128,7 +128,7 @@ async function faucet() {
     const b = new TransactionBuilder(acc, { fee: "1000", networkPassphrase: NETWORK });
     if (!acc.balances.some((x) => x.asset_code === "USDC" && x.asset_issuer === cfg.usdc.issuer)) b.addOperation(Operation.changeTrust({ asset }));
     b.addOperation(Operation.pathPaymentStrictSend({ sendAsset: Asset.native(), sendAmount: "50", destination: me, destAsset: asset, destMin: "0.0000001", path: [] }));
-    btn.innerHTML = '<span class="spin"></span> Approve in Freighter…';
+    btn.innerHTML = '<span class="spin"></span> Approve in Varial…';
     const signed = await sign(b.setTimeout(120).build().toXDR());
     btn.innerHTML = '<span class="spin"></span> Swapping test XLM for USDC…';
     await horizon.submitTransaction(TransactionBuilder.fromXDR(signed, NETWORK));
@@ -216,7 +216,7 @@ async function create() {
 
   const dlg = $("flow");
   $("fTitle").textContent = `${km(t.goal_m)} km by ${day(t.t_end)}`;
-  $("fSub").textContent = `Approve each step in Freighter. Your ${money(amount)} USDC goes into a Trustless Work escrow, not to Run or Pay.`;
+  $("fSub").textContent = `Approve each step in Varial. Your ${money(amount)} USDC goes into a Trustless Work escrow, not to Run or Pay.`;
   $("fSteps").querySelectorAll("li").forEach((li) => (li.className = ""));
   $("fDone").hidden = true; $("fClose").hidden = true;
   dlg.showModal();
@@ -303,7 +303,7 @@ async function refresh() {
 }
 
 async function resolve(id, btn) {
-  btn.disabled = true; btn.innerHTML = '<span class="spin"></span> Approve in Freighter…';
+  btn.disabled = true; btn.innerHTML = '<span class="spin"></span> Approve in Varial…';
   try {
     const r = await api("/api/escrow/resolve", { id, witness: me });
     await api("/api/tw/send", { signedXdr: await sign(r.unsignedTransaction) });

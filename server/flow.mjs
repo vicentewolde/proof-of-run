@@ -1,5 +1,5 @@
 // End to end through the server's HTTP API, doing exactly what the web app does, with testnet CLI keys standing in
-// for Freighter. Needs the server running.   node server/flow.mjs [met|fail|both] [http://localhost:8787]
+// for the Varial wallet. Needs the server running.   node server/flow.mjs [met|fail|both] [http://localhost:8787]
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { TransactionBuilder } from "@stellar/stellar-sdk";
