@@ -86,6 +86,8 @@ a registry challenge whose terms differ, so a runner cannot point an easier chal
 - The trusted setup (`run.zkey`) is a single-party hackathon setup on top of a local powers-of-tau. A production
   version needs a multi-party ceremony.
 - The witness is trusted to resolve a failed challenge to the agreed cause or pool.
+- The registry refuses the same file twice, but not two different files that cover the same hours. Binding each run's
+  time span in the registry (no overlaps per challenge) is the next contract change.
 - Testnet only.
 
 ## Stellar tools used
