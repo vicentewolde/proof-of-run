@@ -15,6 +15,7 @@ import { mintStamp } from "./stamps.mjs";
 import { checkinSoon, eventFor, eventRoutes, serveEventPage } from "./events.mjs";
 import { sponsorRoutes } from "./sponsors.mjs";
 import { duelRoutes } from "./duels.mjs";
+import { startTelegram } from "./telegram.mjs";
 
 const ROOT = new URL("..", import.meta.url).pathname;
 const PORT = Number(process.env.PORT ?? 8787);
@@ -205,6 +206,8 @@ const duel = duelRoutes({
   track: (id, meta) => { db.challenges[id] = { ...meta, at: new Date().toISOString() }; save(); recent = null; },
 });
 Object.assign(api, duel.api);
+// Telegram bot @RunOrPayChileBot: wallet ↔ chat link, commands, notifications (server/telegram.mjs)
+startTelegram({ api, db, view, env, dataDir: DATA, publicUrl: PUBLIC_URL, need, isG, noJudge: NO_JUDGE });
 
 // the judge: every 30 s, and right after a run lands
 const busy = new Set();

@@ -292,6 +292,9 @@ dialog::backdrop { background: rgb(10 12 15 / .55); backdrop-filter: blur(3px); 
 .strava-box b { color: var(--night-ink); }
 .strava-box > span:not(.dot) { flex: 1; }
 .strava-box .dot { background: #fc5200; box-shadow: 0 0 0 3px rgb(252 82 0 / .25); }
+.tg-box .dot { background: #2aabee; box-shadow: 0 0 0 3px rgb(42 171 238 / .25); }
+.btn.tg { color: #2aabee; border-color: color-mix(in srgb, #2aabee 55%, transparent); background: transparent; }
+.btn.tg:hover { background: rgb(42 171 238 / .1); }
 .acts-list { display: grid; gap: 8px; max-height: 60dvh; overflow: auto; }
 .act { display: grid; grid-template-columns: 1fr auto auto; gap: 14px; align-items: center; text-align: left; background: var(--soft); border: 1px solid var(--line); border-radius: 2px; padding: 12px 14px; color: var(--ink); cursor: pointer; font: inherit; }
 .act:hover { border-color: var(--accent); }

@@ -42,6 +42,7 @@ Run or Pay removes both:
 | Witness inbox | Done: a banner when your wallet must settle a missed challenge as witness, and witness-only cards are tagged |
 | Weekly goals and streaks | Done: "Repeat for next week" prefills the form from the latest settled challenge; streak of met goals (`web/src/streak.js`) in the app and in `totals.streak` of the passport |
 | Duels (`server/duels.mjs`) | Done: "10 km this week, 10 USDC each; whoever misses pays the other", invite link, both stakes settled by the judge (see below) |
+| Telegram bot (`server/telegram.mjs`) | Done: [@RunOrPayChileBot](https://t.me/RunOrPayChileBot) links to your wallet from the app; `/estado`, `/pasaporte`, `/eventos`, and notifications for runs, goals, deadlines, sponsors, duels, events and stamps (see below) |
 | Passkey onboarding | Not yet: Varial (formerly Freighter) for now |
 
 Testnet run registry: `CDEX6HMZ35POWVDAQH6IDALPEFQNIEPCPOI3FWCMS4JM5WV5GTVKY2UI`
@@ -173,6 +174,34 @@ Trustless Work keeps 0.3% of each payout. Duels live in `DATA_DIR/duels.json`.
 API: `POST /api/duels` (A's unsigned escrow), `POST /api/duels/accept` (B's, needs the code), `POST /api/duels/fund`,
 `POST /api/duels/confirm` (after the registry `open`), `GET /api/duel?id=&code=`, `GET /api/duels?address=`. Tests:
 `node --test server/duels.test.mjs`.
+
+## Telegram bot
+
+[@RunOrPayChileBot](https://t.me/RunOrPayChileBot) sends your reminders and results to Telegram. In the app, the
+account box has **Connect Telegram**: it asks the server for a one-time code (15 minutes) and opens
+`https://t.me/RunOrPayChileBot?start=<code>`; tapping **Start** in Telegram links that chat to the wallet, and the box
+turns into "Telegram connected · Disconnect". Linking needs no wallet signature on purpose: the bot only reports
+public data (the registry, the escrows, the stamps and this server's public lists) and never signs or moves anything.
+It answers in Spanish, or in English when the Telegram app is not in Spanish.
+
+| Command | What it does |
+| --- | --- |
+| `/estado` (`/status`) | Running challenges: km proven, km left, time left, km per day and the `/c/<id>` link |
+| `/pasaporte` (`/passport`) | Totals and the `/p/<address>` link |
+| `/eventos` (`/events`) | Your events (organized or joined) with their invite links |
+| `/ayuda` (`/help`), `/desvincular` (`/unlink`) | Help; stop the notifications |
+
+Notifications, checked every 60 s: a run proven on your challenge (+X km, Y of Z), goal met, stake back in your
+wallet, deadline passed short of the goal, a missed challenge you must settle as witness, reminders 48 h and 12 h
+before a deadline with km left ("Te quedan 2 días y 6 km · ~3 km por día"), a new sponsor, your duel accepted or
+settled, a new attendee at your event, and a new stamp. Each is a "fact" with a stable key (`met:12`, `r48:12`…)
+kept in a sent-log in `DATA_DIR/telegram.json`, so a restart never sends it twice and linking does not replay old
+news (only reminders and witness duty are sent on the first look).
+
+The bot uses long polling (no webhook), so only one process runs it: it is off without `TELEGRAM_BOT_TOKEN` in
+`.env`, with `NO_TELEGRAM=1`, and on a `NO_JUDGE=1` test server unless `TELEGRAM_TEST=1`. API:
+`POST /api/telegram/link {address}`, `GET /api/telegram/status?address=`, `POST /api/telegram/unlink {address}`. Tests
+(Bot API mocked): `node --test server/telegram.test.mjs`.
 
 ## Stellar tools used
 
