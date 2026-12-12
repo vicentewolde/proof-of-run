@@ -37,6 +37,7 @@ Run or Pay removes both:
 | Trustless Work escrow + judge (`escrow/`) | Done: both endings run end to end on testnet (`node e2e.mjs`), 5 judge tests |
 | Web app (`web/`) + server (`server/`) | Done: create a challenge in three wallet signatures, test USDC, prove a GPX in the browser (~10 s on a laptop), judge every 30 s; both endings run through the API (`server/flow.mjs`) |
 | Strava | Pick a run from Strava; the browser reads it straight from Strava, the server only swaps the OAuth code. New runs show up on each challenge. (Needs `STRAVA_CLIENT_ID` / `STRAVA_CLIENT_SECRET` in `.env`.) |
+| Sponsors per km (`server/sponsors.mjs`) | Done: pledge USDC per km to a cause from the challenge page; the judge pays the cause and returns the rest (see below) |
 | Passkey onboarding | Not yet: Varial (formerly Freighter) for now |
 
 Testnet run registry: `CDEX6HMZ35POWVDAQH6IDALPEFQNIEPCPOI3FWCMS4JM5WV5GTVKY2UI`
@@ -91,6 +92,32 @@ a registry challenge whose terms differ, so a runner cannot point an easier chal
   time span in the registry (no overlaps per challenge) is the next contract change.
 - Testnet only.
 
+## Sponsors per km
+
+A friend or a brand backs a runner's challenge for a cause: "I give 1 USDC per km you run, up to 20 USDC". On the
+public page of a challenge (`/c/<id>`) the sponsor picks a rate (0.5, 1 or 2 USDC per km) and a cap (10, 20 or 50),
+sees "If the runner runs 15 km, the cause gets 15 USDC", and signs twice in Varial: create the escrow, then deposit
+the cap. A "Get test USDC" link does the testnet faucet (friendbot, trustline, XLM→USDC on the DEX).
+
+Each pledge is its own Trustless Work single-release escrow (`sponsorEscrow` in `escrow/tw.mjs`):
+
+| Role | Who |
+| --- | --- |
+| receiver | the cause (the challenge's cause, or the test cause) |
+| service provider | the sponsor (where the rest goes back) |
+| release signer, platform, dispute resolver | the judge |
+| approver | a second judge key, derived from the judge's secret: Trustless Work does not let the dispute resolver open a dispute |
+
+The pledge's terms are in the `engagementId` (`spon-<challengeId>-<micro-USDC per km>-<cap>-<nonce>`), and the
+server checks every role and term before it stores a pledge. When the challenge is met or its deadline passes, the
+judge loop (`server/sponsors.mjs`) opens a dispute and resolves it with two `distributions`: `min(cap, km proven ×
+rate)` (floored to the cent) to the cause, the rest back to the sponsor. Trustless Work keeps 0.3% of each.
+
+API: `POST /api/sponsors` (unsigned deploy), `POST /api/sponsors/fund` (unsigned deposit), `POST /api/sponsors/confirm`
+(store it), `GET /api/sponsors?challenge=<id>` (the pledges) and `?challenges=1,2,3` (counts for the app's cards).
+On testnet: challenge #17, 15 km in 5 minutes, one 10.07 km run proven, a sponsor at 1 USDC/km up to 20. After the deadline the judge settled it: 10.07 USDC to the cause and 9.93 back to
+the sponsor (they received 10.04 and 9.90 after the 0.3% fee; resolve tx `ad464b1e…`). Tests: `node --test server/sponsors.test.mjs`.
+
 ## Stellar tools used
 
 - **ZK on Soroban**: Groth16 verification with `env.crypto().bn254()` (`g1_msm`, `g1_add`, `pairing_check`).
@@ -134,7 +161,7 @@ circuits/   run.circom, GPX parsing, proving and encoding for Soroban, sample ru
 contracts/  Soroban workspace with the run-registry contract
 escrow/     Trustless Work escrow client, the judge, end-to-end script
 web/        the app (Vite, Varial wallet, snarkjs in the browser)
-server/     API that keeps the Trustless Work key, pays proof fees and runs the judge
+server/     API that keeps the Trustless Work key, pays proof fees and runs the judge (and settles sponsors)
 SPEC.md     plan and decisions (Spanish)
 ```
 

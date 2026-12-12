@@ -328,6 +328,9 @@ const DYN = {
   "+ yours": "+ la tuya",
   "Invite page ↗": "Invitación ↗",
   "No events yet. Create one and send the link to your club.": "Todavía no hay eventos. Crea uno y manda el link a tu club.",
+  // sponsors per km, on the challenge card
+  "Sponsors: {n} · up to {max} USDC for the cause": "Patrocinadores: {n} · hasta {max} USDC para la causa",
+  "Sponsors: {n} · {paid} USDC paid to the cause": "Patrocinadores: {n} · {paid} USDC pagados a la causa",
 };
 
 export function t(key, vars = {}) {
