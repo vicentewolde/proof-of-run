@@ -66,10 +66,11 @@ async function body(req) {
 async function view(id) {
   const meta = db.challenges[id];
   const c = await readChallenge(id, judgeKey().publicKey());
-  // an event challenge ("event:<id>") has no stake and no Trustless Work escrow: its judge is the event check-in
+  // an event challenge ("event:<id>") has no stake and no Trustless Work escrow: its judge is the event check-in.
+  // A club-pool event challenge has the runner's own escrow, which the pool settlement (server/pool.mjs) settles.
   const event = eventFor(c.escrow, c.runner);
-  const e = event ? null : await getEscrow(c.escrow).catch(() => null);
-  const d = event ? { action: "none", why: "event challenge: no escrow" } : decide(c, e, judgeKey().publicKey());
+  const e = event && !event.pool ? null : await getEscrow(c.escrow).catch(() => null);
+  const d = event ? { action: "none", why: event.pool ? "club pool: settled with the event" : "event challenge: no escrow" } : decide(c, e, judgeKey().publicKey());
   return { id: Number(id), ...c, amount: e?.amount ?? null, balance: e?.balance ?? null, flags: e?.flags ?? {}, witness: e?.roles?.disputeResolver ?? null, destination: meta?.destination ?? null, judge: d, event };
 }
 

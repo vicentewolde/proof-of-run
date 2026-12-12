@@ -22,7 +22,7 @@ Status of every idea on the list (Dec 12, 2026). ✅ live · 🛠 being built ·
 
 | # | Idea | Status |
 |---|---|---|
-| 7 | Club pool: missed stakes split among finishers | 🛠 |
+| 7 | Club pool: missed stakes split among finishers | ✅ (events with a stake per runner) |
 | 8 | 1-to-1 duels | 💡 |
 | 9 | Weekly goals that renew, with streaks | 💡 |
 | 10 | Sponsor per kilometre (friends or brands pledge to a cause) | ✅ (panel on `/c/<id>`, escrow per pledge, settled by the judge) |
