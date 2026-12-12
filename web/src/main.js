@@ -112,6 +112,7 @@ async function connect() {
   $("passLink").href = `/p/${me}`;
   window.scrollTo({ top: 0 });
   renderStrava();
+  renderTelegram();
   await Promise.all([balance(), refresh()]);
   let after = null;
   try { after = sessionStorage.getItem("rop-after-strava"); sessionStorage.removeItem("rop-after-strava"); } catch { /* fine */ }
@@ -668,6 +669,39 @@ function renderStrava() {
     ? `<span class="dot"></span><span>${t("Strava connected")}${s.athlete?.name ? t(" as <b>{name}</b>", { name: esc(s.athlete.name) }) : ""}</span><button class="btn link" id="stravaOff">${t("Disconnect")}</button>`
     : `<span>${t("Connect Strava to prove runs without exporting files.")}</span><a class="btn sm strava" href="/api/strava/login">${t("Connect Strava")}</a>`;
   $("stravaOff")?.addEventListener("click", () => { stravaSet(null); renderStrava(); toast(t("Strava disconnected from this browser."), "ok", 3000); });
+}
+// ---------- Telegram: reminders and results from @RunOrPayChileBot (server/telegram.mjs) ----------
+let tgWatch = null;
+async function renderTelegram() {
+  let box = $("tgBox");
+  if (!box) { box = document.createElement("div"); box.id = "tgBox"; box.className = "strava-box tg-box"; box.hidden = true; $("stravaBox").after(box); }
+  const s = await api(`/api/telegram/status?address=${me}`).catch(() => null);
+  box.hidden = !s || (!s.enabled && !s.linked);
+  if (box.hidden) return s;
+  box.innerHTML = s.linked
+    ? `<span class="dot"></span><span>${t("Telegram connected")}${s.username ? t(" as <b>{name}</b>", { name: esc(s.username) }) : ""}</span><button class="btn link" id="tgOff">${t("Disconnect")}</button>`
+    : `<span>${t("Get reminders and results on Telegram.")}</span><button class="btn sm tg" id="tgOn">${t("Connect Telegram")}</button>`;
+  $("tgOn")?.addEventListener("click", connectTelegram);
+  $("tgOff")?.addEventListener("click", async () => {
+    await api("/api/telegram/unlink", { address: me }).catch((e) => toast(e.message, "bad"));
+    renderTelegram(); toast(t("Telegram disconnected."), "ok", 3000);
+  });
+  return s;
+}
+async function connectTelegram() {
+  const w = window.open("", "_blank"); // opened inside the click, so the browser does not block it
+  try {
+    const r = await api("/api/telegram/link", { address: me });
+    if (w) w.location.href = r.url; else location.href = r.url;
+  } catch (e) { w?.close(); return toast(e.message, "bad"); }
+  // the bot links the chat when the runner taps Start in Telegram: check every 5 s for up to 2 min
+  clearInterval(tgWatch);
+  const until = Date.now() + 120_000;
+  tgWatch = setInterval(async () => {
+    const s = await renderTelegram();
+    if (s?.linked) { clearInterval(tgWatch); toast(t("Telegram connected. The bot will write to you there."), "ok"); }
+    else if (Date.now() > until) clearInterval(tgWatch);
+  }, 5000);
 }
 const PROVEN_KEY = "rop-proven";
 const provenGet = () => { try { return JSON.parse(localStorage.getItem(PROVEN_KEY) ?? "{}"); } catch { return {}; } };
