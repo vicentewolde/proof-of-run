@@ -19,6 +19,18 @@ const WITNESS = process.env.DEFAULT_WITNESS ?? "GDVXJMSQ4LUWLYM2QK3LXDUVOWGOBGHT
 /** Testnet stand-ins: in production these are real organizations' addresses. */
 const CAUSES = [{ id: "test-cause", name: "Test cause (testnet)", address: "GAZFQ4BME2CYYCIRCPW543RNQSUPZ5SCEEQEAPLWALTQHHHUOKF7WDY4" }];
 const MAX_STAKE = 1000;
+/** Strava sign-in (optional): the server only swaps the OAuth code, because that needs the client secret. The app then
+ *  reads activities from Strava in the browser, so routes never reach this server. */
+const env = Object.fromEntries((existsSync(join(ROOT, ".env")) ? readFileSync(join(ROOT, ".env"), "utf8") : "").split("\n").map((l) => l.match(/^\s*([A-Z_]+)\s*=\s*(.*?)\s*$/)).filter(Boolean).map((m) => [m[1], m[2]]));
+const STRAVA = { id: process.env.STRAVA_CLIENT_ID ?? env.STRAVA_CLIENT_ID, secret: process.env.STRAVA_CLIENT_SECRET ?? env.STRAVA_CLIENT_SECRET };
+const PUBLIC_URL = process.env.PUBLIC_URL ?? env.PUBLIC_URL ?? "https://dell-t3600.taila131c0.ts.net:10000";
+const oauthStates = new Map(); // state -> expiry, against forged callbacks
+async function stravaToken(params) {
+  const r = await fetch("https://www.strava.com/oauth/token", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ client_id: STRAVA.id, client_secret: STRAVA.secret, ...params }) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || !j.access_token) throw new Bad(j.message ?? "Strava refused the sign-in");
+  return { access_token: j.access_token, refresh_token: j.refresh_token, expires_at: j.expires_at, athlete: j.athlete ? { id: j.athlete.id, name: j.athlete.firstname } : undefined };
+}
 
 mkdirSync(DATA, { recursive: true });
 const db = existsSync(DB) ? JSON.parse(readFileSync(DB, "utf8")) : { challenges: {} };
@@ -55,7 +67,7 @@ async function view(id) {
 let recent = null;
 const api = {
   "GET /api/config": async () => ({
-    registry: REGISTRY, judge: judgeKey().publicKey(), witness: WITNESS, causes: CAUSES, usdc: { code: "USDC", issuer: USDC.getIssuer() }, maxStake: MAX_STAKE,
+    registry: REGISTRY, judge: judgeKey().publicKey(), witness: WITNESS, causes: CAUSES, usdc: { code: "USDC", issuer: USDC.getIssuer() }, maxStake: MAX_STAKE, strava: Boolean(STRAVA.id && STRAVA.secret),
   }),
 
   /** Step 1: the escrow for a new challenge, unsigned (the runner signs; it stakes nothing yet). */
@@ -127,6 +139,13 @@ const api = {
     return out;
   },
 
+  /** A fresh Strava access token from a refresh token the browser keeps. */
+  "POST /api/strava/refresh": async ({ refresh_token }) => {
+    need(STRAVA.id && STRAVA.secret, "Strava is not set up on this server");
+    need(typeof refresh_token === "string" && refresh_token.length < 200, "refresh_token required");
+    return stravaToken({ grant_type: "refresh_token", refresh_token });
+  },
+
   "GET /api/challenge": async (_b, q) => view(Number(q.get("id"))),
 
   /** A run proof: the server pays the fee and submits it (the registry checks the proof, not the sender). */
@@ -183,6 +202,23 @@ function serveFile(res, file) {
 
 createServer(async (req, res) => {
   const url = new URL(req.url, "http://x");
+  if (url.pathname === "/api/strava/login" && STRAVA.id) {
+    const state = Math.random().toString(36).slice(2) + Date.now().toString(36);
+    oauthStates.set(state, Date.now() + 10 * 60_000);
+    const q = new URLSearchParams({ client_id: STRAVA.id, redirect_uri: `${PUBLIC_URL}/api/strava/callback`, response_type: "code", approval_prompt: "auto", scope: "activity:read_all", state });
+    return res.writeHead(302, { Location: `https://www.strava.com/oauth/authorize?${q}` }).end();
+  }
+  if (url.pathname === "/api/strava/callback" && STRAVA.id) {
+    const state = url.searchParams.get("state"), ok = oauthStates.get(state) > Date.now();
+    oauthStates.delete(state);
+    let payload = { error: "Strava sign-in was cancelled or expired. Try again." };
+    if (ok && url.searchParams.get("code") && (url.searchParams.get("scope") ?? "").includes("activity:read")) {
+      try { payload = await stravaToken({ grant_type: "authorization_code", code: url.searchParams.get("code") }); } catch (e) { payload = { error: e.message }; }
+    } else if (ok && url.searchParams.get("code")) payload = { error: "Run or Pay needs permission to read your activities. Tick it on Strava's page." };
+    const js = JSON.stringify(payload).replace(/</g, "\\u003c");
+    return res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" })
+      .end(`<!doctype html><meta charset="utf-8"><title>Run or Pay</title><script>try{localStorage.setItem("rop-strava",JSON.stringify(${js}))}catch(e){}location.replace("/")</script>`);
+  }
   const route = api[`${req.method} ${url.pathname}`];
   if (route) {
     try {

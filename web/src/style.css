@@ -281,3 +281,21 @@ dialog::backdrop { background: rgb(10 12 15 / .55); backdrop-filter: blur(3px); 
 @media (prefers-reduced-motion: reduce) { *, *::before { animation: none !important; transition: none !important; } html { scroll-behavior: auto; } }
 .btn.primary.big, .btn.primary.wide { font-size: 1.5rem; padding-block: 12px; }
 .btn.primary.sm { font-size: 1.05rem; }
+
+/* Strava */
+.btn.strava { color: #fc5200; border-color: color-mix(in srgb, #fc5200 55%, transparent); background: transparent; }
+.btn.strava:hover { background: rgb(252 82 0 / .1); }
+.strava-box { display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap; border-top: 1px solid var(--night-line); padding-top: 12px; font-size: .84rem; color: var(--night-muted); }
+.strava-box b { color: var(--night-ink); }
+.strava-box > span:not(.dot) { flex: 1; }
+.strava-box .dot { background: #fc5200; box-shadow: 0 0 0 3px rgb(252 82 0 / .25); }
+.acts-list { display: grid; gap: 8px; max-height: 60dvh; overflow: auto; }
+.act { display: grid; grid-template-columns: 1fr auto auto; gap: 14px; align-items: center; text-align: left; background: var(--soft); border: 1px solid var(--line); border-radius: 2px; padding: 12px 14px; color: var(--ink); cursor: pointer; font: inherit; }
+.act:hover { border-color: var(--accent); }
+.act-main { display: grid; gap: 2px; min-width: 0; }
+.act-main b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.act-main span { font-size: .78rem; color: var(--muted); }
+.act-km { font: italic 400 1.8rem/1 var(--display); color: var(--accent); }
+.act-km small { font-size: .9rem; margin-left: 2px; }
+.act-pace { font-size: .8rem; color: var(--muted); min-width: 64px; text-align: right; }
+@media (max-width: 480px) { .act { grid-template-columns: 1fr auto; } .act-pace { display: none; } }

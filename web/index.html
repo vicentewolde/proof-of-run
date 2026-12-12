@@ -115,6 +115,7 @@
           <div class="bal-big"><span id="usdc">–</span> <small>USDC</small></div>
         </div>
       </div>
+      <div class="strava-box" id="stravaBox" hidden></div>
       <div class="faucet" id="faucetBox" hidden>
         <p>You need test USDC to stake. Get 100+ for free: one signature in Varial.</p>
         <button id="faucet" class="btn primary">Get test USDC</button>
@@ -213,6 +214,15 @@
       </ol>
       <div id="fDone" hidden></div>
       <div class="row end"><button class="btn primary" id="fClose" hidden>Done</button></div>
+    </div>
+  </dialog>
+
+  <!-- Picking a run from Strava -->
+  <dialog id="strava" class="sheet">
+    <div class="dlg">
+      <div class="row between"><h3>Pick a run from Strava</h3><button class="x" id="sClose" aria-label="Close">✕</button></div>
+      <p class="hint" id="sSub"></p>
+      <div class="acts-list" id="sList"></div>
     </div>
   </dialog>
 

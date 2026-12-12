@@ -4,6 +4,7 @@ import { Asset, Horizon, Operation, TransactionBuilder } from "@stellar/stellar-
 import { circuitInput, parseGpx, summarize } from "../../circuits/gpx.mjs";
 import { encodeProof, encodePublic } from "../../circuits/encode.mjs";
 import { carCheat, CHEAT_SECONDS, HONEST_SECONDS, honestRun } from "../../circuits/samples.mjs";
+import { isOutdoorRun, streamsToPoints } from "../../circuits/strava.mjs";
 import { NETWORK, REGISTRY, explain, openTx, send } from "./registry.js";
 
 const $ = (id) => document.getElementById(id);
@@ -98,7 +99,11 @@ async function connect() {
   $("addr").textContent = short(me) + "  ";
   $("addr").title = `${me} (click to copy)`;
   window.scrollTo({ top: 0 });
+  renderStrava();
   await Promise.all([balance(), refresh()]);
+  let after = null;
+  try { after = sessionStorage.getItem("rop-after-strava"); sessionStorage.removeItem("rop-after-strava"); } catch { /* fine */ }
+  if (after && stravaGet()?.access_token && rows.some((r) => r.id === Number(after))) stravaPicker(Number(after));
 }
 
 async function balance() {
@@ -273,6 +278,7 @@ function card(c) {
     ${note}
     ${canRun ? `<div class="acts">
       <label class="btn primary">⬆ Upload a run (GPX)<input type="file" accept=".gpx,application/gpx+xml" data-run="${c.id}" hidden></label>
+      ${cfg.strava ? `<button class="btn sm strava" data-strava="${c.id}">From Strava</button>` : ""}
       <div class="menu"><button class="btn sm" data-menu="${c.id}" aria-haspopup="true">Try a sample</button></div>
     </div>` : ""}
     ${canResolve ? `<div class="acts"><button class="btn primary" data-resolve="${c.id}">Send the stake to ${to}</button></div>` : ""}
@@ -333,6 +339,72 @@ function sampleMenu(btn) {
   setTimeout(() => document.addEventListener("click", function off(e) { if (!m.contains(e.target)) { m.remove(); document.removeEventListener("click", off); } }), 0);
 }
 
+
+// ---------- Strava: activities read in the browser, straight from Strava ----------
+const STRAVA_KEY = "rop-strava";
+const stravaGet = () => { try { return JSON.parse(localStorage.getItem(STRAVA_KEY) ?? "null"); } catch { return null; } };
+const stravaSet = (v) => { try { v ? localStorage.setItem(STRAVA_KEY, JSON.stringify(v)) : localStorage.removeItem(STRAVA_KEY); } catch { /* private window */ } };
+async function stravaFetch(path) {
+  let s = stravaGet();
+  if (!s?.access_token) throw new Error("not connected to Strava");
+  if (s.expires_at * 1000 < Date.now() + 60_000) {
+    const t = await api("/api/strava/refresh", { refresh_token: s.refresh_token });
+    s = { ...s, ...t, athlete: s.athlete }; stravaSet(s);
+  }
+  const r = await fetch(`https://www.strava.com/api/v3${path}`, { headers: { Authorization: `Bearer ${s.access_token}` } });
+  if (r.status === 401) { stravaSet(null); renderStrava(); throw new Error("Strava access ended. Connect Strava again."); }
+  if (r.status === 429) throw new Error("Strava's rate limit was hit. Try again in 15 minutes.");
+  if (!r.ok) throw new Error(`Strava answered ${r.status}`);
+  return r.json();
+}
+function renderStrava() {
+  const s = stravaGet(), box = $("stravaBox");
+  if (!box) return;
+  box.hidden = !cfg?.strava;
+  box.innerHTML = s?.access_token
+    ? `<span class="dot"></span><span>Strava connected${s.athlete?.name ? ` as <b>${esc(s.athlete.name)}</b>` : ""}</span><button class="btn link" id="stravaOff">Disconnect</button>`
+    : `<span>Connect Strava to prove runs without exporting files.</span><a class="btn sm strava" href="/api/strava/login">Connect Strava</a>`;
+  $("stravaOff")?.addEventListener("click", () => { stravaSet(null); renderStrava(); toast("Strava disconnected from this browser.", "ok", 3000); });
+}
+async function stravaPicker(id) {
+  if (!stravaGet()?.access_token) {
+    try { sessionStorage.setItem("rop-after-strava", String(id)); } catch { /* fine */ }
+    location.href = "/api/strava/login";
+    return;
+  }
+  const c = rows.find((r) => r.id === id);
+  const dlg = $("strava");
+  $("sList").innerHTML = '<div class="skeleton" style="height:160px"></div>';
+  $("sSub").textContent = `Runs since ${day(c.t_start)}. Your route goes from Strava to this browser only.`;
+  dlg.showModal();
+  try {
+    const acts = (await stravaFetch(`/athlete/activities?after=${c.t_start}&per_page=50`)).filter((a) => Date.parse(a.start_date) / 1000 >= c.t_start);
+    const runs = acts.filter(isOutdoorRun);
+    if (!runs.length) {
+      $("sList").innerHTML = `<div class="empty"><b>No runs yet</b><span>${acts.length ? "Only activities without a GPS run (treadmill, bike…) since this challenge started." : "Nothing on Strava since this challenge started."} Go run, let your watch sync to Strava, then come back.</span></div>`;
+      return;
+    }
+    $("sList").innerHTML = runs.map((a) => {
+      const pace = a.distance ? a.moving_time / 60 / (a.distance / 1000) : 0;
+      return `<button class="act" data-act="${a.id}"><span class="act-main"><b>${esc(a.name)}</b><span>${new Date(a.start_date).toLocaleString("en", { weekday: "short", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}</span></span>
+        <span class="act-km">${km(a.distance, 2)}<small>km</small></span><span class="act-pace">${Math.floor(pace)}:${String(Math.round((pace % 1) * 60)).padStart(2, "0")} /km</span></button>`;
+    }).join("");
+    $("sList").onclick = async (e) => {
+      const b = e.target.closest("[data-act]");
+      if (!b) return;
+      const a = runs.find((x) => String(x.id) === b.dataset.act);
+      b.disabled = true; b.querySelector(".act-pace").innerHTML = '<span class="spin"></span>';
+      try {
+        const streams = await stravaFetch(`/activities/${a.id}/streams?keys=latlng,time,heartrate&key_by_type=true`);
+        dlg.close();
+        await proveDialog(id, streamsToPoints(a, streams), `Strava: ${a.name}`);
+      } catch (err) { toast(err.message, "bad"); b.disabled = false; }
+    };
+  } catch (e) {
+    $("sList").innerHTML = `<div class="errbox">${esc(e.message)}</div>`;
+  }
+}
+
 // ---------- proving a run, in the browser ----------
 let zkeyBytes = null;
 async function loadZkey(onProgress) {
@@ -365,7 +437,7 @@ async function proveDialog(id, gpxText, source) {
   go.hidden = true; go.disabled = false; $("pClose").textContent = "Close";
   dlg.showModal();
   const c = await api(`/api/challenge?id=${id}`);
-  const pts = parseGpx(gpxText);
+  const pts = Array.isArray(gpxText) ? gpxText : parseGpx(gpxText);
   if (pts.length < 2) { $("pBody").innerHTML = '<div class="errbox">That file has no track points with times. Export the GPX again from Strava (activity → ⋯ → Export GPX).</div>'; return; }
   const s = summarize(pts);
   const inWindow = pts[0].time >= c.t_start && pts[pts.length - 1].time <= c.t_end;
@@ -452,7 +524,13 @@ async function boot() {
     if (r) return resolve(Number(r.dataset.resolve), r);
     const m = e.target.closest("button[data-menu]");
     if (m) sampleMenu(m);
+    const st = e.target.closest("button[data-strava]");
+    if (st) stravaPicker(Number(st.dataset.strava));
   });
+  $("sClose").addEventListener("click", () => $("strava").close());
+  const back = stravaGet();
+  if (back?.error) { toast(back.error, "bad"); stravaSet(null); }
+  else if (back?.access_token && !back.seen) { stravaSet({ ...back, seen: true }); toast(`Strava connected${back.athlete?.name ? ` as ${back.athlete.name}` : ""}.`, "ok"); }
   // keep "Met · releasing" cards moving while the page is open
   setInterval(() => { if (me && rows.some((c) => c.met && !c.flags?.released)) { refresh(); balance(); } }, 20_000);
   try { if ((await isConnected()).isConnected && (await isAllowed()).isAllowed) await connect(); } catch { /* not connected yet */ }
