@@ -1,4 +1,4 @@
-// Stamps: soulbound NFTs for event attendance (kind 2) and organizing (kind 3), minted by the judge key as issuer
+// Stamps: soulbound NFTs for event attendance (kind 2), organizing (kind 3) and brand bounties finished (kind 4), minted by the judge key as issuer
 // on the Soroban "stamps" contract. Its id comes from STAMPS_CONTRACT (env or .env); without it, mintStamp() mints
 // nothing and returns { pending: true }, so the caller records the stamp and mints it once the contract is set.
 //
@@ -25,7 +25,7 @@ async function send(tx) {
   throw new Error(`stamp mint ${sent.hash} not confirmed`);
 }
 
-export const KIND = { attendance: 2, organizer: 3 };
+export const KIND = { attendance: 2, organizer: 3, bounty: 4 };
 const ERRORS = { 1: "stamp not found", 2: "the judge is not a registered stamp issuer", 3: "already stamped", 4: "title too long", 5: "this passport is full" };
 
 const ENV_FILE = new URL("../.env", import.meta.url).pathname;

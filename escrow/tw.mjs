@@ -164,6 +164,38 @@ export function parseDuel(engagementId) {
   return m ? { duelId: m[1], goal_m: +m[2], t_start: +m[3], t_end: +m[4], vmax10: +m[5] } : null;
 }
 
+/**
+ * The escrow behind one brand bounty: "<brand> pays <reward> USDC to each of the first <max> runners who prove
+ * <goal> km between <t_start> and <t_end>". The brand deposits reward × max. The judge holds release signer, platform
+ * and dispute resolver, and `approver` is the second judge key (Trustless Work does not let the dispute resolver open
+ * a dispute). After the window the judge disputes it and resolves it with one distribution per finisher (in the
+ * order the server saw them finish, up to max) and the rest back to the brand, who is receiver and service provider.
+ *
+ * The bounty's terms are written into the engagementId
+ * (`bnty-<id>-<goal_m>-<t_start>-<t_end>-<reward in cents>-<max>-<nonce>`), so the server can check them.
+ */
+export function bountyEscrow({ id, terms, rewardCents, max, brand, name, judge, approver, nonce = Date.now() }) {
+  const { goal_m, t_start, t_end } = terms;
+  const km = goal_m / 1000, reward = rewardCents / 100, until = new Date(t_end * 1000).toISOString().slice(0, 10);
+  return {
+    signer: brand,
+    engagementId: bountyId({ id, goal_m, t_start, t_end, rewardCents, max }, nonce),
+    title: `Run or Pay bounty #${id}: ${km} km`.slice(0, 60),
+    description: `${name} pays ${reward} USDC to each of the first ${max} runners who prove ${km} km on the Run or Pay registry by ${until}. After the window the judge pays the finishers and returns the rest to ${brand}.`,
+    roles: { approver, serviceProvider: brand, platformAddress: judge, releaseSigner: judge, disputeResolver: judge, receiver: brand },
+    amount: (rewardCents * max) / 100,
+    platformFee: 0,
+    milestones: [{ description: `Pay ${reward} USDC to each of the first ${max} runners who prove ${km} km (bounty #${id})` }],
+    trustline: { symbol: "USDC", address: USDC.getIssuer() },
+  };
+}
+export const bountyId = ({ id, goal_m, t_start, t_end, rewardCents, max }, nonce) => `bnty-${id}-${goal_m}-${t_start}-${t_end}-${rewardCents}-${max}-${nonce}`;
+/** The bounty an engagementId commits to, or null. */
+export function parseBounty(engagementId) {
+  const m = /^bnty-(\d+)-(\d+)-(\d+)-(\d+)-(\d+)-(\d+)-\w+$/.exec(engagementId ?? "");
+  return m ? { id: +m[1], goal_m: +m[2], t_start: +m[3], t_end: +m[4], rewardCents: +m[5], max: +m[6] } : null;
+}
+
 export async function deploy(payload, kp) {
   const r = await call("POST", "/deployer/single-release", payload);
   const sent = await signAndSend(r.unsignedTransaction, kp);

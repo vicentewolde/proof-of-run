@@ -42,6 +42,8 @@ Run or Pay removes both:
 | Witness inbox | Done: a banner when your wallet must settle a missed challenge as witness, and witness-only cards are tagged |
 | Weekly goals and streaks | Done: "Repeat for next week" prefills the form from the latest settled challenge; streak of met goals (`web/src/streak.js`) in the app and in `totals.streak` of the passport |
 | Duels (`server/duels.mjs`) | Done: "10 km this week, 10 USDC each; whoever misses pays the other", invite link, both stakes settled by the judge (see below) |
+| Brand bounties (`server/bounties.mjs`) | Done: "Lucky Run Store pays 5 USDC to each of the first 10 runners who prove 21.1 km", one escrow per bounty, paid in order of completion by the judge (see below) |
+| Ranking (`server/ranking.mjs`) | Done: public ranking by km proven at `/r` and in the landing's "Ranking" tab (see below) |
 | Telegram bot (`server/telegram.mjs`) | Done: [@RunOrPayChileBot](https://t.me/RunOrPayChileBot) links to your wallet from the app; `/estado`, `/pasaporte`, `/eventos`, and notifications for runs, goals, deadlines, sponsors, duels, events and stamps (see below) |
 | Passkey onboarding | Not yet: Varial (formerly Freighter) for now |
 
@@ -175,6 +177,52 @@ API: `POST /api/duels` (A's unsigned escrow), `POST /api/duels/accept` (B's, nee
 `POST /api/duels/confirm` (after the registry `open`), `GET /api/duel?id=&code=`, `GET /api/duels?address=`. Tests:
 `node --test server/duels.test.mjs`.
 
+## Brand bounties
+
+"Lucky Run Store pays 5 USDC to each of the first 10 runners who prove 21.1 km between Dec 14 and Dec 21." Any wallet
+can post one at **`/b/new`** (in the app: *For brands: create a bounty*): brand name, a logo of 1 to 4 characters,
+distance, reward, number of paid runners, window and rules, or an event to attach it to (it then takes the event's
+distance and window, and the event's attendees count too). Three Varial signatures: the escrow, the deposit of
+reward × runners, publish. The public page **`/b/<id>`** shows the brand, the offer, the rules, slots left, the
+finishers in order and **Join with Varial**; its link preview reads "Recompensa · 21,1 km · 5 USDC × 10 corredores ·
+Lucky Run Store".
+
+Joining costs no stake: one signature opens a registry challenge with the bounty's goal and window and the escrow
+string `bounty:<id>` (as events do with `event:<id>`). The runner proves runs in the app as usual; the challenge card
+shows the brand, the slots and the runner's place. The order of completion is the moment the server first sees the
+challenge met (right after the run lands through `POST /api/runs`, from the judge loop, or when someone opens the page).
+
+One Trustless Work single-release escrow per bounty (`bountyEscrow` in `escrow/tw.mjs`): receiver and service provider
+are the brand; release signer, platform and dispute resolver are the judge; the approver is the derived approver key
+also used by sponsors and duels (Trustless Work refuses a dispute opened by the dispute resolver). The terms are in the
+`engagementId` (`bnty-<id>-<goal_m>-<t_start>-<t_end>-<reward in cents>-<max>-<nonce>`), checked with the roles and the
+amount before the bounty opens and before it settles. Settlement, once the window has closed (plus `BOUNTY_GRACE_S`,
+1 hour by default):
+
+- the judge reads every participant's challenge one last time, then freezes the plan in `DATA_DIR/bounties.json`;
+- the reward goes to each finisher in order of completion, up to the number of paid runners (a finisher with no USDC
+  trustline gives the slot to the next one), never more than the escrow's balance;
+- the rest goes back to the brand, in the same dispute + resolve (one distribution per finisher plus the brand);
+- every finisher gets a bounty stamp (soulbound, kind 4) in their passport.
+
+Trustless Work keeps 0.3% of each payout. API: `POST /api/bounties` (reserve + unsigned escrow), `POST
+/api/bounties/fund`, `POST /api/bounties/confirm`, `GET /api/bounties`, `GET /api/bounty?id=`, `POST
+/api/bounties/join` (after the registry `open`). Tests: `node --test server/bounties.test.mjs`.
+
+Tested end to end on testnet (Dec 12): a 1 km bounty, 2 USDC × 3, 12-minute window; two runners joined, one proved
+a run; the settlement paid her 1.994 USDC (2 minus 0.3%) and sent 3.988 back to the brand in one resolve
+([`425a9951…`](https://stellar.expert/explorer/testnet/tx/425a995125b14cb15f05aa683b403060aebe6b99b122116dbe8eb0114749b619)),
+and minted her bounty stamp.
+
+## Ranking
+
+`GET /api/ranking?period=week|month|all` ranks runners by km proven on the run registry (from the server's challenges,
+the same state the app shows), with goals met and the goal streak (`web/src/streak.js`); `&event=<id>` ranks one
+event's attendees and `&bounty=<id>` one bounty's runners. A challenge counts in a period when its window overlaps it.
+Only short addresses go out. The landing's live board has a **Ranking** tab (top 10) and the full page is **`/r`**.
+Everything is public on Stellar; the route is not. A private rank (prove you are in the top 10% with zero knowledge)
+is still on the roadmap.
+
 ## AI coach
 
 Coach v0 reads the runner's last 8 weeks on Strava in the browser and suggests three goals (comfortable, push,
@@ -262,7 +310,7 @@ circuits/   run.circom, GPX parsing, proving and encoding for Soroban, sample ru
 contracts/  Soroban workspace with the run-registry contract
 escrow/     Trustless Work escrow client, the judge, end-to-end script
 web/        the app (Vite, Varial wallet, snarkjs in the browser)
-server/     API that keeps the Trustless Work key, pays proof fees and runs the judge (and settles sponsors), AI coach
+server/     API that keeps the Trustless Work key, pays proof fees and runs the judge (and settles sponsors, duels, pools and bounties), ranking, AI coach
 SPEC.md     plan and decisions (Spanish)
 ```
 

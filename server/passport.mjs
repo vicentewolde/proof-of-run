@@ -12,7 +12,7 @@ import { NETWORK, server } from "../web/src/registry.js";
 import { streak } from "../web/src/streak.js";
 
 const TTL = 30_000;
-export const STAMP_KINDS = { 1: "finisher", 2: "event", 3: "organizer" };
+export const STAMP_KINDS = { 1: "finisher", 2: "event", 3: "organizer", 4: "bounty" };
 
 /** bigint -> number, so everything is plain JSON. */
 function plain(v) {
@@ -115,7 +115,7 @@ export function passport({ db, view, source, dataDir, root, publicUrl, Bad }) {
     const byCh = new Map(challenges.map((c) => [c.id, c]));
     const byEv = new Map(events.map((e) => [e.id, e]));
     const book = stamps.map((s) => {
-      const c = s.kind === 1 ? byCh.get(s.ref_id) : null, e = s.kind !== 1 ? byEv.get(String(s.ref_id)) : null;
+      const c = s.kind === 1 ? byCh.get(s.ref_id) : null, e = s.kind === 2 || s.kind === 3 ? byEv.get(String(s.ref_id)) : null;
       return { kind: s.kindName, onchain: true, stampId: s.id, ref: s.ref_id, title: s.title || e?.name || (c ? `#${c.id}` : ""), date: s.date,
         distance_m: c?.proven_m ?? e?.distance_m ?? null, place: e?.place ?? null, challenge: c ? c.id : null };
     });

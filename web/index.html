@@ -57,8 +57,11 @@
 
     <section class="wrap board" id="board" hidden>
       <div class="sec-head"><h2>Live on testnet</h2><span class="live"><span class="dot"></span>updated every minute</span></div>
-      <dl class="stats" id="stats"></dl>
-      <div class="list" id="recent"></div>
+      <div class="board-tabs" role="tablist"><button type="button" class="on" data-board="recent" role="tab" aria-selected="true">Latest</button><button type="button" data-board="ranking" role="tab" aria-selected="false">Ranking</button></div>
+      <div id="boardRecent"><dl class="stats" id="stats"></dl>
+      <div class="list" id="recent"></div></div>
+      <div id="boardRank" hidden></div>
+      <p class="board-brand"><a href="/b/new">For brands: create a bounty →</a></p>
     </section>
 
     <section class="wrap how-sec" id="how">
@@ -209,6 +212,7 @@
         <button id="evNewBtn" class="btn dark">+ Create event</button>
       </div>
       <p class="hint ev-lead">Races and social runs: share an invite link, everyone proves the run, and attendees get a stamp.</p>
+      <p class="hint board-brand"><a href="/b/new">For brands: create a bounty →</a> · <a href="/r">Ranking ↗</a></p>
       <div id="evShare" class="card ev-made" hidden></div>
       <div id="evCreate" class="card create" hidden>
         <div class="sec-head"><h2>New event</h2><button type="button" class="btn link" id="evCancel">Cancel</button></div>
