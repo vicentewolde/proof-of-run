@@ -16,13 +16,13 @@ const T = {
     st_disputed: "No cumplida · esperando al testigo", st_met: "Meta cumplida · liberando", st_passed: "Plazo vencido", st_running: "En curso",
     proven: "km probados", of: "de", stake: "En juego", runs: "Carreras", time: "Tiempo", ifMissed: "Si no cumple",
     ended: "terminado", settled: "cerrado", minLeft: (n) => `quedan ${n} min`, hLeft: (n) => `quedan ${n} h`, dLeft: (n) => `${n === 1 ? "queda 1 día" : `quedan ${n} días`}`,
-    pool: "Fondo del club", cause: "Una causa",
+    pool: "Pozo del club", cause: "Una causa",
     noteRunning: (goal, by, amt, to) => `Si no prueba ${goal} km antes del ${by}, los ${amt} USDC van ${to}.`,
     noteMet: (amt) => `Meta cumplida. Los ${amt} USDC vuelven al corredor.`,
     noteReleased: (amt) => `Meta cumplida. Los ${amt} USDC volvieron al corredor (Trustless Work cobra 0,3%).`,
     noteDisputed: (to) => `El plazo venció antes de la meta. El testigo envía el depósito ${to}.`,
     noteResolved: (to) => `El plazo venció antes de la meta. El depósito se fue ${to}.`,
-    toPool: "al fondo del club", toCause: "a la causa",
+    toPool: "al pozo del club", toCause: "a la causa",
     escrow: "Escrow ↗", registry: "Registro de carreras ↗", account: "Ver cuenta ↗",
     howTitle: "Cómo funciona",
     how: ["El depósito queda en un escrow de Trustless Work, no en manos de nadie.", "Cada carrera se prueba en el navegador con una prueba de conocimiento cero.", "Un contrato en Stellar la verifica. La ruta nunca sale del teléfono."],
@@ -110,7 +110,8 @@ function whereTo(c) {
   const d = c.destination;
   if (!d) return { label: "?", to: t.toCause };
   if (d.kind === "pool") return { label: t.pool, to: `${t.toPool} (${short(d.address)})`, addr: d.address };
-  const cause = CAUSES.find((x) => x.address === d.address);
+  const found = CAUSES.find((x) => x.address === d.address);
+  const cause = found && LANG === "es" && found.name === "Test cause (testnet)" ? { ...found, name: "Causa de prueba (testnet)" } : found;
   return { label: cause?.name ?? t.cause, to: cause ? `${t.toCause} «${cause.name}»` : t.toCause, addr: d.address };
 }
 
