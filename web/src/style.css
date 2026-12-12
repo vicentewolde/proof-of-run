@@ -299,3 +299,11 @@ dialog::backdrop { background: rgb(10 12 15 / .55); backdrop-filter: blur(3px); 
 .act-km small { font-size: .9rem; margin-left: 2px; }
 .act-pace { font-size: .8rem; color: var(--muted); min-width: 64px; text-align: right; }
 @media (max-width: 480px) { .act { grid-template-columns: 1fr auto; } .act-pace { display: none; } }
+
+.newruns { width: 100%; display: flex; gap: 10px; align-items: center; text-align: left; background: rgb(252 82 0 / .08); border: 1px solid rgb(252 82 0 / .45); color: var(--ink); padding: 12px 14px; border-radius: 2px; cursor: pointer; font: inherit; font-size: .86rem; }
+.newruns:hover { background: rgb(252 82 0 / .14); }
+.newruns .dot { background: #fc5200; box-shadow: 0 0 0 3px rgb(252 82 0 / .25); animation: pulse 2s infinite; }
+.newruns > span:nth-child(2) { flex: 1; min-width: 0; }
+.newruns .go { color: #fc5200; font-weight: 700; white-space: nowrap; }
+.act.counted { opacity: .55; cursor: default; }
+.act.counted:hover { border-color: var(--line); }

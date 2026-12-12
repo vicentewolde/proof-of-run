@@ -36,6 +36,7 @@ Run or Pay removes both:
 | On-chain verification of a real 10.07 km run | Done ([contract on testnet](https://lab.stellar.org/r/testnet/contract/CDEX6HMZ35POWVDAQH6IDALPEFQNIEPCPOI3FWCMS4JM5WV5GTVKY2UI)) |
 | Trustless Work escrow + judge (`escrow/`) | Done: both endings run end to end on testnet (`node e2e.mjs`), 5 judge tests |
 | Web app (`web/`) + server (`server/`) | Done: create a challenge in three wallet signatures, test USDC, prove a GPX in the browser (~10 s on a laptop), judge every 30 s; both endings run through the API (`server/flow.mjs`) |
+| Strava | Pick a run from Strava; the browser reads it straight from Strava, the server only swaps the OAuth code. New runs show up on each challenge. (Needs `STRAVA_CLIENT_ID` / `STRAVA_CLIENT_SECRET` in `.env`.) |
 | Passkey onboarding | Not yet: Varial (formerly Freighter) for now |
 
 Testnet run registry: `CDEX6HMZ35POWVDAQH6IDALPEFQNIEPCPOI3FWCMS4JM5WV5GTVKY2UI`

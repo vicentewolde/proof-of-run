@@ -276,6 +276,7 @@ function card(c) {
       <div><dt>If missed</dt><dd>${c.destination?.kind === "pool" ? "Club pool" : "Cause"}</dd></div>
     </dl>
     ${note}
+    ${canRun ? `<div class="newslot" data-new="${c.id}" hidden></div>` : ""}
     ${canRun ? `<div class="acts">
       <label class="btn primary">⬆ Upload a run (GPX)<input type="file" accept=".gpx,application/gpx+xml" data-run="${c.id}" hidden></label>
       ${cfg.strava ? `<button class="btn sm strava" data-strava="${c.id}">From Strava</button>` : ""}
@@ -303,6 +304,7 @@ async function refresh() {
     $("closeCreate").hidden = false;
     if ($("create").hidden) $("newBtn").hidden = false;
     list.innerHTML = rows.map(card).join("");
+    stravaNew();
   } catch (e) {
     list.innerHTML = `<div class="errbox">Could not load your challenges: ${esc(e.message)}</div>`;
   }
@@ -366,6 +368,31 @@ function renderStrava() {
     : `<span>Connect Strava to prove runs without exporting files.</span><a class="btn sm strava" href="/api/strava/login">Connect Strava</a>`;
   $("stravaOff")?.addEventListener("click", () => { stravaSet(null); renderStrava(); toast("Strava disconnected from this browser.", "ok", 3000); });
 }
+const PROVEN_KEY = "rop-proven";
+const provenGet = () => { try { return JSON.parse(localStorage.getItem(PROVEN_KEY) ?? "{}"); } catch { return {}; } };
+function markProven(id, actId) {
+  const all = provenGet(); all[id] = [...new Set([...(all[id] ?? []), String(actId)])];
+  try { localStorage.setItem(PROVEN_KEY, JSON.stringify(all)); } catch { /* fine */ }
+}
+let stravaRuns = null; // outdoor runs since the oldest running challenge, fetched once per refresh
+async function stravaNew() {
+  const open = rows.filter((c) => c.runner === me && !c.met && !c.flags?.disputed && now() <= c.t_end);
+  if (!cfg?.strava || !stravaGet()?.access_token || !open.length) return;
+  try {
+    const after = Math.min(...open.map((c) => c.t_start));
+    stravaRuns = (await stravaFetch(`/athlete/activities?after=${after}&per_page=50`)).filter(isOutdoorRun);
+  } catch { return; }
+  const proven = provenGet();
+  for (const c of open) {
+    const fresh = stravaRuns.filter((a) => Date.parse(a.start_date) / 1000 >= c.t_start && !(proven[c.id] ?? []).includes(String(a.id)));
+    const slot = document.querySelector(`[data-new="${c.id}"]`);
+    if (!slot || !fresh.length) continue;
+    const kmSum = fresh.reduce((t, a) => t + a.distance, 0);
+    slot.innerHTML = `<button class="newruns" data-strava="${c.id}"><span class="dot"></span><span><b>${fresh.length} new run${fresh.length === 1 ? "" : "s"} on Strava</b> · ${km(kmSum, 1)} km not counted yet</span><span class="go">Prove →</span></button>`;
+    slot.hidden = false;
+  }
+}
+
 async function stravaPicker(id) {
   if (!stravaGet()?.access_token) {
     try { sessionStorage.setItem("rop-after-strava", String(id)); } catch { /* fine */ }
@@ -384,10 +411,12 @@ async function stravaPicker(id) {
       $("sList").innerHTML = `<div class="empty"><b>No runs yet</b><span>${acts.length ? "Only activities without a GPS run (treadmill, bike…) since this challenge started." : "Nothing on Strava since this challenge started."} Go run, let your watch sync to Strava, then come back.</span></div>`;
       return;
     }
+    const done = provenGet()[id] ?? [];
     $("sList").innerHTML = runs.map((a) => {
+      const counted = done.includes(String(a.id));
       const pace = a.distance ? a.moving_time / 60 / (a.distance / 1000) : 0;
-      return `<button class="act" data-act="${a.id}"><span class="act-main"><b>${esc(a.name)}</b><span>${new Date(a.start_date).toLocaleString("en", { weekday: "short", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}</span></span>
-        <span class="act-km">${km(a.distance, 2)}<small>km</small></span><span class="act-pace">${Math.floor(pace)}:${String(Math.round((pace % 1) * 60)).padStart(2, "0")} /km</span></button>`;
+      return `<button class="act${counted ? " counted" : ""}" data-act="${a.id}" ${counted ? "disabled" : ""}><span class="act-main"><b>${esc(a.name)}</b><span>${new Date(a.start_date).toLocaleString("en", { weekday: "short", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}</span></span>
+        <span class="act-km">${km(a.distance, 2)}<small>km</small></span><span class="act-pace">${counted ? "counted ✓" : `${Math.floor(pace)}:${String(Math.round((pace % 1) * 60)).padStart(2, "0")} /km`}</span></button>`;
     }).join("");
     $("sList").onclick = async (e) => {
       const b = e.target.closest("[data-act]");
@@ -397,7 +426,7 @@ async function stravaPicker(id) {
       try {
         const streams = await stravaFetch(`/activities/${a.id}/streams?keys=latlng,time,heartrate&key_by_type=true`);
         dlg.close();
-        await proveDialog(id, streamsToPoints(a, streams), `Strava: ${a.name}`);
+        await proveDialog(id, streamsToPoints(a, streams), `Strava: ${a.name}`, () => markProven(id, a.id));
       } catch (err) { toast(err.message, "bad"); b.disabled = false; }
     };
   } catch (e) {
@@ -428,7 +457,7 @@ async function loadZkey(onProgress) {
   return (zkeyBytes = out.subarray(0, got));
 }
 
-async function proveDialog(id, gpxText, source) {
+async function proveDialog(id, gpxText, source, onProven) {
   const dlg = $("prove"), go = $("pGo");
   $("pTitle").textContent = source ?? "Prove a run";
   $("pBody").innerHTML = '<div class="skeleton" style="height:120px"></div>';
@@ -478,6 +507,7 @@ async function proveDialog(id, gpxText, source) {
       const pub = encodePublic(res.publicSignals);
       const r = await api("/api/runs", { id, public: pub, proof: encodeProof(res.proof) });
       step("pSteps", "chain", "done");
+      onProven?.();
       const met = r.challenge.met;
       $("pResult").innerHTML = `<div class="win"><span class="num">+${km(pub.meters, 2)} km</span>
         <p>${met ? "<b>Goal met!</b> The judge releases your stake within a minute." : `${km(r.challenge.proven_m)} of ${km(r.challenge.goal_m)} km. Keep going.`}</p>
@@ -487,6 +517,7 @@ async function proveDialog(id, gpxText, source) {
       if (met) setTimeout(() => { refresh(); balance(); }, 25_000);
     } catch (err) {
       step("pSteps", cur, "fail");
+      if (/already counted/i.test(explain(err))) onProven?.();
       $("pBarWrap").hidden = true;
       $("pResult").innerHTML = `<div class="errbox">${esc(explain(err))}</div>`;
       go.disabled = false; go.textContent = "Try again";
