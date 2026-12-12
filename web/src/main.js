@@ -7,6 +7,7 @@ import { carCheat, CHEAT_SECONDS, HONEST_SECONDS, honestRun } from "../../circui
 import { isOutdoorRun, streamsToPoints } from "../../circuits/strava.mjs";
 import { NETWORK, REGISTRY, explain, openTx, send } from "./registry.js";
 import { lang, locale, setLang, t, translatePage } from "./i18n.js";
+import { formatPace, suggestChallenges, summarizeHistory } from "./coach.js";
 
 const $ = (id) => document.getElementById(id);
 const horizon = new Horizon.Server("https://horizon-testnet.stellar.org");
@@ -202,7 +203,57 @@ function setupForm() {
 function showCreate(on) {
   $("create").hidden = !on;
   $("newBtn").hidden = on;
-  if (on) $("create").scrollIntoView({ behavior: "smooth", block: "start" });
+  if (on) { $("create").scrollIntoView({ behavior: "smooth", block: "start" }); loadCoach(); }
+}
+
+/** Coach v0: three goals from the runner's last 8 weeks on Strava, computed in this browser. */
+let coachLoaded = false;
+async function loadCoach() {
+  const box = $("coachBox");
+  if (coachLoaded || !cfg?.strava || !stravaGet()?.access_token) return;
+  coachLoaded = true;
+  box.hidden = false;
+  box.innerHTML = `<div class="coach-head"><span class="label">${t("Coach")}</span><span class="hint">${t("Reading your last 8 weeks on Strava…")}</span></div>`;
+  try {
+    const nowSec = Math.floor(now());
+    const acts = await stravaFetch(`/athlete/activities?after=${nowSec - 56 * 86400}&per_page=100`);
+    const sum = summarizeHistory(acts, nowSec);
+    const { read, caution, options } = suggestChallenges(sum, lang);
+    box.innerHTML = `<div class="coach-head"><span class="label">${t("Coach")}</span><span class="hint">${t("From your Strava, computed in this browser")}</span></div>
+      <p class="coach-read">${esc(read)}${sum.typicalPaceSecPerKm ? ` · ${esc(formatPace(sum.typicalPaceSecPerKm))}` : ""}</p>
+      ${caution ? `<p class="coach-caution">${esc(caution)}</p>` : ""}
+      <div class="coach-opts">${options.map((o) => `<button type="button" class="coach-opt" data-coach="${o.key}" title="${esc(o.why)}">
+        <span class="label">${esc(o.title.split(":")[0])}</span><b>${km(o.km * 1000)}<small>km</small></b><span>${t("{d} days · {s} USDC", { d: o.days, s: o.stakeUsdc })}</span></button>`).join("")}</div>
+      <p class="hint coach-why" id="coachWhy"></p>`;
+    box.onclick = (e) => {
+      const b = e.target.closest("[data-coach]");
+      if (!b) return;
+      const o = options.find((x) => x.key === b.dataset.coach);
+      box.querySelectorAll(".coach-opt").forEach((x) => x.classList.toggle("on", x === b));
+      $("coachWhy").textContent = o.why;
+      pickGoal(o.km);
+      setDays(o.days);
+      $("days").querySelectorAll("button").forEach((x) => x.classList.toggle("on", x.dataset.days === String(o.days)));
+      $("amount").value = o.stakeUsdc;
+      $("stake").querySelectorAll("button").forEach((x) => x.classList.toggle("on", x.dataset.usdc === String(o.stakeUsdc)));
+      updateSummary();
+    };
+  } catch (e) {
+    box.innerHTML = `<p class="hint">${t("The coach could not read Strava: ")}${esc(e.message)}</p>`;
+    coachLoaded = false;
+  }
+}
+/** Select a distance chip, adding one for a distance the chips do not have. */
+function pickGoal(kmValue) {
+  goalKm = kmValue;
+  let chip = $("km").querySelector(`button[data-km="${kmValue}"]`);
+  if (!chip) {
+    $("km").querySelector("button.custom-km")?.remove();
+    chip = document.createElement("button");
+    chip.type = "button"; chip.className = "custom-km"; chip.dataset.km = String(kmValue); chip.textContent = `${km(kmValue * 1000)} km`;
+    $("km").append(chip);
+  }
+  $("km").querySelectorAll("button").forEach((x) => x.classList.toggle("on", x === chip));
 }
 
 function step(list, name, state) {

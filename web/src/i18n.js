@@ -252,6 +252,13 @@ const DYN = {
   "Prove a run": "Probar una carrera",
   "Strava: {name}": "Strava: {name}",
   " (Run or Pay test witness)": " (testigo de prueba de Run or Pay)",
+  "Coach": "Coach",
+  "Reading your last 8 weeks on Strava…": "Leyendo tus últimas 8 semanas en Strava…",
+  "From your Strava, computed in this browser": "Desde tu Strava, calculado en este navegador",
+  "{d} days · {s} USDC": "{d} días · {s} USDC",
+  "The coach could not read Strava: ": "El coach no pudo leer Strava: ",
+  "Test cause (testnet)": "Causa de prueba (testnet)",
+  "Varial is not installed in this browser. Install it from varialwallet.com, switch it to Testnet, then connect.": "Varial no está instalada en este navegador. Instálala desde varialwallet.com, pásala a Testnet y conecta.",
 };
 
 export function t(key, vars = {}) {
