@@ -15,6 +15,7 @@ import { mintStamp } from "./stamps.mjs";
 import { checkinSoon, eventFor, eventRoutes, serveEventPage } from "./events.mjs";
 import { sponsorRoutes } from "./sponsors.mjs";
 import { duelRoutes } from "./duels.mjs";
+import { coachRoutes } from "./coach-ai.mjs";
 
 const ROOT = new URL("..", import.meta.url).pathname;
 const PORT = Number(process.env.PORT ?? 8787);
@@ -205,6 +206,8 @@ const duel = duelRoutes({
   track: (id, meta) => { db.challenges[id] = { ...meta, at: new Date().toISOString() }; save(); recent = null; },
 });
 Object.assign(api, duel.api);
+// AI coach: a day-by-day plan from Claude, from aggregated numbers only (server/coach-ai.mjs)
+Object.assign(api, coachRoutes({ Bad, key: () => process.env.ANTHROPIC_API_KEY || env.ANTHROPIC_API_KEY }));
 
 // the judge: every 30 s, and right after a run lands
 const busy = new Set();
@@ -323,12 +326,12 @@ createServer(async (req, res) => {
   const route = api[`${req.method} ${url.pathname}`];
   if (route) {
     try {
-      const out = await route(req.method === "POST" ? await body(req) : {}, url.searchParams);
+      const out = await route(req.method === "POST" ? await body(req) : {}, url.searchParams, req);
       res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify(out));
     } catch (e) {
       const msg = e instanceof Bad ? e.message : explain(e).slice(0, 400);
       if (!(e instanceof Bad)) console.error(req.method, url.pathname, e.message);
-      res.writeHead(e instanceof Bad ? 400 : 502, { "Content-Type": "application/json" }).end(JSON.stringify({ error: msg }));
+      res.writeHead(e instanceof Bad ? e.status ?? 400 : 502, { "Content-Type": "application/json" }).end(JSON.stringify({ error: msg }));
     }
     return;
   }

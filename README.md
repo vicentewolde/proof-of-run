@@ -174,6 +174,23 @@ API: `POST /api/duels` (A's unsigned escrow), `POST /api/duels/accept` (B's, nee
 `POST /api/duels/confirm` (after the registry `open`), `GET /api/duel?id=&code=`, `GET /api/duels?address=`. Tests:
 `node --test server/duels.test.mjs`.
 
+## AI coach
+
+Coach v0 reads the runner's last 8 weeks on Strava in the browser and suggests three goals (comfortable, push,
+stretch). On top of it, **Ask the AI coach for a plan** in the New challenge form sends Claude (Sonnet 5.5, through
+the Anthropic Messages API) only aggregated numbers: weekly km for the 8 weeks, runs per week, typical pace, longest
+run and days since the last run, plus the three suggested goals and an optional one-line note in the runner's words
+("coming back from an injury", "I want to run the Santiago Marathon"). Never GPS, routes, names or addresses: the
+server copies just those fields out of the request. Claude answers with a short read of the training, picks one of
+the three goals (tap it to fill the form) and a day-by-day plan (run, easy, long, rest, with km and paces from the
+runner's typical pace) plus safety tips (10% rule, rest, warning signs). Without Strava it plans from the note and the
+goal alone, and says so.
+
+`POST /api/coach/plan` (`server/coach-ai.mjs`) asks for JSON with a strict schema (structured outputs), checks it again
+on the server, caches identical requests for 10 minutes and allows 5 plans per IP every 10 minutes. It needs
+`ANTHROPIC_API_KEY` in the environment or in `.env`; without it the endpoint returns 503 and the rest of the app works
+as before.
+
 ## Stellar tools used
 
 - **ZK on Soroban**: Groth16 verification with `env.crypto().bn254()` (`g1_msm`, `g1_add`, `pairing_check`).
@@ -217,7 +234,7 @@ circuits/   run.circom, GPX parsing, proving and encoding for Soroban, sample ru
 contracts/  Soroban workspace with the run-registry contract
 escrow/     Trustless Work escrow client, the judge, end-to-end script
 web/        the app (Vite, Varial wallet, snarkjs in the browser)
-server/     API that keeps the Trustless Work key, pays proof fees and runs the judge (and settles sponsors)
+server/     API that keeps the Trustless Work key, pays proof fees and runs the judge (and settles sponsors), AI coach
 SPEC.md     plan and decisions (Spanish)
 ```
 

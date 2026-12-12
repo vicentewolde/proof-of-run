@@ -219,42 +219,95 @@ function showCreate(on) {
   if (on) { $("create").scrollIntoView({ behavior: "smooth", block: "start" }); loadCoach(); }
 }
 
-/** Coach v0: three goals from the runner's last 8 weeks on Strava, computed in this browser. */
+/** Coach v0: three goals from the runner's last 8 weeks on Strava, computed in this browser. Without Strava the box
+ * still offers the AI coach (beginner goals + the runner's note). */
 let coachLoaded = false;
+let coach = { sum: null, options: [] };
+const COACH_TYPES = { run: "Run", easy: "Easy", long: "Long", rest: "Rest" };
 async function loadCoach() {
   const box = $("coachBox");
-  if (coachLoaded || !cfg?.strava || !stravaGet()?.access_token) return;
+  if (coachLoaded) return;
   coachLoaded = true;
   box.hidden = false;
+  box.onclick = coachClick;
+  box.onkeydown = (e) => { if (e.key === "Enter" && e.target.id === "coachNote") { e.preventDefault(); askCoach(); } };
+  const strava = cfg?.strava && stravaGet()?.access_token;
+  if (!strava) {
+    coach = { sum: null, options: suggestChallenges(null, lang).options };
+    box.innerHTML = `<div class="coach-head"><span class="label">${t("Coach")}</span><span class="hint">${t("Connect Strava for goals from your history")}</span></div>${coachAiBlock(false)}`;
+    return;
+  }
   box.innerHTML = `<div class="coach-head"><span class="label">${t("Coach")}</span><span class="hint">${t("Reading your last 8 weeks on Strava…")}</span></div>`;
   try {
     const nowSec = Math.floor(now());
     const acts = await stravaFetch(`/athlete/activities?after=${nowSec - 56 * 86400}&per_page=100`);
     const sum = summarizeHistory(acts, nowSec);
     const { read, caution, options } = suggestChallenges(sum, lang);
+    coach = { sum, options };
     box.innerHTML = `<div class="coach-head"><span class="label">${t("Coach")}</span><span class="hint">${t("From your Strava, computed in this browser")}</span></div>
       <p class="coach-read">${esc(read)}${sum.typicalPaceSecPerKm ? ` · ${esc(formatPace(sum.typicalPaceSecPerKm))}` : ""}</p>
       ${caution ? `<p class="coach-caution">${esc(caution)}</p>` : ""}
       <div class="coach-opts">${options.map((o) => `<button type="button" class="coach-opt" data-coach="${o.key}" title="${esc(o.why)}">
         <span class="label">${esc(o.title.split(":")[0])}</span><b>${km(o.km * 1000)}<small>km</small></b><span>${t("{d} days · {s} USDC", { d: o.days, s: o.stakeUsdc })}</span></button>`).join("")}</div>
-      <p class="hint coach-why" id="coachWhy"></p>`;
-    box.onclick = (e) => {
-      const b = e.target.closest("[data-coach]");
-      if (!b) return;
-      const o = options.find((x) => x.key === b.dataset.coach);
-      box.querySelectorAll(".coach-opt").forEach((x) => x.classList.toggle("on", x === b));
-      $("coachWhy").textContent = o.why;
-      pickGoal(o.km);
-      setDays(o.days);
-      $("days").querySelectorAll("button").forEach((x) => x.classList.toggle("on", x.dataset.days === String(o.days)));
-      $("amount").value = o.stakeUsdc;
-      $("stake").querySelectorAll("button").forEach((x) => x.classList.toggle("on", x.dataset.usdc === String(o.stakeUsdc)));
-      updateSummary();
-    };
+      <p class="hint coach-why" id="coachWhy"></p>${coachAiBlock(true)}`;
   } catch (e) {
     box.innerHTML = `<p class="hint">${t("The coach could not read Strava: ")}${esc(e.message)}</p>`;
     coachLoaded = false;
   }
+}
+/** The AI coach: an optional note, the button, the privacy line and the place for the plan. */
+function coachAiBlock(strava) {
+  return `<div class="coach-ai">
+    <input id="coachNote" maxlength="200" autocomplete="off" placeholder="${esc(t("Optional: a word for the coach (e.g. coming back from an injury)"))}" aria-label="${esc(t("Note for the AI coach"))}">
+    <button type="button" class="btn dark sm coach-ai-btn" id="coachAiBtn" data-ai="1">✦ ${t("Ask the AI coach for a plan")}</button>
+    <p class="coach-privacy">${strava ? t("Claude only gets your weekly totals, never your route.") : t("Without Strava, Claude plans from your note and goal alone. It never sees your route.")}</p>
+    <div id="coachPlan" aria-live="polite"></div>
+  </div>`;
+}
+function coachClick(e) {
+  if (e.target.closest("[data-ai]")) return askCoach();
+  const b = e.target.closest("[data-coach]");
+  if (!b) return;
+  const o = coach.options.find((x) => x.key === b.dataset.coach);
+  if (!o) return;
+  $("coachBox").querySelectorAll(".coach-opt").forEach((x) => x.classList.toggle("on", x.dataset.coach === o.key));
+  if ($("coachWhy")) $("coachWhy").textContent = o.why;
+  pickGoal(o.km);
+  setDays(o.days);
+  $("days").querySelectorAll("button").forEach((x) => x.classList.toggle("on", x.dataset.days === String(o.days)));
+  $("amount").value = o.stakeUsdc;
+  $("stake").querySelectorAll("button").forEach((x) => x.classList.toggle("on", x.dataset.usdc === String(o.stakeUsdc)));
+  updateSummary();
+}
+async function askCoach() {
+  const btn = $("coachAiBtn"), out = $("coachPlan");
+  const chip = Number($("days").querySelector("button.on")?.dataset.days);
+  const body = {
+    summary: coach.sum, lang, note: $("coachNote").value.trim().slice(0, 200) || undefined,
+    options: coach.options.map((o) => ({ key: o.key, km: o.km, days: o.days })),
+    goal: chip ? { km: goalKm, days: chip } : undefined,
+  };
+  btn.disabled = true;
+  out.innerHTML = `<p class="coach-loading"><span class="spin"></span>${t("The AI coach is reading your numbers…")}</p>`;
+  try {
+    const { plan } = await api("/api/coach/plan", body);
+    const o = coach.options.find((x) => x.key === plan.pick);
+    const total = plan.days.reduce((s, d) => s + d.km, 0);
+    out.innerHTML = `<div class="plan">
+      <p class="coach-read">${esc(plan.read)}</p>
+      <div class="plan-pick"><button type="button" class="coach-opt on" data-coach="${o.key}">
+        <span class="label">✦ ${t("AI coach pick")} · ${esc(o.title.split(":")[0])}</span><b>${km(o.km * 1000)}<small>km</small></b><span>${t("{d} days · {s} USDC", { d: o.days, s: o.stakeUsdc })} · ${t("tap to use")}</span></button>
+        <p class="plan-why">${esc(plan.why)}</p></div>
+      <table class="plan-days"><thead><tr><th>${t("Day")}</th><th>${t("Type")}</th><th>km</th><th>${t("Pace")}</th><th>${t("Note")}</th></tr></thead><tbody>
+        ${plan.days.map((d) => `<tr class="${d.type}"><td>${d.day}</td><td><span class="ptag ${d.type}">${t(COACH_TYPES[d.type])}</span>${d.note ? `<small class="pnote">${esc(d.note)}</small>` : ""}</td><td>${d.km ? km(d.km * 1000) : "–"}</td><td>${esc(d.pace || "–")}</td><td>${esc(d.note)}</td></tr>`).join("")}
+      </tbody><tfoot><tr><td></td><td>${t("Total")}</td><td>${km(total * 1000)}</td><td colspan="2"></td></tr></tfoot></table>
+      ${plan.tips.length ? `<ul class="plan-tips">${plan.tips.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
+      <p class="coach-privacy">${t("Plan by Claude (Anthropic). A guide, not medical advice: listen to your body.")}</p>
+    </div>`;
+    btn.innerHTML = `✦ ${t("Ask again")}`;
+  } catch (e) {
+    out.innerHTML = `<p class="coach-caution">${esc(t(e.message))}</p>`;
+  } finally { btn.disabled = false; }
 }
 /** Select a distance chip, adding one for a distance the chips do not have. */
 function pickGoal(kmValue) {

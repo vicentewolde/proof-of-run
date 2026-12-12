@@ -36,7 +36,7 @@ Status of every idea on the list (Dec 12, 2026). ✅ live · 🛠 being built ·
 |---|---|---|
 | 14 | Verning: race certificates proven without the route | ✅ certificate page, passport, event stamps |
 | 15 | AgentPey: an agent that plans, reminds and finds sponsors | 💡 |
-| 16 | AI coach (Claude) on top of coach v0 | 💡 |
+| 16 | AI coach (Claude) on top of coach v0 | ✅ day-by-day plan from weekly totals only (never the route), works without Strava too |
 
 ## Anti-cheat and trust
 
