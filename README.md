@@ -38,6 +38,9 @@ Run or Pay removes both:
 | Web app (`web/`) + server (`server/`) | Done: create a challenge in three wallet signatures, test USDC, prove a GPX in the browser (~10 s on a laptop), judge every 30 s; both endings run through the API (`server/flow.mjs`) |
 | Strava | Pick a run from Strava; the browser reads it straight from Strava, the server only swaps the OAuth code. New runs show up on each challenge. (Needs `STRAVA_CLIENT_ID` / `STRAVA_CLIENT_SECRET` in `.env`.) |
 | Sponsors per km (`server/sponsors.mjs`) | Done: pledge USDC per km to a cause from the challenge page; the judge pays the cause and returns the rest (see below) |
+| Countdown and reminders | Done: km left and km per day on each running card; "Add reminders to my calendar" downloads an .ics (deadline, evening before, halfway) made in the browser |
+| Witness inbox | Done: a banner when your wallet must settle a missed challenge as witness, and witness-only cards are tagged |
+| Weekly goals and streaks | Done: "Repeat for next week" prefills the form from the latest settled challenge; streak of met goals (`web/src/streak.js`) in the app and in `totals.streak` of the passport |
 | Passkey onboarding | Not yet: Varial (formerly Freighter) for now |
 
 Testnet run registry: `CDEX6HMZ35POWVDAQH6IDALPEFQNIEPCPOI3FWCMS4JM5WV5GTVKY2UI`

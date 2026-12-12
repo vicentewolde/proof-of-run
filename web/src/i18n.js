@@ -214,7 +214,6 @@ const DYN = {
   "From Strava": "Desde Strava",
   "Try a sample": "Probar con muestra",
   "Send the stake to {to}": "Mandar la plata a {to}",
-  "you are the witness": "eres el testigo",
   "Share ↗": "Compartir ↗",
   "Your first challenge": "Tu primer desafío",
   "Your challenges": "Tus desafíos",
@@ -331,6 +330,29 @@ const DYN = {
   // sponsors per km, on the challenge card
   "Sponsors: {n} · up to {max} USDC for the cause": "Patrocinadores: {n} · hasta {max} USDC para la causa",
   "Sponsors: {n} · {paid} USDC paid to the cause": "Patrocinadores: {n} · {paid} USDC pagados a la causa",
+  // countdown and calendar reminders
+  "{n} min": "{n} min",
+  "{n} h": "{n} h",
+  "1 day": "1 día",
+  "{n} days": "{n} días",
+  "{time} and {km} km left": "Quedan {time} y {km} km",
+  "~{km} km a day": "~{km} km por día",
+  "Add reminders to my calendar": "Agregar recordatorios al calendario",
+  "Run or Pay: deadline for your {km} km": "Run or Pay: vence el plazo de tus {km} km",
+  "Run or Pay: your {km} km are due tomorrow": "Run or Pay: mañana vence el plazo de tus {km} km",
+  "Run or Pay: halfway to your {km} km": "Run or Pay: vas en la mitad del plazo de tus {km} km",
+  "Challenge #{id}: {km} km by {date}, {amount} USDC at stake. Prove your runs here: {url}": "Desafío #{id}: {km} km hasta el {date}, {amount} USDC en juego. Prueba tus carreras aquí: {url}",
+  "Calendar file downloaded. Open it to add the reminders.": "Archivo de calendario descargado. Ábrelo para agregar los recordatorios.",
+  // witness inbox
+  "You are the witness": "Eres el testigo",
+  "runner {addr}": "corredor {addr}",
+  "Goal met. {n} USDC went back to the runner.": "Meta cumplida. {n} USDC volvieron al corredor.",
+  "You have 1 challenge to settle as a witness": "Tienes 1 desafío por resolver como testigo",
+  "You have {n} challenges to settle as a witness": "Tienes {n} desafíos por resolver como testigo",
+  "Go to it ↓": "Ir al desafío ↓",
+  // weekly goals and streaks
+  "Repeat for next week": "Repetir la próxima semana",
+  "Streak: {n} goals in a row": "Racha: {n} metas seguidas",
 };
 
 export function t(key, vars = {}) {
