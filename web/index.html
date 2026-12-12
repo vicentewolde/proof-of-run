@@ -150,6 +150,23 @@
           <p class="hint" id="duelHint" hidden>Same distance, deadline and stake for both. Whoever misses pays the other. After you sign you get an invite link to send.</p>
         </div>
         <div class="field">
+          <div class="field-l">Sport</div>
+          <div class="seg three" role="radiogroup" aria-label="Sport">
+            <label><input type="radio" name="sport" value="run" checked><span>Run</span></label>
+            <label><input type="radio" name="sport" value="walk"><span>Walk / Hike</span></label>
+            <label><input type="radio" name="sport" value="bike"><span>Bike</span></label>
+          </div>
+        </div>
+        <div class="field" id="gtypeField">
+          <div class="field-l">Goal type</div>
+          <div class="seg three" role="radiogroup" aria-label="Goal type">
+            <label><input type="radio" name="gtype" value="distance" checked><span>Distance</span></label>
+            <label><input type="radio" name="gtype" value="tt"><span>Time trial</span></label>
+            <label><input type="radio" name="gtype" value="early"><span>Early bird</span></label>
+          </div>
+          <p class="hint" id="gtypeHint"></p>
+        </div>
+        <div class="field">
           <div class="field-l">Distance</div>
           <div class="chips" id="km">
             <button type="button" data-km="5">5 km</button>
@@ -158,9 +175,24 @@
             <button type="button" data-km="42.2">Marathon · 42.2</button>
             <button type="button" data-km="50">50 km total</button>
           </div>
-          <p class="hint">Add up as many runs as you like before the deadline. Each run counts from 1 km.</p>
+          <p class="hint" id="kmHint">Add up as many runs as you like before the deadline. Each run counts from 1 km.</p>
         </div>
-        <div class="field">
+        <div class="field" id="ttField" hidden>
+          <div class="field-l">Target time</div>
+          <div class="chips" id="ttChips"></div>
+          <div class="gf-time"><input id="ttTime" inputmode="numeric" autocomplete="off" placeholder="25:00" aria-label="Target time (mm:ss or h:mm)"><span class="gf-pace" id="ttPace"></span></div>
+          <p class="hint gf-clock">Open the challenge right before you start: the clock starts when you sign. You get the target time plus 2 minutes.</p>
+        </div>
+        <div class="field" id="earlyField" hidden>
+          <div class="field-l">Day</div>
+          <div class="chips" id="earlyDays">
+            <button type="button" data-eday="1" class="on">Tomorrow</button>
+            <button type="button" data-eday="2">Day after tomorrow</button>
+            <input type="date" id="earlyDate" aria-label="Early bird day">
+          </div>
+          <p class="hint">Only what you log between 05:00 and 07:30 (your time) that day counts.</p>
+        </div>
+        <div class="field" id="deadlineField">
           <div class="field-l">Deadline</div>
           <div class="chips" id="days">
             <button type="button" data-days="3">3 days</button>

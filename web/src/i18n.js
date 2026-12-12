@@ -173,6 +173,57 @@ const STATIC = {
 };
 
 /** English → Spanish for text built in main.js. `{name}` placeholders are filled from vars. */
+/** Goal types (time trial, early bird) and sports (run, walk, bike): goal-form.js, goals.js and the form in index.html. */
+Object.assign(STATIC, {
+  "Sport": "Deporte",
+  "@Sport": "Deporte",
+  "Goal type": "Tipo de meta",
+  "@Goal type": "Tipo de meta",
+  "Time trial": "Contrarreloj",
+  "Early bird": "Madrugador",
+  "Walk / Hike": "Caminar / Trekking",
+  "Bike": "Bici",
+  "Target time": "Tiempo objetivo",
+  "@Target time (mm:ss or h:mm)": "Tiempo objetivo (mm:ss o h:mm)",
+  "Day": "Día",
+  "Tomorrow": "Mañana",
+  "Day after tomorrow": "Pasado mañana",
+  "@Early bird day": "Día del madrugador",
+  "Open the challenge right before you start: the clock starts when you sign. You get the target time plus 2 minutes.":
+    "Abre el desafío justo antes de salir: el reloj empieza al firmar. Tienes el tiempo objetivo más 2 minutos.",
+  "Only what you log between 05:00 and 07:30 (your time) that day counts.": "Solo cuenta lo que registres entre las 05:00 y las 07:30 (tu hora) ese día.",
+  "Cover the distance in as many outings as you like before the deadline.": "Completa la distancia en todas las salidas que quieras antes del plazo.",
+  "The distance inside a clock that starts when you sign: proving it proves your pace.": "La distancia dentro de un reloj que parte al firmar: probarla prueba tu ritmo.",
+  "The distance between {from} and {to} on the day you pick.": "La distancia entre las {from} y las {to} del día que elijas.",
+  "One effort inside the clock. Go a little past the distance: GPS points are joined in straight lines.":
+    "Un solo esfuerzo dentro del reloj. Pasa un poco de la distancia: los puntos GPS se unen en línea recta.",
+  "Everything you log between {from} and {to} that morning adds up.": "Suma todo lo que registres entre las {from} y las {to} esa mañana.",
+  "{n} km total": "{n} km en total",
+  "6:40 min/km (2.5 m/s), for walking and hiking": "6:40 min/km (2,5 m/s), para caminar y trekking",
+  "5:33 min/km (3.0 m/s), for race walking": "5:33 min/km (3,0 m/s), para marcha atlética",
+  "8:20 min/km (2.0 m/s), stricter": "8:20 min/km (2,0 m/s), más estricto",
+  "54 km/h (15 m/s), for most riders": "54 km/h (15 m/s), para la mayoría de los ciclistas",
+  "65 km/h (18 m/s), for fast descents": "65 km/h (18 m/s), para bajadas rápidas",
+  "43 km/h (12 m/s), stricter": "43 km/h (12 m/s), más estricto",
+  "Type a target time of at least 7 minutes (mm:ss or h:mm).": "Escribe un tiempo objetivo de al menos 7 minutos (mm:ss o h:mm).",
+  "That pace is faster than this sport allows. Pick a longer time.": "Ese ritmo es más rápido de lo que permite este deporte. Elige un tiempo más largo.",
+  "Pick a day that has not passed.": "Elige un día que no haya pasado.",
+  "walking": "caminando",
+  "by bike": "en bici",
+  "You stake <b>{amount} USDC</b> on <b>{km} km in {time}</b> ({pace}). The clock starts when you sign and runs {time} plus {margin} min. Miss it and it goes to <b>{dest}</b>.":
+    "Apuestas <b>{amount} USDC</b> a <b>{km} km en {time}</b> ({pace}). El reloj empieza al firmar y corre {time} más {margin} min. Si no cumples, va a <b>{dest}</b>.",
+  "Pace limit raised to {v} m/s so a pace this fast still counts in full.": "Ritmo límite subido a {v} m/s para que un ritmo así de rápido cuente completo.",
+  "You stake <b>{amount} USDC</b> on <b>{km} km</b>{sport} <b>{day} between {from} and {to}</b>. Miss it and it goes to <b>{dest}</b>.":
+    "Apuestas <b>{amount} USDC</b> a <b>{km} km</b>{sport} el <b>{day} entre las {from} y las {to}</b>. Si no cumples, va a <b>{dest}</b>.",
+  "You stake <b>{amount} USDC</b> on <b>{km} km</b>{sport} by <b>{date}</b> ({left}). Miss it and it goes to <b>{dest}</b>.":
+    "Apuestas <b>{amount} USDC</b> a <b>{km} km</b>{sport} antes del <b>{date}</b> ({left}). Si no cumples, va a <b>{dest}</b>.",
+  "starts {when}": "empieza el {when}",
+  "No {sport} activities yet": "Todavía no hay actividades de {sport}",
+  "An honest {km} km sample ({sport})": "Una muestra honesta de {km} km ({sport})",
+  "Steady at {pace}, inside the window": "Constante a {pace}, dentro de la ventana",
+  "Only the part inside the challenge window counts ({from} to {to}).": "Solo cuenta la parte dentro de la ventana del desafío ({from} a {to}).",
+});
+
 const DYN = {
   "Met · stake returned": "Cumplido · plata devuelta",
   "Missed · stake donated": "Fallado · plata donada",

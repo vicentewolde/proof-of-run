@@ -5,6 +5,7 @@
 import "./style.css";
 import "./share.css";
 import "./passport.css";
+import { challengeTag } from "./goals.js";
 
 const EXPERT = "https://stellar.expert/explorer/testnet";
 
@@ -227,7 +228,7 @@ function log(p) {
     return `<a class="pp-row is-${cls}" href="/c/${c.id}">
       <span class="pp-row-id">#${c.id}</span>
       <span class="pp-row-goal">${km(c.goal_m)}<small>km</small></span>
-      <span class="pp-row-prog"><span class="lane"><i style="width:${Math.min(100, (100 * c.proven_m) / c.goal_m)}%"></i></span><span class="hint">${esc(t.progress(km(c.proven_m), km(c.goal_m)))} · ${esc(range(c.t_start, c.t_end))}</span></span>
+      <span class="pp-row-prog"><span class="lane"><i style="width:${Math.min(100, (100 * c.proven_m) / c.goal_m)}%"></i></span><span class="hint">${challengeTag(c, LANG) ? `${esc(challengeTag(c, LANG))} · ` : ""}${esc(t.progress(km(c.proven_m), km(c.goal_m)))} · ${esc(range(c.t_start, c.t_end))}</span></span>
       <span class="tag ${cls}">${esc(label)}</span>
     </a>`;
   });

@@ -4,6 +4,7 @@
 // on demand, when a visitor sponsors or asks for test USDC.
 import "./style.css";
 import "./share.css";
+import { challengeTag, goalLabel } from "./goals.js";
 
 const EXPERT = "https://stellar.expert/explorer/testnet";
 const FALLBACK_REGISTRY = "CDEX6HMZ35POWVDAQH6IDALPEFQNIEPCPOI3FWCMS4JM5WV5GTVKY2UI";
@@ -183,6 +184,10 @@ function certificate(c) {
 }
 const logo = (s) => `<svg viewBox="0 0 32 32" width="${s}" height="${s}"><rect width="32" height="32" rx="7" fill="currentColor"/><path d="M9 22l5-12 4 7 2-3 3 8" stroke="#050810" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 
+/** A short window (time trial, early bird): "sáb 12 dic 20:05–20:33". */
+const hhmm = (s) => new Date(s * 1000).toLocaleTimeString(LOCALE, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+const window_ = (c) => `${day(c.t_start)} ${hhmm(c.t_start)}–${hhmm(c.t_end)}`;
+
 function draw(c) {
   const [label, cls] = status(c);
   const pct = Math.min(100, (100 * c.proven_m) / c.goal_m);
@@ -200,7 +205,8 @@ function draw(c) {
     <section class="sh-hero">
       <div class="kicker">${esc(t.challenge)} #${c.id} · Run or Pay</div>
       <h1 class="sh-goal">${km(c.goal_m)}<small>km</small></h1>
-      <p class="sh-by">${esc(t.by)} ${esc(day(c.t_end))} · <b>${money(c.amount)} USDC</b></p>
+      ${challengeTag(c, LANG) ? `<p class="sh-kind">${esc(challengeTag(c, LANG))}</p>` : ""}
+      <p class="sh-by">${goalLabel(c, LANG) ? esc(window_(c)) : `${esc(t.by)} ${esc(day(c.t_end))}`} · <b>${money(c.amount)} USDC</b></p>
       <span class="tag ${cls} sh-tag">${esc(label)}</span>
     </section>
     <div class="sh-grid${met ? " has-cert" : ""}">
