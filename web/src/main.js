@@ -8,6 +8,7 @@ import { isOutdoorRun, streamsToPoints } from "../../circuits/strava.mjs";
 import { NETWORK, REGISTRY, explain, openTx, send } from "./registry.js";
 import { lang, locale, setLang, t, translatePage } from "./i18n.js";
 import { formatPace, suggestChallenges, summarizeHistory } from "./coach.js";
+import { streak } from "./streak.js";
 
 const $ = (id) => document.getElementById(id);
 const horizon = new Horizon.Server("https://horizon-testnet.stellar.org");
@@ -323,11 +324,13 @@ function card(c) {
   const canResolve = witness && c.flags?.disputed && !c.flags?.resolved;
   const to = c.destination?.kind === "pool" ? t("the club pool") : t("the cause");
   let note = "";
-  if (c.flags?.released) note = `<div class="note ok">${t("Goal met. {n} USDC went back to your wallet (Trustless Work keeps 0.3%).", { n: money(c.amount) })}</div>`;
+  if (c.flags?.released) note = `<div class="note ok">${t(mine ? "Goal met. {n} USDC went back to your wallet (Trustless Work keeps 0.3%)." : "Goal met. {n} USDC went back to the runner.", { n: money(c.amount) })}</div>`;
   else if (c.met) note = `<div class="note ok">${t("Goal met. The judge releases your stake within a minute.")}</div>`;
   else if (c.flags?.resolved) note = `<div class="note">${t("The deadline passed. The stake went to {to}.", { to })}</div>`;
   else if (c.flags?.disputed) note = `<div class="note">${t("The deadline passed short of the goal. The witness sends the stake to {to}.", { to })}</div>`;
-  return `<article class="ch is-${cls}">
+  const running = !c.met && !c.flags?.disputed && !c.flags?.released && !c.flags?.resolved && now() <= c.t_end;
+  return `<article class="ch is-${cls}${witness && !mine ? " is-witness" : ""}" data-card="${c.id}">
+    ${witness && !mine ? witnessTag(c) : ""}
     <div class="head"><div><div class="goal">${km(c.goal_m)}<small>km</small></div><div class="sub">${t("by {date}", { date: day(c.t_end) })} · ${c.flags?.released || c.flags?.resolved ? t("settled") : now() <= c.t_end ? left(c.t_end) : t("ended")}</div></div><span class="tag ${cls}">${label}</span></div>
     <div class="lane" role="progressbar" aria-valuenow="${Math.round(pct)}" aria-valuemin="0" aria-valuemax="100"><i style="width:${pct}%"></i></div>
     <div class="lane-legend"><span>${km(c.proven_m)} ${t("km proven")}</span><span>${Math.round(pct)}%</span></div>
@@ -336,12 +339,14 @@ function card(c) {
       <div><dt>${t("Runs")}</dt><dd>${c.runs}</dd></div>
       <div><dt>${t("If missed")}</dt><dd>${c.destination?.kind === "pool" ? t("Club pool") : t("Cause")}</dd></div>
     </dl>
+    ${running ? countdown(c, mine) : ""}
     ${note}
     ${canRun ? `<div class="newslot" data-new="${c.id}" hidden></div>` : ""}
     ${canRun ? runActs(c) : ""}
+    ${mine && isLatestSettled(c) ? repeatActs(c) : ""}
     ${canResolve ? `<div class="acts"><button class="btn primary" data-resolve="${c.id}">${t("Send the stake to {to}", { to })}</button></div>` : ""}
     <div class="spon-line" data-spon="${c.id}" hidden></div>
-    <div class="links"><span>#${c.id}</span>${witness && !mine ? `<span>${t("you are the witness")}</span>` : ""}<a href="/c/${c.id}" target="_blank" rel="noopener">${t("Share ↗")}</a><a href="${EXPERT}/contract/${c.escrow}" target="_blank" rel="noopener">Escrow ↗</a><a href="${EXPERT}/contract/${REGISTRY}" target="_blank" rel="noopener">${t("Run registry ↗")}</a></div>
+    <div class="links"><span>#${c.id}</span><a href="/c/${c.id}" target="_blank" rel="noopener">${t("Share ↗")}</a><a href="${EXPERT}/contract/${c.escrow}" target="_blank" rel="noopener">Escrow ↗</a><a href="${EXPERT}/contract/${REGISTRY}" target="_blank" rel="noopener">${t("Run registry ↗")}</a></div>
   </article>`;
 }
 
@@ -412,6 +417,8 @@ async function refresh() {
     list.innerHTML = rows.map(card).join("");
     stravaNew();
     sponsorLines();
+    witnessInbox();
+    streakBadge();
   } catch (e) {
     list.innerHTML = `<div class="errbox">${t("Could not load your challenges: ")}${esc(e.message)}</div>`;
   }
@@ -463,6 +470,119 @@ function sampleMenu(btn) {
   setTimeout(() => document.addEventListener("click", function off(e) { if (!m.contains(e.target)) { m.remove(); document.removeEventListener("click", off); } }), 0);
 }
 
+
+// ---------- countdown, calendar reminders, witness inbox, weekly repeat, streak ----------
+const DAY = 86400;
+/** "2 days" / "5 h" / "40 min": the time left, in words. */
+function leftWords(s) {
+  if (s < 3600) return t("{n} min", { n: Math.max(1, Math.ceil(s / 60)) });
+  if (s < DAY) return t("{n} h", { n: Math.max(1, Math.floor(s / 3600)) });
+  const d = Math.floor(s / DAY);
+  return d === 1 ? t("1 day") : t("{n} days", { n: d });
+}
+/** "2 days and 6.3 km left · ~3.2 km a day"; urgent (warn colour) in the last 24 hours. */
+function countdown(c, mine) {
+  const s = c.t_end - now(), leftM = Math.max(0, c.goal_m - c.proven_m);
+  if (s <= 0 || leftM <= 0) return "";
+  const perDay = s >= DAY ? leftM / (s / DAY) : 0;
+  const line = t("{time} and {km} km left", { time: leftWords(s), km: km(leftM) }) + (perDay > 0 ? ` · ${t("~{km} km a day", { km: km(perDay) })}` : "");
+  return `<div class="countdown${s < DAY ? " urgent" : ""}"><span>${line}</span>${mine ? `<button type="button" class="btn sm ghost" data-ics="${c.id}">${t("Add reminders to my calendar")}</button>` : ""}</div>`;
+}
+
+/** An .ics file made in this browser: the deadline, the evening before, and the halfway point. */
+function icsFor(c) {
+  const stamp = (sec) => new Date(Math.floor(sec) * 1000).toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
+  const text = (v) => String(v).replace(/\\/g, "\\\\").replace(/\n/g, "\\n").replace(/([,;])/g, "\\$1");
+  const enc = new TextEncoder();
+  // lines longer than 75 octets are folded (RFC 5545 3.1)
+  const fold = (line) => {
+    const out = []; let cur = "", n = 0;
+    for (const ch of line) {
+      const b = enc.encode(ch).length;
+      if (n + b > (out.length ? 74 : 75)) { out.push(cur); cur = ""; n = 0; }
+      cur += ch; n += b;
+    }
+    return out.concat(cur).join("\r\n ");
+  };
+  const url = `${location.origin}/c/${c.id}`, goal = km(c.goal_m);
+  const evening = new Date(c.t_end * 1000); evening.setDate(evening.getDate() - 1); evening.setHours(19, 0, 0, 0);
+  const events = [
+    { key: "deadline", at: c.t_end - 3600, end: c.t_end, title: t("Run or Pay: deadline for your {km} km", { km: goal }) },
+    { key: "evening", at: Math.floor(evening.getTime() / 1000), title: t("Run or Pay: your {km} km are due tomorrow", { km: goal }) },
+    { key: "halfway", at: Math.floor((c.t_start + c.t_end) / 2), title: t("Run or Pay: halfway to your {km} km", { km: goal }) },
+  ].filter((e) => e.key === "deadline" || (e.at > now() && e.at < c.t_end - 3600));
+  const desc = t("Challenge #{id}: {km} km by {date}, {amount} USDC at stake. Prove your runs here: {url}", { id: c.id, km: goal, date: day(c.t_end), amount: money(c.amount ?? 0), url });
+  const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Run or Pay//Reminders//EN", "CALSCALE:GREGORIAN", "METHOD:PUBLISH"];
+  for (const e of events) {
+    lines.push("BEGIN:VEVENT", `UID:rop-${c.id}-${e.key}@run-or-pay`, `DTSTAMP:${stamp(now())}`, `DTSTART:${stamp(e.at)}`, `DTEND:${stamp(e.end ?? e.at + 900)}`,
+      `SUMMARY:${text(e.title)}`, `DESCRIPTION:${text(desc)}`, `URL:${url}`,
+      "BEGIN:VALARM", "ACTION:DISPLAY", `DESCRIPTION:${text(e.title)}`, "TRIGGER:PT0M", "END:VALARM", "END:VEVENT");
+  }
+  lines.push("END:VCALENDAR");
+  return lines.map(fold).join("\r\n") + "\r\n";
+}
+function downloadIcs(c) {
+  if (!c) return;
+  const href = URL.createObjectURL(new Blob([icsFor(c)], { type: "text/calendar;charset=utf-8" }));
+  const a = Object.assign(document.createElement("a"), { href, download: `run-or-pay-${c.id}.ics` });
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(href), 10_000);
+  toast(t("Calendar file downloaded. Open it to add the reminders."), "ok", 4000);
+}
+
+/** On cards where this wallet is only the witness. */
+const witnessTag = (c) => `<div class="wtag"><span>${t("You are the witness")}</span><span>${t("runner {addr}", { addr: short(c.runner) })}</span></div>`;
+/** The banner at the top of the app: missed challenges waiting for this wallet, as witness, to settle them. */
+function witnessInbox() {
+  const box = $("inbox");
+  const todo = rows.filter((c) => !c.event && !c.error && c.witness === me && c.flags?.disputed && !c.flags?.resolved);
+  box.hidden = !todo.length;
+  box.innerHTML = todo.length ? `<span class="dot"></span><p>${todo.length === 1 ? t("You have 1 challenge to settle as a witness") : t("You have {n} challenges to settle as a witness", { n: todo.length })}</p>
+    <button type="button" class="btn sm dark" data-goto="${todo[0].id}">${t("Go to it ↓")}</button>` : "";
+}
+function gotoCard(id) {
+  const el = document.querySelector(`[data-card="${id}"]`);
+  if (!el) return;
+  el.scrollIntoView({ behavior: "smooth", block: "center" });
+  el.classList.remove("flash"); void el.offsetWidth; el.classList.add("flash");
+}
+
+/** My own challenges (not events), newest first. */
+const myChallenges = () => rows.filter((c) => c.runner === me && !c.event && !c.error).sort((a, b) => b.id - a.id);
+/** Settled (met and released, or missed and resolved) and the newest of the runner's challenges. */
+const isLatestSettled = (c) => Boolean(c.flags?.released || c.flags?.resolved) && myChallenges()[0]?.id === c.id;
+const repeatActs = (c) => `<div class="acts"><button type="button" class="btn sm dark" data-repeat="${c.id}">${t("Repeat for next week")}</button></div>`;
+/** Open the New challenge form with the same distance, stake, destination, witness and pace, due in 7 days. */
+function repeatChallenge(c) {
+  if (!c) return;
+  pickGoal(c.goal_m / 1000);
+  setDays(7);
+  $("days").querySelectorAll("button").forEach((x) => x.classList.toggle("on", x.dataset.days === "7"));
+  if (c.amount != null) {
+    $("amount").value = Number(c.amount);
+    $("stake").querySelectorAll("button").forEach((x) => x.classList.toggle("on", x.dataset.usdc === String(Number(c.amount))));
+  }
+  const kind = c.destination?.kind === "pool" ? "pool" : "cause";
+  const radio = document.querySelector(`input[name=dest][value=${kind}]`);
+  radio.checked = true; radio.dispatchEvent(new Event("change"));
+  if (kind === "pool") $("pool").value = c.destination.address;
+  else if ([...$("cause").options].some((o) => o.value === c.destination?.address)) $("cause").value = c.destination.address;
+  $("witness").value = c.witness && c.witness !== cfg.witness ? c.witness : "";
+  if (c.vmax10) {
+    if (![...$("pace").options].some((o) => o.value === String(c.vmax10))) $("pace").append(new Option(`${(c.vmax10 / 10).toLocaleString(locale, { minimumFractionDigits: 1 })} m/s`, String(c.vmax10)));
+    $("pace").value = String(c.vmax10);
+  }
+  showCreate(true);
+  updateSummary();
+}
+
+/** "Streak: 3 goals in a row" in the account box, from 2 up (same rule as the passport, web/src/streak.js). */
+function streakBadge() {
+  const n = streak(myChallenges().map((c) => ({ t_start: c.t_start, t_end: c.t_end, met: Boolean(c.met || c.flags?.released),
+    running: !c.met && !c.flags?.disputed && !c.flags?.resolved && now() <= c.t_end })));
+  $("streak").hidden = n < 2;
+  $("streak").textContent = t("Streak: {n} goals in a row", { n });
+}
 
 // ---------- Strava: activities read in the browser, straight from Strava ----------
 const STRAVA_KEY = "rop-strava";
@@ -809,6 +929,10 @@ async function boot() {
     if (inp) inp.value = "";
   });
   $("list").addEventListener("click", (e) => {
+    const ics = e.target.closest("button[data-ics]");
+    if (ics) return downloadIcs(rows.find((c) => c.id === Number(ics.dataset.ics)));
+    const rp = e.target.closest("button[data-repeat]");
+    if (rp) return repeatChallenge(rows.find((c) => c.id === Number(rp.dataset.repeat)));
     const r = e.target.closest("button[data-resolve]");
     if (r) return resolve(Number(r.dataset.resolve), r);
     const m = e.target.closest("button[data-menu]");
@@ -817,6 +941,7 @@ async function boot() {
     if (st) stravaPicker(Number(st.dataset.strava));
   });
   $("sClose").addEventListener("click", () => $("strava").close());
+  $("inbox").addEventListener("click", (e) => { const b = e.target.closest("button[data-goto]"); if (b) gotoCard(Number(b.dataset.goto)); });
   setupEvents();
   const back = stravaGet();
   if (back?.error) { toast(back.error, "bad"); stravaSet(null); }

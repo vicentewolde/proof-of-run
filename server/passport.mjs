@@ -9,6 +9,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { Account, BASE_FEE, Contract, TransactionBuilder, nativeToScVal, rpc, scValToNative, StrKey, Address } from "@stellar/stellar-sdk";
 import { NETWORK, server } from "../web/src/registry.js";
+import { streak } from "../web/src/streak.js";
 
 const TTL = 30_000;
 export const STAMP_KINDS = { 1: "finisher", 2: "event", 3: "organizer" };
@@ -144,6 +145,8 @@ export function passport({ db, view, source, dataDir, root, publicUrl, Bad }) {
         running: challenges.filter((c) => c.status === "running").length,
         events: events.length,
         stamps: book.length,
+        // consecutive met challenges, windows no more than 3 days apart (web/src/streak.js); event challenges do not count
+        streak: streak(challenges.filter((c) => !db.challenges[c.id]?.event).map((c) => ({ ...c, running: c.status === "running" }))),
         onchain: stamps.length,
         wonBack: sum(challenges.filter((c) => c.released).map((c) => c.amount)),
         donated: sum(challenges.filter((c) => c.missed && c.destination !== "pool").map((c) => c.amount)),

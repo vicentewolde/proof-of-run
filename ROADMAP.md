@@ -9,8 +9,8 @@ Status of every idea on the list (Dec 12, 2026). ✅ live · 🛠 being built ·
 | 1 | Spanish and English (ES/EN switch) | ✅ |
 | 2 | Public challenge page to share (`/c/<id>`) with link previews | ✅ |
 | 3 | Contract refuses runs that overlap in time | 💡 needs the run's start and end as public signals: new circuit, new key, new registry |
-| 4 | Notify the witness when a challenge is missed | ⏳ |
-| 5 | Countdown and reminders ("2 days and 6 km left") | ⏳ |
+| 4 | Notify the witness when a challenge is missed | ✅ in-app inbox: banner "1 challenge to settle as a witness" jumps to the card; witness-only cards tagged |
+| 5 | Countdown and reminders ("2 days and 6 km left") | ✅ km left and km per day on each card (amber in the last 24 h); .ics with deadline, evening before and halfway |
 | 6 | Finisher badge on chain | ✅ soulbound stamps contract `CDN35M6Y…NCDM`, minted by the judge |
 | — | Strava: pick a run, new runs on each challenge | ✅ |
 | — | Coach v0: three goals from the last 8 weeks on Strava | ✅ |
@@ -24,7 +24,7 @@ Status of every idea on the list (Dec 12, 2026). ✅ live · 🛠 being built ·
 |---|---|---|
 | 7 | Club pool: missed stakes split among finishers | ✅ (events with a stake per runner) |
 | 8 | 1-to-1 duels | 💡 |
-| 9 | Weekly goals that renew, with streaks | 💡 |
+| 9 | Weekly goals that renew, with streaks | ✅ "Repeat for next week" on the latest settled challenge; streak badge (met in a row, ≤ 3 days apart) in the app and passport |
 | 10 | Sponsor per kilometre (friends or brands pledge to a cause) | ✅ (panel on `/c/<id>`, escrow per pledge, settled by the judge) |
 | 11 | Brand bounties for finishers | 💡 |
 | 12 | More goal types: pace, elevation, streak days, early runs, inside a district | 💡 |

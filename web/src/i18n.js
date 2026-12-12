@@ -220,7 +220,6 @@ const DYN = {
   "From Strava": "Desde Strava",
   "Try a sample": "Probar con muestra",
   "Send the stake to {to}": "Mandar la plata a {to}",
-  "you are the witness": "eres el testigo",
   "Share ↗": "Compartir ↗",
   "Your first challenge": "Tu primer desafío",
   "Your challenges": "Tus desafíos",
@@ -355,6 +354,29 @@ const DYN = {
   "Pool settled: nobody finished, so every stake went back to its runner.": "Pozo liquidado: nadie terminó, así que cada apuesta volvió a su corredor.",
   "Pool settled: everyone finished, so everyone got their stake back.": "Pozo liquidado: todos terminaron, así que cada uno recuperó su apuesta.",
   "Pool settled: {f} finisher(s) got {each} USDC each ({back} back + {from} from the pool).": "Pozo liquidado: {f} que terminaron recibieron {each} USDC cada uno ({back} de vuelta + {from} del pozo).",
+  // countdown and calendar reminders
+  "{n} min": "{n} min",
+  "{n} h": "{n} h",
+  "1 day": "1 día",
+  "{n} days": "{n} días",
+  "{time} and {km} km left": "Quedan {time} y {km} km",
+  "~{km} km a day": "~{km} km por día",
+  "Add reminders to my calendar": "Agregar recordatorios al calendario",
+  "Run or Pay: deadline for your {km} km": "Run or Pay: vence el plazo de tus {km} km",
+  "Run or Pay: your {km} km are due tomorrow": "Run or Pay: mañana vence el plazo de tus {km} km",
+  "Run or Pay: halfway to your {km} km": "Run or Pay: vas en la mitad del plazo de tus {km} km",
+  "Challenge #{id}: {km} km by {date}, {amount} USDC at stake. Prove your runs here: {url}": "Desafío #{id}: {km} km hasta el {date}, {amount} USDC en juego. Prueba tus carreras aquí: {url}",
+  "Calendar file downloaded. Open it to add the reminders.": "Archivo de calendario descargado. Ábrelo para agregar los recordatorios.",
+  // witness inbox
+  "You are the witness": "Eres el testigo",
+  "runner {addr}": "corredor {addr}",
+  "Goal met. {n} USDC went back to the runner.": "Meta cumplida. {n} USDC volvieron al corredor.",
+  "You have 1 challenge to settle as a witness": "Tienes 1 desafío por resolver como testigo",
+  "You have {n} challenges to settle as a witness": "Tienes {n} desafíos por resolver como testigo",
+  "Go to it ↓": "Ir al desafío ↓",
+  // weekly goals and streaks
+  "Repeat for next week": "Repetir la próxima semana",
+  "Streak: {n} goals in a row": "Racha: {n} metas seguidas",
 };
 
 export function t(key, vars = {}) {

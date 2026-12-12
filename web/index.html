@@ -105,12 +105,14 @@
 
   <!-- ============ App: after connecting ============ -->
   <main id="app" class="wrap" hidden>
+    <div class="inbox" id="inbox" role="status" hidden></div>
     <section class="account">
       <div class="acc-main">
         <div>
           <div class="label">Your wallet</div>
           <button class="addr" id="addr" title="Copy address"></button>
           <a class="passlink" id="passLink" href="#" target="_blank" rel="noopener">My passport ↗</a>
+          <span class="acc-streak" id="streak" hidden></span>
         </div>
         <div class="acc-bal">
           <div class="label">Balance</div>

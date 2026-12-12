@@ -1,7 +1,7 @@
 :root {
   --bg: #050810; --card: #0b111a; --paper: #0d1420; --ink: #f0f4f8; --muted: #8892a6; --line: #1c2636; --soft: #111a27;
   --accent: #39ff14; --volt: #bfff00; --accent-ink: #050810; --accent-soft: rgb(57 255 20 / .1);
-  --ok: #39ff14; --warn: #ffb547; --bad: #ff5d6c; --track: #162030;
+  --ok: #39ff14; --warn: #ffb547; --bad: #ff5d6c; --track: #162030; --witness: #3ad7ff;
   --night: #03050b; --night-ink: #f0f4f8; --night-muted: #8892a6; --night-line: #1c2636;
   --glow: 0 0 0 1px rgb(57 255 20 / .35), 0 0 24px -4px rgb(57 255 20 / .45);
   --shadow: 0 1px 0 rgb(255 255 255 / .03) inset, 0 12px 32px -16px rgb(0 0 0 / .8);
@@ -355,6 +355,29 @@ form label.check input { width: 18px; height: 18px; flex: none; margin: 2px 0 0;
   .ev-when label:first-child { grid-column: 1 / -1; }
   .ev-item .head { flex-wrap: wrap; }
 }
+
+/* countdown and calendar reminders */
+.countdown { display: flex; gap: 8px 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; font: 700 .86rem var(--mono); color: var(--accent); border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--line)); background: var(--accent-soft); padding: 8px 10px 8px 12px; border-radius: 2px; }
+.countdown > span { flex: 1 1 200px; min-width: 0; }
+.countdown .btn { font-size: .78rem; padding: 6px 10px; white-space: normal; text-align: left; color: var(--ink); }
+.countdown.urgent { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 50%, var(--line)); background: color-mix(in srgb, var(--warn) 10%, var(--card)); }
+.countdown.urgent > span::before { content: "! "; }
+
+/* witness: the inbox banner and witness-only cards */
+.inbox { display: flex; gap: 10px 12px; align-items: center; flex-wrap: wrap; border: 1px solid color-mix(in srgb, var(--warn) 55%, var(--line)); background: color-mix(in srgb, var(--warn) 10%, var(--night)); box-shadow: 0 0 0 1px rgb(255 181 71 / .2), 0 0 24px -6px rgb(255 181 71 / .45); padding: 12px 14px; border-radius: 2px; font-weight: 700; }
+.inbox .dot { background: var(--warn); box-shadow: 0 0 0 3px rgb(255 181 71 / .25); animation: pulse 2s infinite; }
+.inbox p { flex: 1 1 200px; min-width: 0; }
+.inbox .btn { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 55%, transparent); }
+.inbox .btn:hover { background: rgb(255 181 71 / .1); }
+.ch.is-witness { border-style: dashed; border-color: color-mix(in srgb, var(--witness) 45%, var(--line)); }
+.wtag { display: flex; gap: 6px 10px; flex-wrap: wrap; align-items: center; font: 700 .68rem var(--mono); text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin-bottom: -4px; }
+.wtag > span:first-child { color: var(--witness); border: 1px solid color-mix(in srgb, var(--witness) 55%, transparent); padding: 3px 8px; border-radius: 2px; box-shadow: 0 0 14px -4px rgb(58 215 255 / .6); }
+.ch.flash { animation: flash 1.6s ease-out; }
+@media (max-width: 480px) { .ch .head > div { min-width: 0; } .ch .head .tag { white-space: normal; text-align: right; max-width: 52%; line-height: 1.35; } }
+@keyframes flash { 0%, 40% { box-shadow: 0 0 0 2px var(--warn), 0 0 30px -4px rgb(255 181 71 / .7); } }
+
+/* streak */
+.acc-streak { display: block; width: fit-content; margin-top: 8px; font: 700 .7rem var(--mono); text-transform: uppercase; letter-spacing: .08em; color: var(--volt); border: 1px solid color-mix(in srgb, var(--volt) 55%, transparent); padding: 4px 9px; border-radius: 2px; box-shadow: 0 0 16px -4px rgb(191 255 0 / .55); text-shadow: 0 0 10px rgb(191 255 0 / .5); }
 
 .passlink { display: inline-block; margin-top: 6px; font-size: .78rem; color: var(--accent); text-decoration: none; border-bottom: 1px solid color-mix(in srgb, var(--accent) 50%, transparent); }
 .ev-poolbox { border-left: 2px solid var(--accent); padding-left: 12px; }
