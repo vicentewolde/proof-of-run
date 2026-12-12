@@ -229,9 +229,19 @@
           <label>Place<input id="evPlace" maxlength="80" placeholder="Parque Bicentenario" autocomplete="off"></label>
           <label>Description<textarea id="evDesc" maxlength="280" rows="3" placeholder="Meeting point, pace groups, coffee after…"></textarea></label>
           <label class="check"><input type="checkbox" id="evPublic"><span>Public: anyone can open the event page without the invite code</span></label>
+          <label class="check"><input type="checkbox" id="evPoolOn"><span>Club pool: each runner stakes USDC, and finishers split the stakes of those who don't finish</span></label>
+          <div class="field ev-poolbox" id="evPoolBox" hidden>
+            <div class="field-l">Stake per runner (USDC)</div>
+            <div class="chips" id="evStake">
+              <button type="button" data-usdc="5" class="on">5</button>
+              <button type="button" data-usdc="10">10</button>
+              <button type="button" data-usdc="20">20</button>
+            </div>
+            <p class="hint">Each runner deposits into their own Trustless Work escrow. Finish and you get yours back plus an equal share of the missed stakes. If nobody finishes, every stake goes back to its runner.</p>
+          </div>
           <div class="summary" id="evSummary"></div>
           <button class="btn primary wide" id="evGo">Create event</button>
-          <p class="hint center">Creating it needs no signature. Each attendee signs once to join; nobody stakes anything.</p>
+          <p class="hint center" id="evHint">Creating it needs no signature. Each attendee signs once to join; nobody stakes anything.</p>
         </form>
       </div>
       <div id="evList" class="list"></div>

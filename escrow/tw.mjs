@@ -42,7 +42,8 @@ export async function call(method, path, body) {
 export async function signAndSend(unsignedXdr, kp) {
   const tx = TransactionBuilder.fromXDR(unsignedXdr, PASSPHRASE);
   tx.sign(kp);
-  return call("POST", "/helper/send-transaction", { signedXdr: tx.toXDR() });
+  const r = await call("POST", "/helper/send-transaction", { signedXdr: tx.toXDR() });
+  return r && typeof r === "object" ? { ...r, hash: r.hash ?? Buffer.from(tx.hash()).toString("hex") } : r;
 }
 
 async function run(method, path, body, kp) {

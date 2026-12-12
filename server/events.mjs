@@ -5,12 +5,17 @@
 //
 // server.mjs registers eventRoutes(...) next to its own API, serves /e/<id> with serveEventPage(), and asks
 // eventFor(escrow, runner) whether a challenge belongs to an event (so it skips the escrow lookup for it).
+//
+// Club pool (server/pool.mjs): an event with a stake. Each attendee's challenge then points at the attendee's own
+// Trustless Work escrow instead of "event:<id>"; this file keeps the link (attendee.escrow) and recognizes the
+// challenge by it. The check-in loop settles the pool once the event is over.
 import { randomInt } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { judgeKey } from "../escrow/judge.mjs";
 import { readChallenge } from "../web/src/registry.js";
 import { KIND, mintStamp, stampsContract } from "./stamps.mjs";
+import { checkStakedChallenge, poolOf, poolPub, poolRoutes, settlePool, validStake, MAX_POOL_STAKE } from "./pool.mjs";
 
 const KINDS = { race: "Race", social: "Social run" };
 const VMAX10 = 50; // 3:20 min/km, the app's default pace limit
@@ -30,13 +35,26 @@ const validTz = (tz) => { try { return typeof tz === "string" && tz.length < 60 
 /** The event a registry challenge's escrow string points at ("event:<id>"), or null. */
 export const eventIdOf = (escrow) => { const m = /^event:(\d{1,9})$/.exec(String(escrow ?? "")); return m ? Number(m[1]) : null; };
 const terms = (ev) => ({ goal_m: ev.distance_m, t_start: ev.starts, t_end: ev.ends, vmax10: VMAX10 });
+/** The escrow string an attendee's registry challenge must carry: "event:<id>", or their pool escrow's contract id. */
+const escrowOf = (ev, a) => (ev.stake ? a?.escrow ?? null : `event:${ev.id}`);
+/** The staked event (and attendee) whose pool escrow is `escrow`, for `runner`. */
+function poolEventOf(escrow, runner) {
+  if (typeof escrow !== "string" || !escrow.startsWith("C")) return null;
+  for (const ev of Object.values(store.events)) {
+    if (!ev.stake) continue;
+    const a = ev.attendees.find((x) => x.escrow === escrow && x.runner === runner);
+    if (a) return ev;
+  }
+  return null;
+}
 
 /** What the public sees of an event. The invite code only goes to whoever already has it. */
 function pub(ev, { withCode = false } = {}) {
-  const { code, attendees, organizerStamp, ...rest } = ev;
+  const { code, attendees, organizerStamp, pool: _pool, ...rest } = ev;
   return {
-    ...rest, ...(withCode ? { code } : {}), escrow: `event:${ev.id}`, terms: terms(ev),
-    attendees: attendees.map((a) => ({ runner: a.runner, joined: a.joined, challengeId: a.challengeId ?? null, stamped: a.stamped ?? null })),
+    ...rest, ...(withCode ? { code } : {}), escrow: ev.stake ? null : `event:${ev.id}`, terms: terms(ev),
+    stake: Number(ev.stake ?? 0), pool: poolPub(ev),
+    attendees: attendees.map((a) => ({ runner: a.runner, joined: a.joined, challengeId: a.challengeId ?? null, stamped: a.stamped ?? null, ...poolOf(ev, a) })),
     count: attendees.length, stamps: attendees.filter((a) => a.stamped).length,
     organizerStamp: organizerStamp ?? null,
   };
@@ -44,10 +62,13 @@ function pub(ev, { withCode = false } = {}) {
 
 /** A short summary for a challenge card: the event's name and window, and this runner's stamp. */
 export function eventFor(escrow, runner) {
-  const id = eventIdOf(escrow), ev = id && store.events[id];
-  if (!ev) return id ? { id, missing: true } : null;
+  let id = eventIdOf(escrow), ev = id && store.events[id];
+  if (!id) { ev = poolEventOf(escrow, runner); if (!ev) return null; id = ev.id; }
+  if (!ev) return { id, missing: true };
+  if (ev.stake && escrow === `event:${id}`) return null; // a staked event only counts challenges on its pool escrows
   const a = ev.attendees.find((x) => x.runner === runner);
-  return { id, name: ev.name, kind: ev.kind, starts: ev.starts, ends: ev.ends, distance_m: ev.distance_m, place: ev.place, tz: ev.tz ?? null, stamped: a?.stamped ?? null };
+  const pool = ev.stake ? { ...poolPub(ev), mine: a?.payout ?? null } : null;
+  return { id, name: ev.name, kind: ev.kind, starts: ev.starts, ends: ev.ends, distance_m: ev.distance_m, place: ev.place, tz: ev.tz ?? null, stamped: a?.stamped ?? null, pool };
 }
 
 /** "Social run · 10 km · Sat Dec 13 07:00 · Parque Bicentenario", in the organizer's time zone. */
@@ -72,11 +93,12 @@ async function checkin(ev, runner, challengeId, need) {
     if (a.stamped) return { already: true, stamped: a.stamped };
     const c = await readChallenge(challengeId, judgeKey().publicKey());
     need(c.runner === runner, "that challenge belongs to another runner");
-    need(c.escrow === `event:${ev.id}`, "that challenge was not opened for this event");
+    need(c.escrow === escrowOf(ev, a), "that challenge was not opened for this event");
     need(c.t_start === ev.starts && c.t_end === ev.ends, "that challenge's window is not the event's");
     need(c.goal_m === ev.distance_m, "that challenge's distance is not the event's");
     need(c.met, `not proven yet: ${c.proven_m} of ${c.goal_m} m`);
     a.challengeId = challengeId;
+    a.met = true;
     const title = ev.name.slice(0, 60);
     const s = await mintStamp({ to: runner, kind: KIND.attendance, refId: ev.id, title, date: ev.starts });
     a.stamped = { ...s, at: new Date().toISOString() };
@@ -126,6 +148,26 @@ export async function checkinAll(log = console.log) {
     }
   }
   await mintPending();
+  await settleAll({ log });
+}
+
+/** Club pools: settle every staked event whose window (plus the grace period) is over. */
+export async function settleAll({ log = console.log, graceS } = {}) {
+  for (const ev of Object.values(store.events)) {
+    if (!ev.stake || ev.pool?.settled) continue;
+    try {
+      const r = await settlePool(ev, { save, terms, log, ...(graceS === undefined ? {} : { graceS }) });
+      if (r?.settled) log(new Date().toISOString(), `pool ${ev.id}: settled (${r.finishers ?? 0} finisher(s), ${r.missed ?? 0} missed)`);
+    } catch (e) { log(new Date().toISOString(), `pool ${ev.id}: settlement paused (${e.message})`); }
+  }
+}
+/** For scripts: load DATA_DIR/events.json, settle one event now (graceS 0 by default), and return its public view. */
+export async function settleEventNow(dataDir, id, { graceS = 0, log = console.log } = {}) {
+  load(dataDir);
+  const ev = store.events[Number(id)];
+  if (!ev) throw new Error(`event ${id} not found`);
+  await settlePool(ev, { save, terms, log, graceS });
+  return pub(ev);
 }
 
 /** Right after a run lands on an event challenge: check the runner in a few seconds later instead of within 30 s. */
@@ -156,6 +198,7 @@ export function eventRoutes({ dataDir, need, isG, track, noJudge }) {
   if (!noJudge) setInterval(() => checkinAll().catch((e) => console.error("events", e.message)), 30_000);
 
   return {
+    ...poolRoutes({ find, terms, need, isG, save }),
     "POST /api/events": async (b) => {
       const name = text(b.name), place = text(b.place), description = text(b.description);
       need(isG(b.organizer), "organizer must be a Stellar account (G...)");
@@ -170,8 +213,10 @@ export function eventRoutes({ dataDir, need, isG, track, noJudge }) {
       need(description.length <= 280, "description: up to 280 characters");
       need(b.public === undefined || typeof b.public === "boolean", "public must be true or false");
       need(b.tz === undefined || validTz(b.tz), "tz must be an IANA time zone");
+      need(validStake(b.stake), `stake: 0 (no pool) to ${MAX_POOL_STAKE} USDC per participant`);
       const id = store.next++;
       const ev = { id, code: code10(), organizer: b.organizer, name, kind: b.kind, starts: b.starts, ends: b.ends, distance_m: b.distance_m, place, description, public: b.public ?? false, tz: b.tz ?? null, created: new Date().toISOString(), attendees: [] };
+      if (b.stake) ev.stake = b.stake;
       store.events[id] = ev;
       save();
       return pub(ev, { withCode: true });
@@ -204,11 +249,12 @@ export function eventRoutes({ dataDir, need, isG, track, noJudge }) {
         need(!a?.stamped, "already stamped for this event");
         const c = await readChallenge(challengeId, judgeKey().publicKey());
         need(c.runner === runner, "that challenge belongs to another runner");
-        need(c.escrow === `event:${ev.id}`, "that challenge was not opened for this event");
         need(c.t_start === ev.starts && c.t_end === ev.ends && c.goal_m === ev.distance_m && c.vmax10 === VMAX10, "that challenge's terms are not the event's");
+        if (ev.stake) await checkStakedChallenge(ev, a, c, need); // its own funded pool escrow
+        else need(c.escrow === `event:${ev.id}`, "that challenge was not opened for this event");
       }
       if (!a) { a = { runner, joined: new Date().toISOString() }; ev.attendees.push(a); }
-      if (challengeId) { a.challengeId = challengeId; track(challengeId, { escrow: `event:${ev.id}`, runner, event: ev.id }); }
+      if (challengeId) { a.challengeId = challengeId; track(challengeId, { escrow: escrowOf(ev, a), runner, event: ev.id }); }
       save();
       return pub(ev, { withCode: true });
     },

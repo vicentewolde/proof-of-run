@@ -26,3 +26,20 @@
 @media (max-width: 480px) {
   .ev-share .sh-cta-btns .btn { flex: 1 1 0; }
 }
+/* club pool */
+.ev-pool { display: grid; gap: 6px; border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line)); background: var(--accent-soft); padding: 12px 14px; border-radius: 2px; }
+.ev-pool .label { color: var(--accent); }
+.ev-pool p { margin: 0; font-size: .9rem; color: var(--ink); overflow-wrap: anywhere; }
+.ev-pool p.hint { color: var(--muted); font-size: .82rem; }
+.ev-tags { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.ev-pay { font: 700 .72rem var(--mono); color: var(--accent); }
+.ev-pay.is-missed { color: var(--bad); }
+.ev-people li.is-missed { opacity: .7; }
+.ev-join .ev-payout { color: var(--accent); font-weight: 700; font-size: 1rem; }
+.ev-join .ev-payout.is-missed { color: var(--warn); }
+.ev-join .stepper li { color: var(--night-muted); }
+.ev-join .stepper li::before { border-color: var(--night-line); }
+.ev-join .stepper li.now, .ev-join .stepper li.done { color: var(--night-ink); }
+.ev-join .stepper li.now::before { border-color: var(--accent); border-right-color: transparent; }
+.ev-join .stepper li.done::before { border-color: var(--ok); }
+.ev-join .stepper li.fail::before { border-color: var(--bad); }

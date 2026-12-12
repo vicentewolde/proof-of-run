@@ -152,6 +152,12 @@ const STATIC = {
   "@Saturday 10K at the park": "10K del sábado en el parque",
   "@Parque Bicentenario": "Parque Bicentenario",
   "@Meeting point, pace groups, coffee after…": "Punto de encuentro, grupos por ritmo, café después…",
+  // club pool
+  "Club pool: each runner stakes USDC, and finishers split the stakes of those who don't finish":
+    "Pozo del club: cada corredor apuesta USDC, y quienes terminan se reparten las apuestas de quienes no terminan",
+  "Stake per runner (USDC)": "Apuesta por corredor (USDC)",
+  "Each runner deposits into their own Trustless Work escrow. Finish and you get yours back plus an equal share of the missed stakes. If nobody finishes, every stake goes back to its runner.":
+    "Cada corredor deposita en su propio escrow de Trustless Work. Si terminas, recuperas lo tuyo más una parte igual de las apuestas perdidas. Si nadie termina, cada apuesta vuelve a su corredor.",
 };
 
 /** English → Spanish for text built in main.js. `{name}` placeholders are filled from vars. */
@@ -328,6 +334,24 @@ const DYN = {
   "+ yours": "+ la tuya",
   "Invite page ↗": "Invitación ↗",
   "No events yet. Create one and send the link to your club.": "Todavía no hay eventos. Crea uno y manda el link a tu club.",
+  // club pool
+  "pool": "pozo",
+  "Pool": "Pozo",
+  "Pool: {n} USDC each · {k} joined · finishers split the stakes of those who don't finish.": "Pozo: {n} USDC cada uno · {k} dentro · quienes terminan se reparten las apuestas de quienes no terminan.",
+  "Pool: {n} USDC each. Finishers get theirs back and split the stakes of those who don't finish; if nobody finishes, every stake goes back.": "Pozo: {n} USDC cada uno. Quienes terminan recuperan lo suyo y se reparten las apuestas de quienes no terminan; si nadie termina, cada apuesta vuelve.",
+  "Creating it needs no signature. Each attendee signs three times to join: their own escrow, the {n} USDC deposit, the event challenge.": "Crearlo no necesita firma. Cada asistente firma tres veces para unirse: su propio escrow, el depósito de {n} USDC y el desafío del evento.",
+  "Creating it needs no signature. Each attendee signs once to join; nobody stakes anything.": "Crearlo no necesita firma. Cada asistente firma una vez para unirse; nadie apuesta nada.",
+  "Share the invite link. Each runner stakes {n} USDC in their own escrow (three Varial signatures), runs it, proves it, and gets a stamp. Finishers split the stakes of those who don't finish.": "Comparte el link de invitación. Cada corredor apuesta {n} USDC en su propio escrow (tres firmas en Varial), corre, lo prueba y recibe una estampa. Quienes terminan se reparten las apuestas de quienes no.",
+  "Settling the pool on Stellar…": "Liquidando el pozo en Stellar…",
+  "You got {total} USDC: your {back} back + {from} from the pool.": "Recibiste {total} USDC: tus {back} de vuelta + {from} del pozo.",
+  "You got your {n} USDC back.": "Recuperaste tus {n} USDC.",
+  "Nobody finished: your {n} USDC went back to your wallet.": "Nadie terminó: tus {n} USDC volvieron a tu wallet.",
+  "You did not finish: your {n} USDC was split among the finishers.": "No terminaste: tus {n} USDC se repartieron entre quienes terminaron.",
+  "Missed · stake split": "No terminaste · apuesta repartida",
+  "+{n} USDC": "+{n} USDC",
+  "Pool settled: nobody finished, so every stake went back to its runner.": "Pozo liquidado: nadie terminó, así que cada apuesta volvió a su corredor.",
+  "Pool settled: everyone finished, so everyone got their stake back.": "Pozo liquidado: todos terminaron, así que cada uno recuperó su apuesta.",
+  "Pool settled: {f} finisher(s) got {each} USDC each ({back} back + {from} from the pool).": "Pozo liquidado: {f} que terminaron recibieron {each} USDC cada uno ({back} de vuelta + {from} del pozo).",
 };
 
 export function t(key, vars = {}) {

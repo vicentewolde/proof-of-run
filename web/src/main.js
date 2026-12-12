@@ -359,7 +359,10 @@ function eventCard(c) {
   const pct = Math.min(100, (100 * c.proven_m) / c.goal_m);
   const canRun = c.runner === me && !c.met && now() <= c.t_end;
   let note = "";
-  if (ev.stamped) note = `<div class="note ok">${ev.stamped.pending ? t("Stamp ✓ You proved the run. The stamp is minted on Stellar as soon as the stamps contract is live.") : t("Stamp ✓ Your attendance stamp is on Stellar.")}</div>`;
+  const pool = ev.pool, paid = pool ? payoutNote(pool.mine) : "";
+  if (paid) note = paid;
+  else if (pool?.settling) note = `<div class="note">${t("Settling the pool on Stellar…")}</div>`;
+  else if (ev.stamped) note = `<div class="note ok">${ev.stamped.pending ? t("Stamp ✓ You proved the run. The stamp is minted on Stellar as soon as the stamps contract is live.") : t("Stamp ✓ Your attendance stamp is on Stellar.")}</div>`;
   else if (c.met) note = `<div class="note ok">${t("Proven. Your attendance stamp is on its way.")}</div>`;
   else if (now() < c.t_start) note = `<div class="note">${t("Run it between {from} and {to}, then prove it here.", { from: when(c.t_start), to: hm(c.t_end) })}</div>`;
   return `<article class="ch ev-ch is-${cls}">
@@ -369,13 +372,24 @@ function eventCard(c) {
     <dl class="meta">
       <div><dt>${t("Event")}</dt><dd>${ev.kind === "race" ? t("Race") : t("Social run")}</dd></div>
       <div><dt>${t("Runs")}</dt><dd>${c.runs}</dd></div>
-      <div><dt>${t("Stake")}</dt><dd>${t("No stake")}</dd></div>
+      <div><dt>${t("Stake")}</dt><dd>${pool ? `${money(pool.stake)} USDC · ${t("pool")}` : t("No stake")}</dd></div>
     </dl>
+    ${pool && !pool.settled && !pool.settling ? `<p class="hint ev-poolline">${t("Pool: {n} USDC each · {k} joined · finishers split the stakes of those who don't finish.", { n: money(pool.stake), k: pool.staked })}</p>` : ""}
     ${note}
     ${canRun ? `<div class="newslot" data-new="${c.id}" hidden></div>${runActs(c)}` : ""}
     <div class="links"><span>#${c.id}</span>${full ? `<a href="${esc(eventUrl(full))}" target="_blank" rel="noopener">${t("Event page ↗")}</a>` : ""}<a href="${EXPERT}/contract/${REGISTRY}" target="_blank" rel="noopener">${t("Run registry ↗")}</a></div>
   </article>`;
 }
+
+/** "You got 7.50 USDC: your 5 back + 2.50 from the pool", once the club pool is settled. */
+function payoutText(x) {
+  if (!x) return "";
+  if (x.outcome === "refund") return t("Nobody finished: your {n} USDC went back to your wallet.", { n: money(x.back) });
+  if (x.outcome === "missed") return t("You did not finish: your {n} USDC was split among the finishers.", { n: money(x.lost) });
+  return x.fromPool ? t("You got {total} USDC: your {back} back + {from} from the pool.", { total: money2(x.total), back: money2(x.back), from: money2(x.fromPool) }) : t("You got your {n} USDC back.", { n: money(x.back) });
+}
+const payoutNote = (x) => (x ? `<div class="note${x.outcome === "missed" ? "" : " ok"}">${payoutText(x)}</div>` : "");
+const money2 = (n) => Number(n).toLocaleString(locale, { minimumFractionDigits: Number.isInteger(Number(n)) ? 0 : 2, maximumFractionDigits: 2 });
 
 async function refresh() {
   const list = $("list");
@@ -621,7 +635,7 @@ async function proveDialog(id, gpxText, source, onProven) {
 // ---------- events: races and social runs shared by invite link ----------
 const when = (s) => new Date(s * 1000).toLocaleString(locale, { weekday: "short", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).replace(/,/g, "").replace(/\./g, "");
 const hm = (s) => new Date(s * 1000).toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
-let evKm = 10;
+let evKm = 10, evStake = 5;
 const evLine = (ev) => [ev.kind === "race" ? t("Race") : t("Social run"), `${km(ev.distance_m)} km`, when(ev.starts), ev.place].filter(Boolean).join(" · ");
 const waLink = (ev) => `https://wa.me/?text=${encodeURIComponent(`${t("Run with me: {line}. Join on Run or Pay:", { line: evLine(ev) })} ${eventUrl(ev)}`)}`;
 function evTimes() {
@@ -635,7 +649,11 @@ function evSummary() {
   const ok = Number.isFinite(starts) && hours >= 1 && ends > now();
   $("evSummary").innerHTML = ok
     ? t("<b>{name}</b>: {km} km, {when}. Attendees run it between {from} and {to} and prove it here.", { name: esc($("evName").value.trim() || t("Your event")), km: km(evKm * 1000), when: esc(when(starts)), from: hm(starts), to: hm(ends) })
+      + ($("evPoolOn").checked ? ` ${t("Pool: {n} USDC each. Finishers get theirs back and split the stakes of those who don't finish; if nobody finishes, every stake goes back.", { n: money(evStake) })}` : "")
     : t("Pick a date and a start time in the future, and at least 1 hour.");
+  $("evHint").textContent = $("evPoolOn").checked
+    ? t("Creating it needs no signature. Each attendee signs three times to join: their own escrow, the {n} USDC deposit, the event challenge.", { n: money(evStake) })
+    : t("Creating it needs no signature. Each attendee signs once to join; nobody stakes anything.");
 }
 function showEvCreate(on) {
   $("evCreate").hidden = !on;
@@ -648,6 +666,9 @@ function setupEvents() {
   $("evDate").min = new Date().toISOString().slice(0, 10);
   chipGroup("evKm", "data-km", (v) => (evKm = Number(v)));
   $("evKm").addEventListener("click", evSummary);
+  chipGroup("evStake", "data-usdc", (v) => (evStake = Number(v)));
+  $("evStake").addEventListener("click", evSummary);
+  $("evPoolOn").addEventListener("change", () => { $("evPoolBox").hidden = !$("evPoolOn").checked; evSummary(); });
   ["evName", "evDate", "evTime", "evHours"].forEach((id) => $(id).addEventListener("input", evSummary));
   $("evNewBtn").addEventListener("click", () => showEvCreate(true));
   $("evCancel").addEventListener("click", () => showEvCreate(false));
@@ -674,12 +695,13 @@ async function createEvent() {
     const ev = await api("/api/events", {
       organizer: me, name, kind: document.querySelector("input[name=evKind]:checked").value, starts, ends, distance_m: Math.round(evKm * 1000),
       place: $("evPlace").value.trim(), description: $("evDesc").value.trim(), public: $("evPublic").checked, tz,
+      stake: $("evPoolOn").checked ? evStake : 0,
     });
     $("evForm").reset(); setupEventsReset();
     showEvCreate(false);
     $("evShare").innerHTML = `<div class="kicker">${t("Event created")} · #${ev.id}</div>
       <h3>${esc(ev.name)}</h3><p class="hint">${esc(evLine(ev))}</p>
-      <p>${t("Share the invite link. Each runner joins with one Varial signature, runs it, proves it, and gets a stamp.")}</p>
+      <p>${ev.stake ? t("Share the invite link. Each runner stakes {n} USDC in their own escrow (three Varial signatures), runs it, proves it, and gets a stamp. Finishers split the stakes of those who don't finish.", { n: money(ev.stake) }) : t("Share the invite link. Each runner joins with one Varial signature, runs it, proves it, and gets a stamp.")}</p>
       <div class="ev-link"><input readonly value="${esc(eventUrl(ev))}" aria-label="${t("Invite link")}" onclick="this.select()"><button type="button" class="btn dark" data-copy="${esc(eventUrl(ev))}">${t("Copy")}</button></div>
       <div class="row"><a class="btn wa" href="${esc(waLink(ev))}" target="_blank" rel="noopener">${t("Share on WhatsApp")}</a><a class="btn link" href="${esc(eventUrl(ev))}" target="_blank" rel="noopener">${t("Open the invite page ↗")}</a></div>
       <p class="hint">${t("Running it too? Open the invite page and join like everyone else.")}</p>`;
@@ -690,8 +712,10 @@ async function createEvent() {
   finally { go.disabled = false; go.textContent = t("Create event"); }
 }
 function setupEventsReset() {
-  evKm = 10;
+  evKm = 10; evStake = 5;
   $("evKm").querySelectorAll("button").forEach((x) => x.classList.toggle("on", x.dataset.km === "10"));
+  $("evStake").querySelectorAll("button").forEach((x) => x.classList.toggle("on", x.dataset.usdc === "5"));
+  $("evPoolBox").hidden = true;
   $("evTime").value = "07:00"; $("evHours").value = "3";
   const d = new Date(); d.setDate(d.getDate() + ((6 - d.getDay() + 7) % 7 || 7));
   $("evDate").value = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -700,6 +724,7 @@ function setupEventsReset() {
 function evStatus(ev) {
   if (ev.role === "organizer") return ev.stamps ? [ev.stamps === 1 ? t("1 stamp") : t("{n} stamps", { n: ev.stamps }), "ok"] : now() > ev.ends ? [t("Event over"), "warn"] : [t("Organizer"), "run"];
   const a = ev.attendees.find((x) => x.runner === me);
+  if (a?.payout) return a.payout.outcome === "missed" ? [t("Missed · stake split"), "bad"] : [t("+{n} USDC", { n: money2(a.payout.total) }), "ok"];
   if (a?.stamped) return [t("Stamp ✓"), "ok"];
   if (now() > ev.ends) return [t("Event over"), "warn"];
   return [a?.challengeId ? t("Joined") : t("Joined · not registered"), "run"];
@@ -714,9 +739,23 @@ function eventItem(ev) {
       <div><dt>${t("Distance")}</dt><dd>${km(ev.distance_m)} km</dd></div>
       <div><dt>${t("Going")}</dt><dd>${ev.count}</dd></div>
       <div><dt>${t("Stamps")}</dt><dd>${ev.stamps}${ev.role === "organizer" && ev.organizerStamp ? ` <span class="hint">${t("+ yours")}</span>` : ""}</dd></div>
+      ${ev.pool ? `<div><dt>${t("Pool")}</dt><dd>${money(ev.pool.stake)} USDC × ${ev.pool.staked}</dd></div>` : ""}
     </dl>
+    ${ev.pool ? evPoolNote(ev) : ""}
     <div class="links"><span>#${ev.id}</span><a href="${esc(url)}" target="_blank" rel="noopener">${t("Invite page ↗")}</a><button type="button" class="btn link" data-copy="${esc(url)}">${t("Copy")}</button><a href="${esc(waLink(ev))}" target="_blank" rel="noopener">WhatsApp ↗</a></div>
   </article>`;
+}
+/** The pool line on an event in the list: its rule before, the result after settlement. */
+function evPoolNote(ev) {
+  const p = ev.pool, a = ev.attendees.find((x) => x.runner === me);
+  if (a?.payout) return payoutNote(a.payout);
+  if (p.settled) {
+    if (!p.finishers) return `<div class="note">${t("Pool settled: nobody finished, so every stake went back to its runner.")}</div>`;
+    if (!p.missed) return `<div class="note ok">${t("Pool settled: everyone finished, so everyone got their stake back.")}</div>`;
+    return `<div class="note ok">${t("Pool settled: {f} finisher(s) got {each} USDC each ({back} back + {from} from the pool).", { f: p.finishers, each: money2(p.perFinisher.total), back: money2(p.perFinisher.back), from: money2(p.perFinisher.fromPool) })}</div>`;
+  }
+  if (p.settling) return `<div class="note">${t("Settling the pool on Stellar…")}</div>`;
+  return `<p class="hint ev-poolline">${t("Pool: {n} USDC each · {k} joined · finishers split the stakes of those who don't finish.", { n: money(p.stake), k: p.staked })}</p>`;
 }
 async function loadEvents(render = true) {
   try { events = await api(`/api/events?address=${me}`); } catch { return events; }

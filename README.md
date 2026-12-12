@@ -86,10 +86,35 @@ a registry challenge whose terms differ, so a runner cannot point an easier chal
   the club, who resolves disputes) are the mitigations.
 - The trusted setup (`run.zkey`) is a single-party hackathon setup on top of a local powers-of-tau. A production
   version needs a multi-party ceremony.
-- The witness is trusted to resolve a failed challenge to the agreed cause or pool.
+- The witness is trusted to resolve a failed challenge to the agreed cause or pool. In a club pool the server holds
+  that role (the pool resolver key) and splits missed stakes only among runners the registry marks met.
 - The registry refuses the same file twice, but not two different files that cover the same hours. Binding each run's
   time span in the registry (no overlaps per challenge) is the next contract change.
 - Testnet only.
+
+## Club pools
+
+An event (a race or a social run shared by invite link) can carry a stake: the organizer picks 5, 10 or 20 USDC per
+runner when creating it (`stake` on `POST /api/events`, 0 to 100 USDC). Each runner who joins signs three times in
+Varial:
+
+1. **their own escrow**: a Trustless Work single-release escrow with the runner as receiver, the judge as
+   approver and release signer, and the server's pool resolver key (Stellar CLI `corre-pozo`, or `POOL_KEY`) as
+   dispute resolver, since Trustless Work does not let the dispute resolver open a dispute
+   (`POST /api/events/pool/escrow`);
+2. **the deposit** of the stake into it (`POST /api/events/pool/fund`);
+3. **the event challenge** in the run registry, pointing at that escrow's contract id (`POST /api/events/join`).
+   The server keeps the link between the event and each escrow, so check-in and the app recognize the challenge.
+
+Once the event window closes (plus an hour, so everyone can upload the run), the judge settles the pool on its own:
+finishers get their stake back (approve + release), and each missed stake is split equally among the finishers
+(the judge disputes, the pool resolver resolves with `distributions`). If nobody finished, every stake goes back to its runner. Attendance stamps
+work as in any event. `GET /api/event` shows the pool: stake, runners in, finishers, and each runner's payout
+("You got 7.50 USDC: your 5 back + 2.50 from the pool"). The code is in `server/pool.mjs`.
+
+Tested on testnet with two runners at 5 USDC: one proved the run, one did not. After the window the finisher
+received 4.985 USDC from their own escrow and 4.985 USDC split from the other one (2 × 5 USDC minus Trustless
+Work's 0.3%); the other runner got nothing back.
 
 ## Stellar tools used
 
