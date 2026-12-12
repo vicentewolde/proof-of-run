@@ -193,6 +193,49 @@
       </form>
     </section>
 
+    <section id="events" class="events">
+      <div class="sec-head">
+        <h2>Events</h2>
+        <button id="evNewBtn" class="btn dark">+ Create event</button>
+      </div>
+      <p class="hint ev-lead">Races and social runs: share an invite link, everyone proves the run, and attendees get a stamp.</p>
+      <div id="evShare" class="card ev-made" hidden></div>
+      <div id="evCreate" class="card create" hidden>
+        <div class="sec-head"><h2>New event</h2><button type="button" class="btn link" id="evCancel">Cancel</button></div>
+        <form id="evForm" novalidate>
+          <label>Name<input id="evName" maxlength="60" placeholder="Saturday 10K at the park" autocomplete="off"></label>
+          <div class="field">
+            <div class="field-l">Kind</div>
+            <div class="seg" role="radiogroup">
+              <label><input type="radio" name="evKind" value="social" checked><span>Social run</span></label>
+              <label><input type="radio" name="evKind" value="race"><span>Race</span></label>
+            </div>
+          </div>
+          <div class="ev-when">
+            <label>Date<input type="date" id="evDate"></label>
+            <label>Start time<input type="time" id="evTime" value="07:00"></label>
+            <label>Duration (hours)<input type="number" id="evHours" min="1" max="72" step="1" value="3" inputmode="numeric"></label>
+          </div>
+          <div class="field">
+            <div class="field-l">Distance</div>
+            <div class="chips" id="evKm">
+              <button type="button" data-km="5">5 km</button>
+              <button type="button" data-km="10" class="on">10 km</button>
+              <button type="button" data-km="21.1">Half · 21.1</button>
+              <button type="button" data-km="42.2">Marathon · 42.2</button>
+            </div>
+          </div>
+          <label>Place<input id="evPlace" maxlength="80" placeholder="Parque Bicentenario" autocomplete="off"></label>
+          <label>Description<textarea id="evDesc" maxlength="280" rows="3" placeholder="Meeting point, pace groups, coffee after…"></textarea></label>
+          <label class="check"><input type="checkbox" id="evPublic"><span>Public: anyone can open the event page without the invite code</span></label>
+          <div class="summary" id="evSummary"></div>
+          <button class="btn primary wide" id="evGo">Create event</button>
+          <p class="hint center">Creating it needs no signature. Each attendee signs once to join; nobody stakes anything.</p>
+        </form>
+      </div>
+      <div id="evList" class="list"></div>
+    </section>
+
     <section class="explain">
       <details>
         <summary>How the proof works</summary>

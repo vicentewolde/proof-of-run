@@ -13,7 +13,7 @@ const $ = (id) => document.getElementById(id);
 const horizon = new Horizon.Server("https://horizon-testnet.stellar.org");
 const EXPERT = "https://stellar.expert/explorer/testnet";
 const MIN_RUN_M = 1000;
-let me = null, cfg = null, usdc = null, rows = [];
+let me = null, cfg = null, usdc = null, rows = [], events = [];
 
 // ---------- small helpers ----------
 async function api(path, body) {
@@ -53,6 +53,13 @@ async function sign(xdrText) {
 
 // ---------- the public board (landing) ----------
 function status(c) {
+  if (c.event) {
+    if (c.event.stamped) return [t("Stamp ✓"), "ok"];
+    if (c.met) return [t("Proven · stamping"), "ok"];
+    if (now() > c.t_end) return [t("Event over"), "warn"];
+    if (now() < c.t_start) return [t("Upcoming"), "run"];
+    return [t("On now"), "run"];
+  }
   if (c.flags?.released) return [t("Met · stake returned"), "ok"];
   if (c.flags?.resolved) return [t("Missed · stake donated"), "bad"];
   if (c.flags?.disputed) return [t("Missed · waiting for witness"), "warn"];
@@ -73,9 +80,9 @@ async function loadBoard() {
     $("recent").innerHTML = recent.map((c) => {
       const [label, cls] = status(c), pct = Math.min(100, (100 * c.proven_m) / c.goal_m);
       return `<article class="ch mini is-${cls}">
-        <div class="head"><div><div class="goal">${km(c.goal_m)}<small>km</small></div><div class="sub">${short(c.runner)} · ${money(c.amount ?? 0)} USDC · ${t("by {date}", { date: day(c.t_end) })}</div></div><span class="tag ${cls}">${label}</span></div>
+        <div class="head"><div><div class="goal">${km(c.goal_m)}<small>km</small></div><div class="sub">${short(c.runner)} · ${c.event ? esc(c.event.name ?? t("Event")) : `${money(c.amount ?? 0)} USDC`} · ${t("by {date}", { date: day(c.t_end) })}</div></div><span class="tag ${cls}">${label}</span></div>
         <div class="lane"><i style="width:${pct}%"></i></div>
-        <div class="links"><span>${t(c.runs === 1 ? "{p} of {g} km in 1 run" : "{p} of {g} km in {r} runs", { p: km(c.proven_m), g: km(c.goal_m), r: c.runs })}</span><a href="${EXPERT}/contract/${c.escrow}" target="_blank" rel="noopener">Escrow ↗</a></div>
+        <div class="links"><span>${t(c.runs === 1 ? "{p} of {g} km in 1 run" : "{p} of {g} km in {r} runs", { p: km(c.proven_m), g: km(c.goal_m), r: c.runs })}</span>${c.event ? `<span>${t("Event")}</span>` : `<a href="${EXPERT}/contract/${c.escrow}" target="_blank" rel="noopener">Escrow ↗</a>`}</div>
       </article>`;
     }).join("");
   } catch { /* the board is a nice-to-have */ }
@@ -307,6 +314,7 @@ async function create() {
 // ---------- the list ----------
 function card(c) {
   if (c.error) return `<article class="ch"><span class="hint">#${c.id}: ${esc(c.error)}</span></article>`;
+  if (c.event) return eventCard(c);
   const [label, cls] = status(c);
   const pct = Math.min(100, (100 * c.proven_m) / c.goal_m);
   const mine = c.runner === me, witness = c.witness === me;
@@ -329,13 +337,42 @@ function card(c) {
     </dl>
     ${note}
     ${canRun ? `<div class="newslot" data-new="${c.id}" hidden></div>` : ""}
-    ${canRun ? `<div class="acts">
+    ${canRun ? runActs(c) : ""}
+    ${canResolve ? `<div class="acts"><button class="btn primary" data-resolve="${c.id}">${t("Send the stake to {to}", { to })}</button></div>` : ""}
+    <div class="links"><span>#${c.id}</span>${witness && !mine ? `<span>${t("you are the witness")}</span>` : ""}<a href="/c/${c.id}" target="_blank" rel="noopener">${t("Share ↗")}</a><a href="${EXPERT}/contract/${c.escrow}" target="_blank" rel="noopener">Escrow ↗</a><a href="${EXPERT}/contract/${REGISTRY}" target="_blank" rel="noopener">${t("Run registry ↗")}</a></div>
+  </article>`;
+}
+
+/** Run actions shared by challenge and event cards: upload a GPX, pick from Strava, try a sample. */
+const runActs = (c) => `<div class="acts">
       <label class="btn primary">${t("⬆ Upload a run (GPX)")}<input type="file" accept=".gpx,application/gpx+xml" data-run="${c.id}" hidden></label>
       ${cfg.strava ? `<button class="btn sm strava" data-strava="${c.id}">${t("From Strava")}</button>` : ""}
       <div class="menu"><button class="btn sm" data-menu="${c.id}" aria-haspopup="true">${t("Try a sample")}</button></div>
-    </div>` : ""}
-    ${canResolve ? `<div class="acts"><button class="btn primary" data-resolve="${c.id}">${t("Send the stake to {to}", { to })}</button></div>` : ""}
-    <div class="links"><span>#${c.id}</span>${witness && !mine ? `<span>${t("you are the witness")}</span>` : ""}<a href="/c/${c.id}" target="_blank" rel="noopener">${t("Share ↗")}</a><a href="${EXPERT}/contract/${c.escrow}" target="_blank" rel="noopener">Escrow ↗</a><a href="${EXPERT}/contract/${REGISTRY}" target="_blank" rel="noopener">${t("Run registry ↗")}</a></div>
+    </div>`;
+const eventUrl = (ev) => `${location.origin}/e/${ev.id}${ev.public || !ev.code ? "" : `?code=${encodeURIComponent(ev.code)}`}`;
+
+/** A challenge opened for an event: no stake, no escrow; proving it earns the attendance stamp. */
+function eventCard(c) {
+  const ev = c.event, full = events.find((x) => x.id === ev.id);
+  const [label, cls] = status(c);
+  const pct = Math.min(100, (100 * c.proven_m) / c.goal_m);
+  const canRun = c.runner === me && !c.met && now() <= c.t_end;
+  let note = "";
+  if (ev.stamped) note = `<div class="note ok">${ev.stamped.pending ? t("Stamp ✓ You proved the run. The stamp is minted on Stellar as soon as the stamps contract is live.") : t("Stamp ✓ Your attendance stamp is on Stellar.")}</div>`;
+  else if (c.met) note = `<div class="note ok">${t("Proven. Your attendance stamp is on its way.")}</div>`;
+  else if (now() < c.t_start) note = `<div class="note">${t("Run it between {from} and {to}, then prove it here.", { from: when(c.t_start), to: hm(c.t_end) })}</div>`;
+  return `<article class="ch ev-ch is-${cls}">
+    <div class="head"><div><div class="goal">${km(c.goal_m)}<small>km</small></div><div class="sub"><b class="ev-title">${esc(ev.name ?? t("Event"))}</b> · ${when(c.t_start)}</div></div><span class="tag ${cls}">${label}</span></div>
+    <div class="lane" role="progressbar" aria-valuenow="${Math.round(pct)}" aria-valuemin="0" aria-valuemax="100"><i style="width:${pct}%"></i></div>
+    <div class="lane-legend"><span>${km(c.proven_m)} ${t("km proven")}</span><span>${Math.round(pct)}%</span></div>
+    <dl class="meta">
+      <div><dt>${t("Event")}</dt><dd>${ev.kind === "race" ? t("Race") : t("Social run")}</dd></div>
+      <div><dt>${t("Runs")}</dt><dd>${c.runs}</dd></div>
+      <div><dt>${t("Stake")}</dt><dd>${t("No stake")}</dd></div>
+    </dl>
+    ${note}
+    ${canRun ? `<div class="newslot" data-new="${c.id}" hidden></div>${runActs(c)}` : ""}
+    <div class="links"><span>#${c.id}</span>${full ? `<a href="${esc(eventUrl(full))}" target="_blank" rel="noopener">${t("Event page ↗")}</a>` : ""}<a href="${EXPERT}/contract/${REGISTRY}" target="_blank" rel="noopener">${t("Run registry ↗")}</a></div>
   </article>`;
 }
 
@@ -343,7 +380,8 @@ async function refresh() {
   const list = $("list");
   if (!rows.length) list.innerHTML = '<div class="skeleton"></div>';
   try {
-    rows = (await api(`/api/challenges?address=${me}`)).filter((c) => c.runner === me || c.witness === me);
+    const [all] = await Promise.all([api(`/api/challenges?address=${me}`), loadEvents()]);
+    rows = all.filter((c) => c.runner === me || c.witness === me);
     if (!rows.length) {
       $("mineTitle").textContent = t("Your first challenge");
       list.innerHTML = "";
@@ -561,8 +599,10 @@ async function proveDialog(id, gpxText, source, onProven) {
       step("pSteps", "chain", "done");
       onProven?.();
       const met = r.challenge.met;
+      // an event challenge: check in right away (the server also does it every 30 s)
+      if (met && c.event) api("/api/events/checkin", { id: c.event.id, runner: me, challengeId: id }).catch(() => null).then(() => refresh());
       $("pResult").innerHTML = `<div class="win"><span class="num">+${km(pub.meters, 2)} km</span>
-        <p>${met ? t("<b>Goal met!</b> The judge releases your stake within a minute.") : t("{p} of {g} km. Keep going.", { p: km(r.challenge.proven_m), g: km(r.challenge.goal_m) })}</p>
+        <p>${met ? (c.event ? t("<b>Proven!</b> Your attendance stamp for {name} is on its way.", { name: esc(c.event.name ?? "") }) : t("<b>Goal met!</b> The judge releases your stake within a minute.")) : t("{p} of {g} km. Keep going.", { p: km(r.challenge.proven_m), g: km(r.challenge.goal_m) })}</p>
         <a href="${EXPERT}/tx/${r.hash}" target="_blank" rel="noopener">${t("See the verification on Stellar Expert ↗")}</a></div>`;
       go.hidden = true; $("pClose").textContent = t("Done");
       refresh();
@@ -575,6 +615,112 @@ async function proveDialog(id, gpxText, source, onProven) {
       go.disabled = false; go.textContent = t("Try again");
     }
   };
+}
+
+// ---------- events: races and social runs shared by invite link ----------
+const when = (s) => new Date(s * 1000).toLocaleString(locale, { weekday: "short", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).replace(/,/g, "").replace(/\./g, "");
+const hm = (s) => new Date(s * 1000).toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+let evKm = 10;
+const evLine = (ev) => [ev.kind === "race" ? t("Race") : t("Social run"), `${km(ev.distance_m)} km`, when(ev.starts), ev.place].filter(Boolean).join(" · ");
+const waLink = (ev) => `https://wa.me/?text=${encodeURIComponent(`${t("Run with me: {line}. Join on Run or Pay:", { line: evLine(ev) })} ${eventUrl(ev)}`)}`;
+function evTimes() {
+  const start = new Date(`${$("evDate").value}T${$("evTime").value || "07:00"}`);
+  const hours = Number($("evHours").value);
+  const starts = Math.floor(start.getTime() / 1000);
+  return { starts, ends: starts + Math.round(hours * 3600), hours };
+}
+function evSummary() {
+  const { starts, ends, hours } = evTimes();
+  const ok = Number.isFinite(starts) && hours >= 1 && ends > now();
+  $("evSummary").innerHTML = ok
+    ? t("<b>{name}</b>: {km} km, {when}. Attendees run it between {from} and {to} and prove it here.", { name: esc($("evName").value.trim() || t("Your event")), km: km(evKm * 1000), when: esc(when(starts)), from: hm(starts), to: hm(ends) })
+    : t("Pick a date and a start time in the future, and at least 1 hour.");
+}
+function showEvCreate(on) {
+  $("evCreate").hidden = !on;
+  $("evNewBtn").hidden = on;
+  if (on) { $("evShare").hidden = true; $("evCreate").scrollIntoView({ behavior: "smooth", block: "start" }); $("evName").focus({ preventScroll: true }); }
+}
+function setupEvents() {
+  const d = new Date(); d.setDate(d.getDate() + ((6 - d.getDay() + 7) % 7 || 7)); // next Saturday
+  $("evDate").value = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  $("evDate").min = new Date().toISOString().slice(0, 10);
+  chipGroup("evKm", "data-km", (v) => (evKm = Number(v)));
+  $("evKm").addEventListener("click", evSummary);
+  ["evName", "evDate", "evTime", "evHours"].forEach((id) => $(id).addEventListener("input", evSummary));
+  $("evNewBtn").addEventListener("click", () => showEvCreate(true));
+  $("evCancel").addEventListener("click", () => showEvCreate(false));
+  $("evForm").addEventListener("submit", (e) => { e.preventDefault(); createEvent(); });
+  $("evList").addEventListener("click", copyClick);
+  $("evShare").addEventListener("click", copyClick);
+  evSummary();
+}
+async function copyClick(e) {
+  const b = e.target.closest("button[data-copy]");
+  if (!b) return;
+  try { await navigator.clipboard.writeText(b.dataset.copy); b.textContent = t("Link copied!"); }
+  catch { toast(b.dataset.copy, "", 10000); }
+  setTimeout(() => (b.textContent = t("Copy")), 2000);
+}
+async function createEvent() {
+  const name = $("evName").value.trim(), { starts, ends, hours } = evTimes();
+  if (name.length < 3) return toast(t("Give the event a name (3 characters or more)."), "bad");
+  if (!Number.isFinite(starts) || !(hours >= 1) || ends <= now()) return toast(t("Pick a date and a start time in the future, and at least 1 hour."), "bad");
+  const go = $("evGo");
+  go.disabled = true; go.innerHTML = '<span class="spin"></span> ' + t("Creating…");
+  try {
+    let tz; try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone; } catch { /* fine */ }
+    const ev = await api("/api/events", {
+      organizer: me, name, kind: document.querySelector("input[name=evKind]:checked").value, starts, ends, distance_m: Math.round(evKm * 1000),
+      place: $("evPlace").value.trim(), description: $("evDesc").value.trim(), public: $("evPublic").checked, tz,
+    });
+    $("evForm").reset(); setupEventsReset();
+    showEvCreate(false);
+    $("evShare").innerHTML = `<div class="kicker">${t("Event created")} · #${ev.id}</div>
+      <h3>${esc(ev.name)}</h3><p class="hint">${esc(evLine(ev))}</p>
+      <p>${t("Share the invite link. Each runner joins with one Varial signature, runs it, proves it, and gets a stamp.")}</p>
+      <div class="ev-link"><input readonly value="${esc(eventUrl(ev))}" aria-label="${t("Invite link")}" onclick="this.select()"><button type="button" class="btn dark" data-copy="${esc(eventUrl(ev))}">${t("Copy")}</button></div>
+      <div class="row"><a class="btn wa" href="${esc(waLink(ev))}" target="_blank" rel="noopener">${t("Share on WhatsApp")}</a><a class="btn link" href="${esc(eventUrl(ev))}" target="_blank" rel="noopener">${t("Open the invite page ↗")}</a></div>
+      <p class="hint">${t("Running it too? Open the invite page and join like everyone else.")}</p>`;
+    $("evShare").hidden = false;
+    await loadEvents(true);
+    $("evShare").scrollIntoView({ behavior: "smooth", block: "nearest" });
+  } catch (e) { toast(t("Could not create the event: ") + e.message, "bad"); }
+  finally { go.disabled = false; go.textContent = t("Create event"); }
+}
+function setupEventsReset() {
+  evKm = 10;
+  $("evKm").querySelectorAll("button").forEach((x) => x.classList.toggle("on", x.dataset.km === "10"));
+  $("evTime").value = "07:00"; $("evHours").value = "3";
+  const d = new Date(); d.setDate(d.getDate() + ((6 - d.getDay() + 7) % 7 || 7));
+  $("evDate").value = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  evSummary();
+}
+function evStatus(ev) {
+  if (ev.role === "organizer") return ev.stamps ? [ev.stamps === 1 ? t("1 stamp") : t("{n} stamps", { n: ev.stamps }), "ok"] : now() > ev.ends ? [t("Event over"), "warn"] : [t("Organizer"), "run"];
+  const a = ev.attendees.find((x) => x.runner === me);
+  if (a?.stamped) return [t("Stamp ✓"), "ok"];
+  if (now() > ev.ends) return [t("Event over"), "warn"];
+  return [a?.challengeId ? t("Joined") : t("Joined · not registered"), "run"];
+}
+function eventItem(ev) {
+  const [label, cls] = evStatus(ev);
+  const url = eventUrl(ev);
+  return `<article class="ch ev-item is-${cls}">
+    <div class="head"><div><div class="ev-kind label">${ev.kind === "race" ? t("Race") : t("Social run")} · ${ev.role === "organizer" ? t("you organize") : t("you joined")}${ev.public ? "" : ` · ${t("private")}`}</div>
+      <div class="ev-title">${esc(ev.name)}</div><div class="sub">${esc(when(ev.starts))}–${hm(ev.ends)}${ev.place ? ` · ${esc(ev.place)}` : ""}</div></div><span class="tag ${cls}">${label}</span></div>
+    <dl class="meta">
+      <div><dt>${t("Distance")}</dt><dd>${km(ev.distance_m)} km</dd></div>
+      <div><dt>${t("Going")}</dt><dd>${ev.count}</dd></div>
+      <div><dt>${t("Stamps")}</dt><dd>${ev.stamps}${ev.role === "organizer" && ev.organizerStamp ? ` <span class="hint">${t("+ yours")}</span>` : ""}</dd></div>
+    </dl>
+    <div class="links"><span>#${ev.id}</span><a href="${esc(url)}" target="_blank" rel="noopener">${t("Invite page ↗")}</a><button type="button" class="btn link" data-copy="${esc(url)}">${t("Copy")}</button><a href="${esc(waLink(ev))}" target="_blank" rel="noopener">WhatsApp ↗</a></div>
+  </article>`;
+}
+async function loadEvents(render = true) {
+  try { events = await api(`/api/events?address=${me}`); } catch { return events; }
+  if (render) $("evList").innerHTML = events.length ? events.map(eventItem).join("") : `<p class="hint ev-empty">${t("No events yet. Create one and send the link to your club.")}</p>`;
+  return events;
 }
 
 // ---------- boot ----------
@@ -614,11 +760,12 @@ async function boot() {
     if (st) stravaPicker(Number(st.dataset.strava));
   });
   $("sClose").addEventListener("click", () => $("strava").close());
+  setupEvents();
   const back = stravaGet();
   if (back?.error) { toast(back.error, "bad"); stravaSet(null); }
   else if (back?.access_token && !back.seen) { stravaSet({ ...back, seen: true }); toast(t("Strava connected{name}.", { name: back.athlete?.name ? (lang === "es" ? ` como ${back.athlete.name}` : ` as ${back.athlete.name}`) : "" }), "ok"); }
   // keep "Met · releasing" cards moving while the page is open
-  setInterval(() => { if (me && rows.some((c) => c.met && !c.flags?.released)) { refresh(); balance(); } }, 20_000);
+  setInterval(() => { if (me && rows.some((c) => c.met && !c.flags?.released && !c.event?.stamped)) { refresh(); balance(); } }, 20_000);
   try { if ((await isConnected()).isConnected && (await isAllowed()).isAllowed) await connect(); } catch { /* not connected yet */ }
 }
 boot();

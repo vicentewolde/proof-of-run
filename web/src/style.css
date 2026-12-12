@@ -325,3 +325,31 @@ dialog::backdrop { background: rgb(10 12 15 / .55); backdrop-filter: blur(3px); 
 .coach-opt b small { font-size: .9rem; margin-left: 2px; }
 .coach-opt > span:last-child { font-size: .74rem; color: var(--muted); }
 @media (max-width: 420px) { .coach-opts { grid-template-columns: 1fr; } }
+
+/* events */
+.events { display: grid; gap: 12px; }
+.events > .sec-head { margin-bottom: 0; }
+.ev-lead { margin-top: -6px; }
+textarea { font: 500 .95rem var(--body); color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 2px; padding: 11px 12px; width: 100%; min-width: 0; resize: vertical; }
+textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }
+.ev-when { display: grid; grid-template-columns: 1.3fr 1fr 1fr; gap: 10px; }
+form label.check { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; color: var(--ink); }
+form label.check input { width: 18px; height: 18px; flex: none; margin: 2px 0 0; accent-color: var(--accent); padding: 0; }
+.ev-made { display: grid; gap: 10px; border-color: color-mix(in srgb, var(--accent) 50%, var(--line)); box-shadow: var(--glow); }
+.ev-made .kicker { margin: 0; color: var(--accent); }
+.ev-made p:not(.hint) { font-size: .92rem; }
+.ev-link { display: flex; gap: 8px; }
+.ev-link input { font: 500 .82rem var(--mono); flex: 1; }
+.btn.wa { color: #25d366; border-color: color-mix(in srgb, #25d366 55%, transparent); background: transparent; }
+.btn.wa:hover { background: rgb(37 211 102 / .1); }
+.ev-item .ev-title, .ev-ch .ev-title { font: italic 400 1.7rem/1 var(--display); text-transform: uppercase; overflow-wrap: anywhere; }
+.ev-ch .sub .ev-title { font-size: 1.1rem; color: var(--ink); }
+.ev-item .ev-kind { color: var(--accent); margin-bottom: 4px; }
+.ev-item .head > div { min-width: 0; }
+.ch .links .btn.link { padding: 0; font-size: .78rem; border-bottom: 1px solid var(--line); border-radius: 0; }
+.ev-empty { border: 1px dashed var(--line); padding: 14px 16px; }
+@media (max-width: 480px) {
+  .ev-when { grid-template-columns: 1fr 1fr; }
+  .ev-when label:first-child { grid-column: 1 / -1; }
+  .ev-item .head { flex-wrap: wrap; }
+}
