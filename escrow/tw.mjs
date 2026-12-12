@@ -42,7 +42,7 @@ export async function call(method, path, body) {
 export async function signAndSend(unsignedXdr, kp) {
   const tx = TransactionBuilder.fromXDR(unsignedXdr, PASSPHRASE);
   tx.sign(kp);
-  return call("POST", "/helper/send-transaction", { signedXdr: tx.toXDR() });
+  return { ...(await call("POST", "/helper/send-transaction", { signedXdr: tx.toXDR() })), hash: Buffer.from(tx.hash()).toString("hex") };
 }
 
 async function run(method, path, body, kp) {
@@ -89,6 +89,45 @@ export const termsId = ({ goal_m, t_start, t_end, vmax10 }, nonce) => `rop-${goa
 export function parseTerms(engagementId) {
   const m = /^rop-(\d+)-(\d+)-(\d+)-(\d+)-\w+$/.exec(engagementId ?? "");
   return m ? { goal_m: +m[1], t_start: +m[2], t_end: +m[3], vmax10: +m[4] } : null;
+}
+
+/**
+ * The escrow behind one sponsor pledge: "I give <rate> USDC per km this runner proves in challenge <id>, up to <cap>".
+ * The sponsor deposits the cap. The judge is release signer and dispute resolver; after the challenge is met or its
+ * deadline passes it opens a dispute (as `approver`, a second judge key: Trustless Work does not let the dispute
+ * resolver open one) and resolves it with two distributions: km proven × rate (capped) to the cause, the rest back
+ * to the sponsor. The receiver is the cause, and the sponsor is written in as service provider so the judge knows
+ * where the rest goes.
+ *
+ * The pledge's terms are written into the engagementId (`spon-<challengeId>-<rate in micro-USDC per km>-<cap>-<nonce>`),
+ * so the judge can check them against what the server stored.
+ */
+export function sponsorEscrow({ challengeId, rateMicro, cap, sponsor, cause, judge, approver, nonce = Date.now() }) {
+  const rate = rateMicro / 1e6;
+  return {
+    signer: sponsor,
+    engagementId: sponsorId({ challengeId, rateMicro, cap }, nonce),
+    title: `Run or Pay sponsor: ${rate} USDC/km, challenge #${challengeId}`,
+    description: `Sponsor pledge for Run or Pay challenge #${challengeId}: ${rate} USDC per km proven, up to ${cap} USDC, to the cause ${cause}. After the challenge ends, the judge pays the cause and returns the rest to the sponsor.`,
+    roles: {
+      approver,
+      serviceProvider: sponsor,
+      platformAddress: judge,
+      releaseSigner: judge,
+      disputeResolver: judge,
+      receiver: cause,
+    },
+    amount: cap,
+    platformFee: 0,
+    milestones: [{ description: `Pay ${rate} USDC per km proven in Run or Pay challenge #${challengeId}, up to ${cap} USDC` }],
+    trustline: { symbol: "USDC", address: USDC.getIssuer() },
+  };
+}
+export const sponsorId = ({ challengeId, rateMicro, cap }, nonce) => `spon-${challengeId}-${rateMicro}-${cap}-${nonce}`;
+/** The pledge an engagementId commits to, or null. */
+export function parseSponsor(engagementId) {
+  const m = /^spon-(\d+)-(\d+)-(\d+)-\w+$/.exec(engagementId ?? "");
+  return m ? { challengeId: +m[1], rateMicro: +m[2], cap: +m[3] } : null;
 }
 
 export async function deploy(payload, kp) {

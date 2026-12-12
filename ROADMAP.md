@@ -25,7 +25,7 @@ Status of every idea on the list (Dec 12, 2026). ✅ live · 🛠 being built ·
 | 7 | Club pool: missed stakes split among finishers | 🛠 |
 | 8 | 1-to-1 duels | 💡 |
 | 9 | Weekly goals that renew, with streaks | 💡 |
-| 10 | Sponsor per kilometre (friends or brands pledge to a cause) | 🛠 |
+| 10 | Sponsor per kilometre (friends or brands pledge to a cause) | ✅ (panel on `/c/<id>`, escrow per pledge, settled by the judge) |
 | 11 | Brand bounties for finishers | 💡 |
 | 12 | More goal types: pace, elevation, streak days, early runs, inside a district | 💡 |
 | 13 | Coach as witness | ✅ (any address can be the witness) |

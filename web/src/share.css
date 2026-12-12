@@ -40,6 +40,34 @@
 .sh-cta-btns { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
 .btn.done { color: var(--accent-ink); background: var(--accent); }
 
+/* ---------- sponsor per km ---------- */
+.sh-spon { display: grid; gap: 18px; border: 1px solid var(--line); border-radius: 2px; padding: 24px; background: var(--card); box-shadow: var(--shadow); }
+.sh-spon:empty { display: none; }
+.spon-head { display: grid; grid-template-columns: minmax(0, auto) minmax(0, 1fr); gap: 8px 28px; align-items: end; }
+.spon-head .kicker { margin: 0 0 6px; color: var(--accent); }
+.spon-head h2 { font-size: clamp(2rem, 6vw, 2.8rem); }
+.spon-head .hint { max-width: 60ch; margin: 0; }
+.spon-grid { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, .9fr); gap: 22px; align-items: start; }
+.spon-grid.closed { grid-template-columns: 1fr; }
+.spon-form { display: grid; gap: 14px; min-width: 0; }
+.spon-form p { margin: 0; }
+.spon-cause a { color: var(--ink); text-decoration: none; border-bottom: 1px solid var(--line); font-weight: 700; }
+.spon-live { font: italic 400 1.55rem/1.1 var(--display); letter-spacing: .02em; text-transform: uppercase; color: var(--accent); border-left: 3px solid var(--accent); padding: 6px 0 6px 12px; }
+.spon-btns { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.spon-list { display: grid; gap: 10px; align-content: start; min-width: 0; border-left: 1px solid var(--line); padding-left: 22px; }
+.spon-grid.closed .spon-list { border-left: 0; padding-left: 0; }
+.spon-list p { margin: 0; }
+.spon-total { font: italic 400 1.3rem/1.1 var(--display); text-transform: uppercase; letter-spacing: .02em; }
+.spon-list ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.spon-item { background: var(--soft); border-radius: 2px; padding: 12px 14px; display: grid; gap: 6px; min-width: 0; }
+.spon-who { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; justify-content: space-between; }
+.spon-who a { color: var(--ink); text-decoration: none; font-weight: 700; }
+.spon-who b { font-size: .86rem; }
+.spon-note { font-size: .88rem; color: var(--ink); font-style: italic; overflow-wrap: anywhere; }
+.spon-st { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
+.spon-st a { color: var(--muted); }
+.spon-st .tag { white-space: normal; }
+
 /* ---------- the finisher certificate ---------- */
 .cert { position: relative; padding: 10px; border: 1px solid var(--accent); border-radius: 2px; box-shadow: var(--glow), 0 30px 60px -30px rgb(57 255 20 / .35);
   background: repeating-linear-gradient(45deg, rgb(57 255 20 / .05) 0 2px, transparent 2px 9px), var(--night); }
@@ -74,9 +102,13 @@
 @media (max-width: 860px) {
   .sh-grid, .sh-grid.has-cert { grid-template-columns: 1fr; }
   .has-cert .cert { order: -1; }
+  .spon-head, .spon-grid { grid-template-columns: 1fr; }
+  .spon-list { border-left: 0; padding-left: 0; border-top: 1px solid var(--line); padding-top: 16px; }
 }
 @media (max-width: 480px) {
   .sh { padding-block: 20px 4px; gap: 20px; }
+  .sh-spon { padding: 18px 16px; }
+  .spon-btns .btn.primary { flex: 1 1 100%; }
   .sh-card { padding: 18px 16px 18px 20px; }
   .sh-proven { font-size: 2.8rem; }
   .sh-cta { padding: 18px 16px; }

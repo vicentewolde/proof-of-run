@@ -340,6 +340,7 @@ function card(c) {
     ${canRun ? `<div class="newslot" data-new="${c.id}" hidden></div>` : ""}
     ${canRun ? runActs(c) : ""}
     ${canResolve ? `<div class="acts"><button class="btn primary" data-resolve="${c.id}">${t("Send the stake to {to}", { to })}</button></div>` : ""}
+    <div class="spon-line" data-spon="${c.id}" hidden></div>
     <div class="links"><span>#${c.id}</span>${witness && !mine ? `<span>${t("you are the witness")}</span>` : ""}<a href="/c/${c.id}" target="_blank" rel="noopener">${t("Share ↗")}</a><a href="${EXPERT}/contract/${c.escrow}" target="_blank" rel="noopener">Escrow ↗</a><a href="${EXPERT}/contract/${REGISTRY}" target="_blank" rel="noopener">${t("Run registry ↗")}</a></div>
   </article>`;
 }
@@ -396,9 +397,25 @@ async function refresh() {
     if ($("create").hidden) $("newBtn").hidden = false;
     list.innerHTML = rows.map(card).join("");
     stravaNew();
+    sponsorLines();
   } catch (e) {
     list.innerHTML = `<div class="errbox">${t("Could not load your challenges: ")}${esc(e.message)}</div>`;
   }
+}
+
+/** "Sponsors: 2 · up to 30 USDC for the cause" on cards that have sponsors (one request for all cards). */
+async function sponsorLines() {
+  const ids = rows.filter((c) => !c.event && !c.error).map((c) => c.id);
+  if (!ids.length) return;
+  try {
+    const sums = await api(`/api/sponsors?challenges=${ids.join(",")}`);
+    for (const [id, s] of Object.entries(sums)) {
+      const el = document.querySelector(`[data-spon="${id}"]`);
+      if (!el) continue;
+      el.innerHTML = `<a href="/c/${id}" target="_blank" rel="noopener">${t(s.paid > 0 ? "Sponsors: {n} · {paid} USDC paid to the cause" : "Sponsors: {n} · up to {max} USDC for the cause", { n: s.count, max: money(s.max), paid: money(s.paid) })}</a>`;
+      el.hidden = false;
+    }
+  } catch { /* sponsors are a nice-to-have on the card */ }
 }
 
 async function resolve(id, btn) {

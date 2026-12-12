@@ -13,6 +13,7 @@ import { explain, readChallenge, REGISTRY, send, submitTx } from "../web/src/reg
 import { passport } from "./passport.mjs";
 import { mintStamp } from "./stamps.mjs";
 import { checkinSoon, eventFor, eventRoutes, serveEventPage } from "./events.mjs";
+import { sponsorRoutes } from "./sponsors.mjs";
 
 const ROOT = new URL("..", import.meta.url).pathname;
 const PORT = Number(process.env.PORT ?? 8787);
@@ -190,6 +191,12 @@ Object.assign(api, eventRoutes({
   dataDir: DATA, need, isG, noJudge: NO_JUDGE,
   track: (id, meta) => { db.challenges[id] = { ...meta, at: new Date().toISOString() }; save(); recent = null; },
 }));
+// sponsors per km: pledges to a cause on a challenge, settled by the judge (server/sponsors.mjs)
+const spon = sponsorRoutes({
+  dataDir: DATA, need, isG, isC, causes: CAUSES, noJudge: NO_JUDGE,
+  causeOf: (id) => (db.challenges[id]?.destination?.kind === "cause" ? db.challenges[id].destination.address : null),
+});
+Object.assign(api, spon.api);
 
 // the judge: every 30 s, and right after a run lands
 const busy = new Set();
@@ -205,6 +212,7 @@ async function judgeAll() {
     if (v && ["release", "dispute"].includes(v.judge.action)) await judgeOne(id);
     if (v && v.met && !db.challenges[id].event && !db.challenges[id].stamp) await finisherStamp(id, v);
   }
+  await spon.settleAll().catch((e) => console.error("sponsors", e.message));
 }
 /** A finisher stamp (kind 1) in the runner's passport once a challenge is met. */
 async function finisherStamp(id, v) {
