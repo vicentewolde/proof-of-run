@@ -171,7 +171,8 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
 .ch.mini { gap: 10px; padding: 14px 16px; }
 .ch.mini .goal { font-size: 1.8rem; }
 .ch.mini .head { flex-wrap: wrap; }
-.ch.mini .sub { white-space: nowrap; }
+.ch.mini .sub { overflow-wrap: anywhere; }
+.ch.mini > *, .board .list > * { min-width: 0; }
 .note { font-size: .86rem; padding: 10px 12px; border-radius: 2px; background: var(--soft); }
 .note.ok { background: color-mix(in srgb, var(--ok) 12%, var(--card)); }
 .menu { position: relative; }
@@ -307,3 +308,6 @@ dialog::backdrop { background: rgb(10 12 15 / .55); backdrop-filter: blur(3px); 
 .newruns .go { color: #fc5200; font-weight: 700; white-space: nowrap; }
 .act.counted { opacity: .55; cursor: default; }
 .act.counted:hover { border-color: var(--line); }
+
+.lang { background: none; border: 1px solid var(--line); color: var(--muted); font: 700 .72rem var(--mono); padding: 5px 8px; border-radius: 2px; cursor: pointer; }
+.lang:hover { color: var(--accent); border-color: var(--accent); }

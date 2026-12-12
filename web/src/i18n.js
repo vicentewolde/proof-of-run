@@ -1,0 +1,281 @@
+// Spanish / English. Spanish by default for Spanish-speaking browsers; the EN/ES switch remembers the choice.
+// Static text in index.html is translated by matching its English text; dynamic text goes through t().
+
+const pick = () => {
+  try { const q = new URLSearchParams(location.search).get("lang"); if (q === "es" || q === "en") return q; } catch { /* fine */ }
+  try { const s = localStorage.getItem("rop-lang"); if (s === "es" || s === "en") return s; } catch { /* fine */ }
+  return (navigator.language || "en").toLowerCase().startsWith("es") ? "es" : "en";
+};
+export const lang = pick();
+export const locale = lang === "es" ? "es-CL" : "en";
+export function setLang(l) { try { localStorage.setItem("rop-lang", l); } catch { /* fine */ } location.reload(); }
+
+/** English → Spanish, for the static page. */
+const STATIC = {
+  "Testnet": "Testnet",
+  "Connect wallet": "Conectar wallet",
+  "Stellar · Zero knowledge · Trustless Work": "Stellar · Conocimiento cero · Trustless Work",
+  "Put money on": "Ponle plata a",
+  "your run.": "tu carrera.",
+  "Stake USDC on a running goal. Prove every kilometre with a zero-knowledge proof made on your device. Hit the goal and the stake comes back. Miss it and it goes to a cause or your club.":
+    "Apuesta USDC a una meta de running. Prueba cada kilómetro con una prueba de conocimiento cero hecha en tu dispositivo. Si cumples, la plata vuelve. Si no, se va a una causa o a tu club.",
+  "Connect Varial": "Conectar Varial",
+  "How it works": "Cómo funciona",
+  "Testnet demo. The app gives you test USDC, and you can try it with a sample run if you have not run yet.":
+    "Demo en testnet. La app te da USDC de prueba, y puedes probarla con una carrera de muestra si todavía no has corrido.",
+  "of 10 km proven": "de 10 km probados",
+  "Proof verified": "Prueba verificada",
+  "on Stellar": "en Stellar",
+  "Live on testnet": "En vivo en testnet",
+  "updated every minute": "se actualiza cada minuto",
+  "Stake": "Apuesta",
+  "Pick a distance and a deadline. Your USDC goes into a Trustless Work escrow, not to us.":
+    "Elige una distancia y un plazo. Tus USDC van a un escrow de Trustless Work, no a nosotros.",
+  "Run": "Corre",
+  "With any watch or phone. Connect Strava (Garmin, Coros, Polar and Apple Watch sync there) or upload a GPX.":
+    "Con cualquier reloj o teléfono. Conecta Strava (Garmin, Coros, Polar y Apple Watch sincronizan ahí) o sube un GPX.",
+  "Prove": "Prueba",
+  "Your browser turns the route into a proof. A Soroban contract checks it. The route never leaves.":
+    "Tu navegador convierte la ruta en una prueba. Un contrato Soroban la verifica. La ruta nunca sale.",
+  "Settle": "Liquida",
+  "Goal met: the stake comes back. Deadline missed: it goes to the cause or club you chose.":
+    "Meta cumplida: la plata vuelve. Plazo vencido: se va a la causa o al club que elegiste.",
+  "What leaves your device": "Lo que sale de tu dispositivo",
+  "The proof, not the map": "La prueba, no el mapa",
+  "GPS points, your home, your usual route": "Puntos GPS, tu casa, tu ruta de siempre",
+  "A 256-byte Groth16 proof": "Una prueba Groth16 de 256 bytes",
+  "The distance it proves, and a commitment to the file": "La distancia que prueba, y un compromiso del archivo",
+  "What a cheat gets": "Lo que logra un tramposo",
+  "A car does not count": "El auto no cuenta",
+  "The file says": "El archivo dice",
+  "The proof accepts": "La prueba acepta",
+  "3 km jogged plus 12 km driven. Distance above the pace limit is capped, and the same run never counts twice.":
+    "3 km trotando más 12 km en auto. La distancia sobre el ritmo límite se recorta, y la misma carrera nunca cuenta dos veces.",
+  "Try it in two minutes": "Pruébalo en dos minutos",
+  "Install Varial": "Instala Varial",
+  "The Stellar wallet extension for Chrome, Brave or Firefox.": "La extensión de wallet de Stellar para Chrome, Brave o Firefox.",
+  "Switch it to Testnet": "Pásala a Testnet",
+  "In Varial: Settings → Network → Testnet.": "En Varial: Settings → Network → Testnet.",
+  "Connect and get test USDC": "Conecta y toma USDC de prueba",
+  "One click; it is free test money.": "Un clic; es plata de prueba gratis.",
+  "Your wallet": "Tu wallet",
+  "Balance": "Saldo",
+  "You need test USDC to stake. Get 100+ for free: one signature in Varial.": "Necesitas USDC de prueba para apostar. Toma 100+ gratis: una firma en Varial.",
+  "Get test USDC": "Tomar USDC de prueba",
+  "Your challenges": "Tus desafíos",
+  "↻ Refresh": "↻ Actualizar",
+  "+ New challenge": "+ Nuevo desafío",
+  "New challenge": "Nuevo desafío",
+  "Cancel": "Cancelar",
+  "Distance": "Distancia",
+  "Half · 21.1": "Media · 21,1",
+  "Marathon · 42.2": "Maratón · 42,2",
+  "50 km total": "50 km en total",
+  "Add up as many runs as you like before the deadline. Each run counts from 1 km.": "Suma todas las carreras que quieras antes del plazo. Cada carrera cuenta desde 1 km.",
+  "Deadline": "Plazo",
+  "3 days": "3 días",
+  "1 week": "1 semana",
+  "2 weeks": "2 semanas",
+  "1 month": "1 mes",
+  "If you miss it, the stake goes to": "Si no cumples, la plata va a",
+  "A cause": "Una causa",
+  "My club's pool": "El pozo de mi club",
+  "Test cause (testnet)": "Causa de prueba (testnet)",
+  "Advanced: witness and pace limit": "Avanzado: testigo y ritmo límite",
+  "Witness: who sends a missed stake to its destination": "Testigo: quien manda la plata a su destino si fallas",
+  "Fastest allowed pace": "Ritmo más rápido permitido",
+  "3:20 min/km (5.0 m/s), for most runners": "3:20 min/km (5,0 m/s), para la mayoría",
+  "2:47 min/km (6.0 m/s), for fast runners": "2:47 min/km (6,0 m/s), para corredores rápidos",
+  "4:00 min/km (4.2 m/s), stricter": "4:00 min/km (4,2 m/s), más estricto",
+  "Distance covered faster than this (a car, a bike) is capped, so it adds nothing.": "Lo recorrido más rápido que esto (un auto, una bici) se recorta y no suma.",
+  "Varial asks you to sign 3 times: create the escrow, deposit the stake, register the challenge.": "Varial te pide firmar 3 veces: crear el escrow, depositar la apuesta y registrar el desafío.",
+  "How the proof works": "Cómo funciona la prueba",
+  "Your browser reads the GPX and builds a Groth16 proof (circom, 77k constraints) that the run covered": "Tu navegador lee el GPX y arma una prueba Groth16 (circom, 77 mil restricciones) de que la carrera cubrió",
+  "metres inside the challenge window without going faster than the pace limit. A Soroban contract verifies it with Stellar's BN254 host functions and refuses the same run twice. Only the proof and a commitment leave your device.":
+    "metros dentro del plazo del desafío sin ir más rápido que el ritmo límite. Un contrato Soroban la verifica con las funciones BN254 de Stellar y rechaza la misma carrera dos veces. Solo la prueba y un compromiso salen de tu dispositivo.",
+  "The first proof downloads an 80 MB proving key (kept in the browser cache after that). Use Wi-Fi.": "La primera prueba descarga una clave de 80 MB (queda guardada en el navegador). Usa Wi-Fi.",
+  "Starting your challenge": "Iniciando tu desafío",
+  "Approve each step in Varial.": "Aprueba cada paso en Varial.",
+  "Create the escrow": "Crear el escrow",
+  "Trustless Work contract with your terms": "Contrato de Trustless Work con tus términos",
+  "Deposit the stake": "Depositar la apuesta",
+  "USDC moves into the escrow": "Los USDC entran al escrow",
+  "Register on chain": "Registrar en la red",
+  "The run registry starts counting": "El registro de carreras empieza a contar",
+  "Done": "Listo",
+  "Pick a run from Strava": "Elige una carrera de Strava",
+  "Prove a run": "Probar una carrera",
+  "Read the route on this device": "Leer la ruta en este dispositivo",
+  "Proving key": "Clave de prueba",
+  "80 MB, once": "80 MB, una vez",
+  "Make the proof": "Generar la prueba",
+  "in your browser": "en tu navegador",
+  "Verify on Stellar": "Verificar en Stellar",
+  "Soroban run registry": "Registro de carreras en Soroban",
+  "Close": "Cerrar",
+  "Prove and submit": "Probar y enviar",
+  "Run or Pay · Build Your Bridge hackathon · testnet only": "Run or Pay · hackathon Build Your Bridge · solo testnet",
+  "Source ↗": "Código ↗",
+  "Challenges": "Desafíos",
+  "Runs proven": "Carreras probadas",
+  "Distance proven": "Distancia probada",
+  "USDC staked": "USDC apostados",
+  "@Everything runs on Stellar testnet with test USDC": "Todo corre en la testnet de Stellar con USDC de prueba",
+  "@Copy address": "Copiar dirección",
+  "@Club pool address (G…)": "Dirección del pozo del club (G…)",
+  "@Deadline date": "Fecha del plazo",
+  "@Close": "Cerrar",
+  "@Refresh": "Actualizar",
+  "@Your wallet": "Tu wallet",
+};
+
+/** English → Spanish for text built in main.js. `{name}` placeholders are filled from vars. */
+const DYN = {
+  "Met · stake returned": "Cumplido · plata devuelta",
+  "Missed · stake donated": "Fallado · plata donada",
+  "Missed · waiting for witness": "Fallado · esperando al testigo",
+  "Goal met · releasing": "Meta cumplida · liberando",
+  "Deadline passed": "Plazo vencido",
+  "Running": "En curso",
+  "ended": "terminado",
+  "settled": "liquidado",
+  "{n} min left": "quedan {n} min",
+  "{n} h left": "quedan {n} h",
+  "{n} days left": "quedan {n} días",
+  "by {date}": "hasta el {date}",
+  "{p} of {g} km in {r} runs": "{p} de {g} km en {r} carreras",
+  "{p} of {g} km in 1 run": "{p} de {g} km en 1 carrera",
+  "Escrow ↗": "Escrow ↗",
+  "Run registry ↗": "Registro ↗",
+  "Freighter is not installed in this browser. Install it from varialwallet.com, switch it to Testnet, then connect.": "Varial no está instalada en este navegador. Instálala desde varialwallet.com, pásala a Testnet y conecta.",
+  "Wallet access declined": "Rechazaste el acceso a la wallet",
+  "Varial is on another network. Open Varial → Settings → Network → Testnet, then connect again.": "Varial está en otra red. Abre Varial → Settings → Network → Testnet y conecta de nuevo.",
+  "you declined the signature in Varial": "rechazaste la firma en Varial",
+  "Waiting for Varial…": "Esperando a Varial…",
+  "Creating your testnet account…": "Creando tu cuenta de testnet…",
+  "Approve in Varial…": "Aprueba en Varial…",
+  "Swapping test XLM for USDC…": "Cambiando XLM de prueba por USDC…",
+  "You have {n} test USDC.": "Tienes {n} USDC de prueba.",
+  "Could not get test USDC: ": "No se pudo obtener USDC de prueba: ",
+  "Get test USDC": "Tomar USDC de prueba",
+  "your club's pool": "el pozo de tu club",
+  "the cause": "la causa",
+  "the club pool": "el pozo del club",
+  "You stake <b>{amount} USDC</b> to run <b>{km} km</b> by <b>{date}</b> ({left}). Miss it and it goes to <b>{dest}</b>.":
+    "Apuestas <b>{amount} USDC</b> a correr <b>{km} km</b> hasta el <b>{date}</b> ({left}). Si no cumples, va a <b>{dest}</b>.",
+  "Pick a deadline in the future.": "Elige un plazo en el futuro.",
+  "You have {n} USDC. Get test USDC above first.": "Tienes {n} USDC. Primero toma USDC de prueba arriba.",
+  "Stake {n} USDC and start": "Apostar {n} USDC y empezar",
+  "Stake and start": "Apostar y empezar",
+  "Choose a stake.": "Elige un monto.",
+  "You need {n} USDC on testnet. Use \"Get test USDC\" first.": "Necesitas {n} USDC en testnet. Usa \"Tomar USDC de prueba\" primero.",
+  "Paste the club pool's Stellar address (starts with G).": "Pega la dirección Stellar del pozo del club (empieza con G).",
+  "{km} km by {date}": "{km} km hasta el {date}",
+  "Approve each step in Varial. Your {n} USDC goes into a Trustless Work escrow, not to Run or Pay.": "Aprueba cada paso en Varial. Tus {n} USDC van a un escrow de Trustless Work, no a Run or Pay.",
+  "Go run.": "A correr.",
+  "Challenge #{id} is live. Upload your GPX after each run.": "El desafío #{id} está activo. Sube tu carrera después de cada salida.",
+  "See the escrow on Stellar Expert ↗": "Ver el escrow en Stellar Expert ↗",
+  "Goal met. {n} USDC went back to your wallet (Trustless Work keeps 0.3%).": "Meta cumplida. {n} USDC volvieron a tu wallet (Trustless Work cobra 0,3%).",
+  "Goal met. The judge releases your stake within a minute.": "Meta cumplida. El juez libera tu plata en menos de un minuto.",
+  "The deadline passed. The stake went to {to}.": "Venció el plazo. La plata se fue a {to}.",
+  "The deadline passed short of the goal. The witness sends the stake to {to}.": "Venció el plazo sin cumplir la meta. El testigo manda la plata a {to}.",
+  "km proven": "km probados",
+  "Stake": "Apuesta",
+  "Runs": "Carreras",
+  "If missed": "Si fallas",
+  "Club pool": "Pozo del club",
+  "Cause": "Causa",
+  "⬆ Upload a run (GPX)": "⬆ Subir carrera (GPX)",
+  "From Strava": "Desde Strava",
+  "Try a sample": "Probar con muestra",
+  "Send the stake to {to}": "Mandar la plata a {to}",
+  "you are the witness": "eres el testigo",
+  "Share ↗": "Compartir ↗",
+  "Your first challenge": "Tu primer desafío",
+  "Your challenges": "Tus desafíos",
+  "Could not load your challenges: ": "No se pudieron cargar tus desafíos: ",
+  "Challenge #{id} settled: the stake went to its destination.": "Desafío #{id} liquidado: la plata llegó a su destino.",
+  "Could not resolve: ": "No se pudo liquidar: ",
+  "Try again": "Reintentar",
+  "An honest 10.2 km run": "Una carrera honesta de 10,2 km",
+  "6 laps of a park at 5:30 min/km": "6 vueltas a un parque a 5:30 min/km",
+  "A cheat: 3 km run + 12 km by car": "Trampa: 3 km corriendo + 12 km en auto",
+  "See how much the proof accepts": "Mira cuánto acepta la prueba",
+  "Sample: car cheat": "Muestra: trampa en auto",
+  "Sample: 10.2 km": "Muestra: 10,2 km",
+  "Strava connected": "Strava conectado",
+  " as <b>{name}</b>": " como <b>{name}</b>",
+  "Disconnect": "Desconectar",
+  "Connect Strava to prove runs without exporting files.": "Conecta Strava para probar carreras sin exportar archivos.",
+  "Connect Strava": "Conectar Strava",
+  "Strava disconnected from this browser.": "Strava desconectado de este navegador.",
+  "Runs since {date}. Your route goes from Strava to this browser only.": "Carreras desde el {date}. Tu ruta va de Strava solo a este navegador.",
+  "No runs yet": "Todavía no hay carreras",
+  "Only activities without a GPS run (treadmill, bike…) since this challenge started.": "Desde que empezó el desafío solo hay actividades sin ruta GPS (cinta, bici…).",
+  "Nothing on Strava since this challenge started.": "No hay nada en Strava desde que empezó el desafío.",
+  " Go run, let your watch sync to Strava, then come back.": " Sal a correr, deja que el reloj sincronice con Strava y vuelve.",
+  "counted ✓": "contada ✓",
+  "{n} new runs on Strava": "{n} carreras nuevas en Strava",
+  "1 new run on Strava": "1 carrera nueva en Strava",
+  "{km} km not counted yet": "{km} km sin contar",
+  "Prove →": "Probar →",
+  "Strava access ended. Connect Strava again.": "Se cortó el acceso a Strava. Conéctalo de nuevo.",
+  "Strava's rate limit was hit. Try again in 15 minutes.": "Se alcanzó el límite de Strava. Intenta en 15 minutos.",
+  "not connected to Strava": "Strava no está conectado",
+  "Strava connected{name}.": "Strava conectado{name}.",
+  "That file has no track points with times. Export the GPX again from Strava (activity → ⋯ → Export GPX).": "Ese archivo no tiene puntos con hora. Exporta de nuevo el GPX desde Strava (actividad → ⋯ → Exportar GPX).",
+  "In the file": "En el archivo",
+  "Provable": "Demostrable",
+  "Avg pace": "Ritmo prom.",
+  "Started": "Inicio",
+  "Only {p} of {f} km counts. Stretches faster than the pace limit ({v} m/s) are capped, and long gaps between points count as a straight line.":
+    "Solo cuentan {p} de {f} km. Los tramos más rápidos que el ritmo límite ({v} m/s) se recortan, y los saltos largos entre puntos cuentan en línea recta.",
+  "Read on this device. Only the proof and a commitment are sent; the route stays here.": "Leído en este dispositivo. Solo se envían la prueba y un compromiso; la ruta se queda aquí.",
+  "This run is outside the challenge window ({from} to {to}). Only runs after you created the challenge count.": "Esta carrera está fuera del plazo del desafío ({from} a {to}). Solo cuentan carreras posteriores a la creación del desafío.",
+  "A run must prove at least 1 km.": "Una carrera debe probar al menos 1 km.",
+  "Prove {km} km": "Probar {km} km",
+  "Working…": "Trabajando…",
+  "from this browser's cache": "desde la caché del navegador",
+  "downloading 80 MB… {p}%": "descargando 80 MB… {p}%",
+  "ready": "lista",
+  "in your browser… {s} s": "en tu navegador… {s} s",
+  "done in {s} s": "lista en {s} s",
+  "<b>Goal met!</b> The judge releases your stake within a minute.": "<b>¡Meta cumplida!</b> El juez libera tu plata en menos de un minuto.",
+  "{p} of {g} km. Keep going.": "{p} de {g} km. Sigue así.",
+  "See the verification on Stellar Expert ↗": "Ver la verificación en Stellar Expert ↗",
+  "Done": "Listo",
+  "Close": "Cerrar",
+  "The Run or Pay server is not reachable right now.": "El servidor de Run or Pay no responde en este momento.",
+  "Address copied.": "Dirección copiada.",
+  "Link copied.": "Link copiado.",
+  "Could not create the challenge: ": "No se pudo crear el desafío: ",
+  "Prove a run": "Probar una carrera",
+  "Strava: {name}": "Strava: {name}",
+  " (Run or Pay test witness)": " (testigo de prueba de Run or Pay)",
+};
+
+export function t(key, vars = {}) {
+  let s = lang === "es" ? DYN[key] ?? STATIC[key] ?? key : key;
+  for (const [k, v] of Object.entries(vars)) s = s.split(`{${k}}`).join(String(v));
+  return s;
+}
+
+/** Translate the static page once, before main.js renders anything. */
+export function translatePage(root = document.body) {
+  document.documentElement.lang = lang;
+  if (lang !== "es") return;
+  const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  const nodes = [];
+  let n;
+  while ((n = w.nextNode())) nodes.push(n);
+  for (const node of nodes) {
+    const raw = node.nodeValue, key = raw.replace(/\s+/g, " ").trim();
+    if (key && STATIC[key]) node.nodeValue = raw.replace(raw.trim(), STATIC[key]);
+  }
+  root.querySelectorAll("[placeholder],[aria-label],[title]").forEach((e) => {
+    for (const a of ["placeholder", "aria-label", "title"]) {
+      const v = e.getAttribute(a);
+      if (v && STATIC["@" + v]) e.setAttribute(a, STATIC["@" + v]);
+    }
+  });
+}
