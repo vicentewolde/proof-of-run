@@ -25,6 +25,7 @@ const MAX_STAKE = 1000;
 /** Strava sign-in (optional): the server only swaps the OAuth code, because that needs the client secret. The app then
  *  reads activities from Strava in the browser, so routes never reach this server. */
 const env = Object.fromEntries((existsSync(join(ROOT, ".env")) ? readFileSync(join(ROOT, ".env"), "utf8") : "").split("\n").map((l) => l.match(/^\s*([A-Z_]+)\s*=\s*(.*?)\s*$/)).filter(Boolean).map((m) => [m[1], m[2]]));
+for (const [k, v] of Object.entries(env)) if (/^(STAMPS_CONTRACT|PUBLIC_URL)$/.test(k)) process.env[k] ??= v; // non-secret settings from .env
 const STRAVA = { id: process.env.STRAVA_CLIENT_ID ?? env.STRAVA_CLIENT_ID, secret: process.env.STRAVA_CLIENT_SECRET ?? env.STRAVA_CLIENT_SECRET };
 const PUBLIC_URL = process.env.PUBLIC_URL ?? env.PUBLIC_URL ?? "https://dell-t3600.taila131c0.ts.net:10000";
 const oauthStates = new Map(); // state -> expiry, against forged callbacks
