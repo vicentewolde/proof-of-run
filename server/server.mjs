@@ -10,6 +10,7 @@ import { StrKey } from "@stellar/stellar-sdk";
 import { call, challengeEscrow, getEscrow, parseTerms, USDC } from "../escrow/tw.mjs";
 import { decide, judge, judgeKey } from "../escrow/judge.mjs";
 import { explain, readChallenge, REGISTRY, send, submitTx } from "../web/src/registry.js";
+import { passport } from "./passport.mjs";
 
 const ROOT = new URL("..", import.meta.url).pathname;
 const PORT = Number(process.env.PORT ?? 8787);
@@ -176,6 +177,10 @@ const api = {
   },
 };
 
+// the runner passport (/p/<G...> and /api/passport): see passport.mjs
+const pass = passport({ db, view, source: () => judgeKey().publicKey(), dataDir: DATA, root: ROOT, publicUrl: PUBLIC_URL, Bad });
+Object.assign(api, pass.api);
+
 // the judge: every 30 s, and right after a run lands
 const busy = new Set();
 async function judgeOne(id) {
@@ -273,6 +278,7 @@ createServer(async (req, res) => {
   }
   const page = req.method === "GET" && /^\/c\/(\d{1,12})\/?$/.exec(url.pathname);
   if (page) return servePage(res, Number(page[1])).catch((e) => { console.error("share", e.message); if (!res.headersSent) res.writeHead(500).end("error"); });
+  if (pass.route(req, res, url)) return;
   const route = api[`${req.method} ${url.pathname}`];
   if (route) {
     try {
