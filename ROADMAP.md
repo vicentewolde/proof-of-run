@@ -8,24 +8,24 @@ Status of every idea on the list (Dec 12, 2026). ✅ live · 🛠 being built ·
 |---|---|---|
 | 1 | Spanish and English (ES/EN switch) | ✅ |
 | 2 | Public challenge page to share (`/c/<id>`) with link previews | ✅ |
-| 3 | Contract refuses runs that overlap in time | ⏳ (needs a registry redeploy) |
+| 3 | Contract refuses runs that overlap in time | 💡 needs the run's start and end as public signals: new circuit, new key, new registry |
 | 4 | Notify the witness when a challenge is missed | ⏳ |
 | 5 | Countdown and reminders ("2 days and 6 km left") | ⏳ |
-| 6 | Finisher badge on chain | 🛠 stamps contract (soulbound NFT) |
+| 6 | Finisher badge on chain | ✅ soulbound stamps contract `CDN35M6Y…NCDM`, minted by the judge |
 | — | Strava: pick a run, new runs on each challenge | ✅ |
 | — | Coach v0: three goals from the last 8 weeks on Strava | ✅ |
 | — | Finisher certificate in the style of Verning | ✅ |
-| — | Events: races and social runs, invite link, sign-up, attendance stamp | 🛠 |
-| — | Runner passport (`/p/<address>`) with all stamps | 🛠 |
+| — | Events: races and social runs, invite link, sign-up, attendance stamp | ✅ |
+| — | Runner passport (`/p/<address>`) with all stamps | ✅ |
 
 ## Betting mechanics
 
 | # | Idea | Status |
 |---|---|---|
-| 7 | Club pool: missed stakes split among finishers | 💡 |
+| 7 | Club pool: missed stakes split among finishers | 🛠 |
 | 8 | 1-to-1 duels | 💡 |
 | 9 | Weekly goals that renew, with streaks | 💡 |
-| 10 | Sponsor per kilometre (friends or brands pledge to a cause) | ⏳ |
+| 10 | Sponsor per kilometre (friends or brands pledge to a cause) | 🛠 |
 | 11 | Brand bounties for finishers | 💡 |
 | 12 | More goal types: pace, elevation, streak days, early runs, inside a district | 💡 |
 | 13 | Coach as witness | ✅ (any address can be the witness) |
@@ -34,7 +34,7 @@ Status of every idea on the list (Dec 12, 2026). ✅ live · 🛠 being built ·
 
 | # | Idea | Status |
 |---|---|---|
-| 14 | Verning: race certificates proven without the route | 🛠 (certificate page and passport) |
+| 14 | Verning: race certificates proven without the route | ✅ certificate page, passport, event stamps |
 | 15 | AgentPey: an agent that plans, reminds and finds sponsors | 💡 |
 | 16 | AI coach (Claude) on top of coach v0 | 💡 |
 
