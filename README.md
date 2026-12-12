@@ -38,6 +38,7 @@ Run or Pay removes both:
 | Web app (`web/`) + server (`server/`) | Done: create a challenge in three wallet signatures, test USDC, prove a GPX in the browser (~10 s on a laptop), judge every 30 s; both endings run through the API (`server/flow.mjs`) |
 | Strava | Pick a run from Strava; the browser reads it straight from Strava, the server only swaps the OAuth code. New runs show up on each challenge. (Needs `STRAVA_CLIENT_ID` / `STRAVA_CLIENT_SECRET` in `.env`.) |
 | Sponsors per km (`server/sponsors.mjs`) | Done: pledge USDC per km to a cause from the challenge page; the judge pays the cause and returns the rest (see below) |
+| Duels (`server/duels.mjs`) | Done: "10 km this week, 10 USDC each; whoever misses pays the other", invite link, both stakes settled by the judge (see below) |
 | Passkey onboarding | Not yet: Varial (formerly Freighter) for now |
 
 Testnet run registry: `CDEX6HMZ35POWVDAQH6IDALPEFQNIEPCPOI3FWCMS4JM5WV5GTVKY2UI`
@@ -117,6 +118,34 @@ API: `POST /api/sponsors` (unsigned deploy), `POST /api/sponsors/fund` (unsigned
 (store it), `GET /api/sponsors?challenge=<id>` (the pledges) and `?challenges=1,2,3` (counts for the app's cards).
 On testnet: challenge #17, 15 km in 5 minutes, one 10.07 km run proven, a sponsor at 1 USDC/km up to 20. After the deadline the judge settled it: 10.07 USDC to the cause and 9.93 back to
 the sponsor (they received 10.04 and 9.90 after the 0.3% fee; resolve tx `ad464b1e…`). Tests: `node --test server/sponsors.test.mjs`.
+
+## Duels
+
+"I challenge you: 10 km this week, 10 USDC each. Whoever misses pays the other." In the app, **New challenge → Duel a
+friend** creates runner A's side with the usual three signatures (escrow, stake, registry challenge) and gives an invite
+link `/d/<id>?code=…` to send by WhatsApp. Runner B opens it, connects Varial and accepts with three signatures: B's own
+challenge and escrow with the same distance, deadline, pace limit and stake (B's window starts when B accepts). The
+duel page shows both runners in lanes side by side and, once settled, the result.
+
+Each side is its own Trustless Work single-release escrow (`duelEscrow` in `escrow/tw.mjs`): receiver and service
+provider are the runner; release signer, platform and dispute resolver are the judge; the approver is the second judge
+key also used by sponsors (Trustless Work refuses a dispute opened by the dispute resolver). No human witness. The
+terms are in the `engagementId` (`duel-<duelId>-<goal_m>-<t_start>-<t_end>-<vmax10>-<nonce>`), and the server checks
+roles, terms, stake and the registry challenge before storing a side or settling it. The judge loop settles:
+
+| What happened | A's stake | B's stake |
+| --- | --- | --- |
+| both met | back to A | back to B |
+| A met, B missed | back to A | to A |
+| both missed | to the cause chosen at creation (default: the test cause) | to the cause |
+| nobody accepted | back to A if met, else to the cause | — |
+
+A met side is approved and released at once; a missed side is disputed and resolved one minute after the deadline.
+Trustless Work keeps 0.3% of each payout. Duels live in `DATA_DIR/duels.json`.
+
+API: `POST /api/duels` (A's unsigned escrow), `POST /api/duels/accept` (B's, needs the code), `POST /api/duels/fund`,
+`POST /api/duels/confirm` (after the registry `open`), `GET /api/duel?id=&code=`, `GET /api/duels?address=`. Tests:
+`node --test server/duels.test.mjs`.
 
 ## Stellar tools used
 

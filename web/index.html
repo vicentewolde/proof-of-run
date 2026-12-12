@@ -137,6 +137,13 @@
       <form id="form" novalidate>
         <div class="coach" id="coachBox" hidden></div>
         <div class="field">
+          <div class="seg" role="radiogroup" aria-label="Challenge type">
+            <label><input type="radio" name="mode" value="solo" checked><span>Solo</span></label>
+            <label><input type="radio" name="mode" value="duel"><span>Duel a friend</span></label>
+          </div>
+          <p class="hint" id="duelHint" hidden>Same distance, deadline and stake for both. Whoever misses pays the other. After you sign you get an invite link to send.</p>
+        </div>
+        <div class="field">
           <div class="field-l">Distance</div>
           <div class="chips" id="km">
             <button type="button" data-km="5">5 km</button>
@@ -168,8 +175,8 @@
           </div>
         </div>
         <div class="field">
-          <div class="field-l">If you miss it, the stake goes to</div>
-          <div class="seg" role="radiogroup">
+          <div class="field-l" id="destLabel">If you miss it, the stake goes to</div>
+          <div class="seg" role="radiogroup" id="destSeg">
             <label><input type="radio" name="dest" value="cause" checked><span>A cause</span></label>
             <label><input type="radio" name="dest" value="pool"><span>My club's pool</span></label>
           </div>

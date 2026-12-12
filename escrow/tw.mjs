@@ -130,6 +130,39 @@ export function parseSponsor(engagementId) {
   return m ? { challengeId: +m[1], rateMicro: +m[2], cap: +m[3] } : null;
 }
 
+/**
+ * The escrow behind one side of a 1-to-1 duel: "10 km by Sunday, 10 USDC each; whoever misses pays the other". Each
+ * runner stakes into their own escrow (receiver and service provider: the runner). The judge holds release signer,
+ * platform and dispute resolver, and `approver` is the second judge key (Trustless Work does not let the dispute
+ * resolver open a dispute), so the server settles it with no human witness: a met side is approved and released back
+ * to its runner; a missed side, after the deadline, is disputed and resolved to the rival if the rival met, otherwise
+ * to the cause chosen when the duel was created.
+ *
+ * The duel and this side's terms are written into the engagementId
+ * (`duel-<duelId>-<goal_m>-<t_start>-<t_end>-<vmax10>-<nonce>`), so the server can check them before it settles.
+ */
+export function duelEscrow({ duelId, terms, amount, runner, judge, approver, cause, nonce = Date.now() }) {
+  const { goal_m, t_end } = terms;
+  const km = goal_m / 1000, until = new Date(t_end * 1000).toISOString().slice(0, 10);
+  return {
+    signer: runner,
+    engagementId: duelTermsId(duelId, terms, nonce),
+    title: `Run or Pay duel: ${km} km by ${until}`,
+    description: `Stake for a Run or Pay duel (${duelId}): ${km} km by ${until}, ${amount} USDC each. Released to the runner when the run registry marks it met; if missed, the judge resolves it to the rival if the rival met, otherwise to the cause ${cause}.`,
+    roles: { approver, serviceProvider: runner, platformAddress: judge, releaseSigner: judge, disputeResolver: judge, receiver: runner },
+    amount,
+    platformFee: 0,
+    milestones: [{ description: `Prove ${km} km with zero-knowledge run proofs on the run registry (duel ${duelId})` }],
+    trustline: { symbol: "USDC", address: USDC.getIssuer() },
+  };
+}
+export const duelTermsId = (duelId, { goal_m, t_start, t_end, vmax10 }, nonce) => `duel-${duelId}-${goal_m}-${t_start}-${t_end}-${vmax10}-${nonce}`;
+/** The duel and terms a duel engagementId commits to, or null. */
+export function parseDuel(engagementId) {
+  const m = /^duel-([a-z0-9]+)-(\d+)-(\d+)-(\d+)-(\d+)-\w+$/.exec(engagementId ?? "");
+  return m ? { duelId: m[1], goal_m: +m[2], t_start: +m[3], t_end: +m[4], vmax10: +m[5] } : null;
+}
+
 export async function deploy(payload, kp) {
   const r = await call("POST", "/deployer/single-release", payload);
   const sent = await signAndSend(r.unsignedTransaction, kp);

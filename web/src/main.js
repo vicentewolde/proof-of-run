@@ -8,6 +8,7 @@ import { isOutdoorRun, streamsToPoints } from "../../circuits/strava.mjs";
 import { NETWORK, REGISTRY, explain, openTx, send } from "./registry.js";
 import { lang, locale, setLang, t, translatePage } from "./i18n.js";
 import { formatPace, suggestChallenges, summarizeHistory } from "./coach.js";
+import { createDuel, duelCard, duelMode, duelSummary, loadDuels, setupDuelForm } from "./duel-app.js";
 
 const $ = (id) => document.getElementById(id);
 const horizon = new Horizon.Server("https://horizon-testnet.stellar.org");
@@ -183,9 +184,11 @@ function updateSummary() {
   let html = valid
     ? t("You stake <b>{amount} USDC</b> to run <b>{km} km</b> by <b>{date}</b> ({left}). Miss it and it goes to <b>{dest}</b>.", { amount: money(amount), km: km(terms_.goal_m), date: day(terms_.t_end), left: left(terms_.t_end), dest: esc(destName()) })
     : t("Pick a deadline in the future.");
+  const duel = duelMode() && duelSummary({ amount, terms: terms_, valid, causeName: $("cause").selectedOptions[0]?.textContent ?? t("the cause") });
+  if (duel) html = duel.html;
   if (usdc != null && amount > usdc) html += `<span class="warn">${t("You have {n} USDC. Get test USDC above first.", { n: money(usdc) })}</span>`;
   $("summary").innerHTML = html;
-  $("go").textContent = amount ? t("Stake {n} USDC and start", { n: money(amount) }) : t("Stake and start");
+  $("go").textContent = duel ? duel.go : amount ? t("Stake {n} USDC and start", { n: money(amount) }) : t("Stake and start");
 }
 function setupForm() {
   chipGroup("km", "data-km", (v) => (goalKm = Number(v)));
@@ -204,6 +207,7 @@ function setupForm() {
     updateSummary();
   }));
   $("form").addEventListener("submit", (e) => { e.preventDefault(); create(); });
+  setupDuelForm(updateSummary);
   $("newBtn").addEventListener("click", () => showCreate(true));
   $("closeCreate").addEventListener("click", () => showCreate(false));
   updateSummary();
@@ -271,6 +275,7 @@ function step(list, name, state) {
 
 async function create() {
   const amount = Number($("amount").value);
+  if (duelMode()) return createDuel({ me, api, sign, terms: terms(), amount, cause: $("cause").value, usdc, toast, explain, done: async () => { showCreate(false); await Promise.all([balance(), refresh()]); } });
   const kind = document.querySelector("input[name=dest]:checked").value;
   const destination = { kind, address: kind === "pool" ? $("pool").value.trim() : $("cause").value };
   const terms_ = terms();
@@ -316,6 +321,7 @@ async function create() {
 function card(c) {
   if (c.error) return `<article class="ch"><span class="hint">#${c.id}: ${esc(c.error)}</span></article>`;
   if (c.event) return eventCard(c);
+  if (c.destination?.kind === "duel") return duelCard(c, { me, runActs });
   const [label, cls] = status(c);
   const pct = Math.min(100, (100 * c.proven_m) / c.goal_m);
   const mine = c.runner === me, witness = c.witness === me;
@@ -382,7 +388,7 @@ async function refresh() {
   const list = $("list");
   if (!rows.length) list.innerHTML = '<div class="skeleton"></div>';
   try {
-    const [all] = await Promise.all([api(`/api/challenges?address=${me}`), loadEvents()]);
+    const [all] = await Promise.all([api(`/api/challenges?address=${me}`), loadEvents(), loadDuels(me, api)]);
     rows = all.filter((c) => c.runner === me || c.witness === me);
     if (!rows.length) {
       $("mineTitle").textContent = t("Your first challenge");

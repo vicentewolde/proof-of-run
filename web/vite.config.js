@@ -4,11 +4,12 @@ import { fileURLToPath } from "node:url";
 // share.html is the public page of one challenge, served by the server at /c/<id> with Open Graph tags filled in;
 // passport.html is the runner passport, served at /p/<G...> the same way.
 // event.html is an event's invite page, served at /e/<id>?code=… the same way.
+// duel.html is a 1-to-1 duel's page, served at /d/<id>?code=… the same way.
 const page = (f) => fileURLToPath(new URL(f, import.meta.url));
 export default defineConfig({
   server: { fs: { allow: [".."] }, proxy: { "/api": "http://localhost:8787", "/zk": "http://localhost:8787" } },
   build: {
     target: "es2022", chunkSizeWarningLimit: 4000,
-    rollupOptions: { input: { main: page("index.html"), share: page("share.html"), event: page("event.html"), passport: page("passport.html") } },
+    rollupOptions: { input: { main: page("index.html"), share: page("share.html"), event: page("event.html"), passport: page("passport.html"), duel: page("duel.html") } },
   },
 });
