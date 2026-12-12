@@ -14,6 +14,7 @@ import { passport } from "./passport.mjs";
 import { mintStamp } from "./stamps.mjs";
 import { checkinSoon, eventFor, eventRoutes, serveEventPage } from "./events.mjs";
 import { sponsorRoutes } from "./sponsors.mjs";
+import { duelRoutes } from "./duels.mjs";
 
 const ROOT = new URL("..", import.meta.url).pathname;
 const PORT = Number(process.env.PORT ?? 8787);
@@ -198,6 +199,12 @@ const spon = sponsorRoutes({
   causeOf: (id) => (db.challenges[id]?.destination?.kind === "cause" ? db.challenges[id].destination.address : null),
 });
 Object.assign(api, spon.api);
+// 1-to-1 duels: invite link, both stakes settled by the judge (server/duels.mjs); duel challenges are listed as usual
+const duel = duelRoutes({
+  dataDir: DATA, need, isG, isC, causes: CAUSES, noJudge: NO_JUDGE,
+  track: (id, meta) => { db.challenges[id] = { ...meta, at: new Date().toISOString() }; save(); recent = null; },
+});
+Object.assign(api, duel.api);
 
 // the judge: every 30 s, and right after a run lands
 const busy = new Set();
@@ -214,6 +221,7 @@ async function judgeAll() {
     if (v && v.met && !db.challenges[id].event && !db.challenges[id].stamp) await finisherStamp(id, v);
   }
   await spon.settleAll().catch((e) => console.error("sponsors", e.message));
+  await duel.settleAll().catch((e) => console.error("duels", e.message));
 }
 /** A finisher stamp (kind 1) in the runner's passport once a challenge is met. */
 async function finisherStamp(id, v) {
@@ -309,6 +317,7 @@ createServer(async (req, res) => {
   const page = req.method === "GET" && /^\/c\/(\d{1,12})\/?$/.exec(url.pathname);
   if (page) return servePage(res, Number(page[1])).catch((e) => { console.error("share", e.message); if (!res.headersSent) res.writeHead(500).end("error"); });
   if (pass.route(req, res, url)) return;
+  if (duel.route(req, res, url, { root: ROOT, publicUrl: PUBLIC_URL, registry: REGISTRY })) return;
   const evPage = req.method === "GET" && /^\/e\/(\d{1,9})\/?$/.exec(url.pathname);
   if (evPage) return serveEventPage(res, { root: ROOT, publicUrl: PUBLIC_URL, registry: REGISTRY }, Number(evPage[1]), url.searchParams.get("code"));
   const route = api[`${req.method} ${url.pathname}`];

@@ -23,7 +23,7 @@ Status of every idea on the list (Dec 12, 2026). ✅ live · 🛠 being built ·
 | # | Idea | Status |
 |---|---|---|
 | 7 | Club pool: missed stakes split among finishers | ✅ (events with a stake per runner) |
-| 8 | 1-to-1 duels | 💡 |
+| 8 | 1-to-1 duels | ✅ (invite link `/d/<id>`, one escrow per runner, settled by the judge) |
 | 9 | Weekly goals that renew, with streaks | ✅ "Repeat for next week" on the latest settled challenge; streak badge (met in a row, ≤ 3 days apart) in the app and passport |
 | 10 | Sponsor per kilometre (friends or brands pledge to a cause) | ✅ (panel on `/c/<id>`, escrow per pledge, settled by the judge) |
 | 11 | Brand bounties for finishers | 💡 |

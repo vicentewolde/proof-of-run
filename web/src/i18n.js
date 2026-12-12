@@ -158,6 +158,12 @@ const STATIC = {
   "Stake per runner (USDC)": "Apuesta por corredor (USDC)",
   "Each runner deposits into their own Trustless Work escrow. Finish and you get yours back plus an equal share of the missed stakes. If nobody finishes, every stake goes back to its runner.":
     "Cada corredor deposita en su propio escrow de Trustless Work. Si terminas, recuperas lo tuyo más una parte igual de las apuestas perdidas. Si nadie termina, cada apuesta vuelve a su corredor.",
+  // duels: the mode switch in the New challenge form
+  "Solo": "Solo",
+  "Duel a friend": "Desafía a un amigo",
+  "@Challenge type": "Tipo de desafío",
+  "Same distance, deadline and stake for both. Whoever misses pays the other. After you sign you get an invite link to send.":
+    "Misma distancia, plazo y apuesta para los dos. El que no cumpla le paga al otro. Después de firmar recibes un link de invitación para mandar.",
 };
 
 /** English → Spanish for text built in main.js. `{name}` placeholders are filled from vars. */
@@ -377,6 +383,35 @@ const DYN = {
   // weekly goals and streaks
   "Repeat for next week": "Repetir la próxima semana",
   "Streak: {n} goals in a row": "Racha: {n} metas seguidas",
+  // duels (web/src/duel-app.js)
+  "If you both miss, both stakes go to": "Si ninguno cumple, las dos apuestas van a",
+  "If you miss it, the stake goes to": "Si no cumples, la apuesta va a",
+  "You and a friend each stake <b>{amount} USDC</b> to run <b>{km} km</b> by <b>{date}</b>. Whoever misses pays the other; if you both miss, both stakes go to <b>{dest}</b>.":
+    "Tú y un amigo apuestan <b>{amount} USDC</b> cada uno a correr <b>{km} km</b> hasta el <b>{date}</b>. El que no cumpla le paga al otro; si ninguno cumple, las dos apuestas van a <b>{dest}</b>.",
+  "Stake {n} USDC and get the invite link": "Apostar {n} USDC y crear la invitación",
+  "Choose a whole number of USDC.": "Elige un número entero de USDC.",
+  "Duel: {km} km by {date}": "Duelo: {km} km hasta el {date}",
+  "Now send it.": "Ahora mándalo.",
+  "Your side of the duel is live (challenge #{id}). Send the invite: your friend accepts with Varial and stakes the same.":
+    "Tu lado del duelo está en marcha (desafío #{id}). Manda la invitación: tu amigo acepta con Varial y apuesta lo mismo.",
+  "Open the duel page ↗": "Abrir la página del duelo ↗",
+  "I challenge you: {km} km by {date}, {s} USDC each. Whoever misses pays the other.": "Te desafío: {km} km hasta el {date}, {s} USDC cada uno. El que no cumpla le paga al otro.",
+  "Won the duel": "Ganaste el duelo",
+  "Missed · paid the rival": "Fallado · pagó al rival",
+  "Missed · stake to the cause": "Fallado · plata a la causa",
+  "Deadline passed · settling": "Plazo vencido · liquidando",
+  "Waiting for a rival": "Esperando rival",
+  "Duel vs {who}": "Duelo vs {who}",
+  "Duel · waiting for a rival": "Duelo · esperando rival",
+  "You won: your {n} USDC came back and the rival's stake went to you (Trustless Work keeps 0.3%).": "Ganaste: tus {n} USDC volvieron y la apuesta del rival es tuya (Trustless Work se queda con 0,3%).",
+  "The deadline passed short of the goal. Your stake went to the rival.": "El plazo venció sin llegar a la meta. Tu apuesta fue al rival.",
+  "The deadline passed short of the goal. Your stake went to the cause.": "El plazo venció sin llegar a la meta. Tu apuesta fue a la causa.",
+  "Send the invite link. If nobody accepts, this works as a normal challenge: met, the stake comes back; missed, it goes to the cause.":
+    "Manda el link de invitación. Si nadie acepta, funciona como un desafío normal: si cumples, la plata vuelve; si no, va a la causa.",
+  "Whoever misses pays the other. If both miss, both stakes go to the cause.": "El que no cumpla le paga al otro. Si ninguno cumple, las dos apuestas van a la causa.",
+  "You": "Tú",
+  "Rival": "Rival",
+  "Duel page ↗": "Página del duelo ↗",
 };
 
 export function t(key, vars = {}) {

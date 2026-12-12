@@ -41,6 +41,7 @@ Run or Pay removes both:
 | Countdown and reminders | Done: km left and km per day on each running card; "Add reminders to my calendar" downloads an .ics (deadline, evening before, halfway) made in the browser |
 | Witness inbox | Done: a banner when your wallet must settle a missed challenge as witness, and witness-only cards are tagged |
 | Weekly goals and streaks | Done: "Repeat for next week" prefills the form from the latest settled challenge; streak of met goals (`web/src/streak.js`) in the app and in `totals.streak` of the passport |
+| Duels (`server/duels.mjs`) | Done: "10 km this week, 10 USDC each; whoever misses pays the other", invite link, both stakes settled by the judge (see below) |
 | Passkey onboarding | Not yet: Varial (formerly Freighter) for now |
 
 Testnet run registry: `CDEX6HMZ35POWVDAQH6IDALPEFQNIEPCPOI3FWCMS4JM5WV5GTVKY2UI`
@@ -144,6 +145,34 @@ work as in any event. `GET /api/event` shows the pool: stake, runners in, finish
 Tested on testnet with two runners at 5 USDC: one proved the run, one did not. After the window the finisher
 received 4.985 USDC from their own escrow and 4.985 USDC split from the other one (2 × 5 USDC minus Trustless
 Work's 0.3%); the other runner got nothing back.
+
+## Duels
+
+"I challenge you: 10 km this week, 10 USDC each. Whoever misses pays the other." In the app, **New challenge → Duel a
+friend** creates runner A's side with the usual three signatures (escrow, stake, registry challenge) and gives an invite
+link `/d/<id>?code=…` to send by WhatsApp. Runner B opens it, connects Varial and accepts with three signatures: B's own
+challenge and escrow with the same distance, deadline, pace limit and stake (B's window starts when B accepts). The
+duel page shows both runners in lanes side by side and, once settled, the result.
+
+Each side is its own Trustless Work single-release escrow (`duelEscrow` in `escrow/tw.mjs`): receiver and service
+provider are the runner; release signer, platform and dispute resolver are the judge; the approver is the second judge
+key also used by sponsors (Trustless Work refuses a dispute opened by the dispute resolver). No human witness. The
+terms are in the `engagementId` (`duel-<duelId>-<goal_m>-<t_start>-<t_end>-<vmax10>-<nonce>`), and the server checks
+roles, terms, stake and the registry challenge before storing a side or settling it. The judge loop settles:
+
+| What happened | A's stake | B's stake |
+| --- | --- | --- |
+| both met | back to A | back to B |
+| A met, B missed | back to A | to A |
+| both missed | to the cause chosen at creation (default: the test cause) | to the cause |
+| nobody accepted | back to A if met, else to the cause | — |
+
+A met side is approved and released at once; a missed side is disputed and resolved one minute after the deadline.
+Trustless Work keeps 0.3% of each payout. Duels live in `DATA_DIR/duels.json`.
+
+API: `POST /api/duels` (A's unsigned escrow), `POST /api/duels/accept` (B's, needs the code), `POST /api/duels/fund`,
+`POST /api/duels/confirm` (after the registry `open`), `GET /api/duel?id=&code=`, `GET /api/duels?address=`. Tests:
+`node --test server/duels.test.mjs`.
 
 ## Stellar tools used
 
