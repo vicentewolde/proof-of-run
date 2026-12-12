@@ -11,6 +11,8 @@ import { call, challengeEscrow, getEscrow, parseTerms, USDC } from "../escrow/tw
 import { decide, judge, judgeKey } from "../escrow/judge.mjs";
 import { explain, readChallenge, REGISTRY, send, submitTx } from "../web/src/registry.js";
 import { passport } from "./passport.mjs";
+import { mintStamp } from "./stamps.mjs";
+import { checkinSoon, eventFor, eventRoutes, serveEventPage } from "./events.mjs";
 
 const ROOT = new URL("..", import.meta.url).pathname;
 const PORT = Number(process.env.PORT ?? 8787);
@@ -63,9 +65,11 @@ async function body(req) {
 async function view(id) {
   const meta = db.challenges[id];
   const c = await readChallenge(id, judgeKey().publicKey());
-  const e = await getEscrow(c.escrow).catch(() => null);
-  const d = decide(c, e, judgeKey().publicKey());
-  return { id: Number(id), ...c, amount: e?.amount ?? null, balance: e?.balance ?? null, flags: e?.flags ?? {}, witness: e?.roles?.disputeResolver ?? null, destination: meta?.destination ?? null, judge: d };
+  // an event challenge ("event:<id>") has no stake and no Trustless Work escrow: its judge is the event check-in
+  const event = eventFor(c.escrow, c.runner);
+  const e = event ? null : await getEscrow(c.escrow).catch(() => null);
+  const d = event ? { action: "none", why: "event challenge: no escrow" } : decide(c, e, judgeKey().publicKey());
+  return { id: Number(id), ...c, amount: e?.amount ?? null, balance: e?.balance ?? null, flags: e?.flags ?? {}, witness: e?.roles?.disputeResolver ?? null, destination: meta?.destination ?? null, judge: d, event };
 }
 
 let recent = null;
@@ -133,7 +137,7 @@ const api = {
     const rows = [];
     for (const id of Object.keys(db.challenges).sort((a, b) => b - a).slice(0, 12)) {
       const v = await view(id).catch(() => null);
-      if (v) rows.push({ id: v.id, runner: v.runner, goal_m: v.goal_m, proven_m: v.proven_m, runs: v.runs, t_end: v.t_end, met: v.met, amount: v.amount, flags: v.flags, escrow: v.escrow });
+      if (v) rows.push({ id: v.id, runner: v.runner, goal_m: v.goal_m, proven_m: v.proven_m, runs: v.runs, t_end: v.t_end, met: v.met, amount: v.amount, flags: v.flags, escrow: v.escrow, event: v.event ? { id: v.event.id, name: v.event.name } : null });
     }
     const out = {
       stats: { challenges: rows.length, proven_m: rows.reduce((a, r) => a + r.proven_m, 0), staked: rows.reduce((a, r) => a + Number(r.amount ?? 0), 0), runs: rows.reduce((a, r) => a + r.runs, 0) },
@@ -181,6 +185,11 @@ const api = {
 // the runner passport (/p/<G...> and /api/passport): see passport.mjs
 const pass = passport({ db, view, source: () => judgeKey().publicKey(), dataDir: DATA, root: ROOT, publicUrl: PUBLIC_URL, Bad });
 Object.assign(api, pass.api);
+// events: create, join, check in (server/events.mjs); an event challenge is listed with the runner's challenges
+Object.assign(api, eventRoutes({
+  dataDir: DATA, need, isG, noJudge: NO_JUDGE,
+  track: (id, meta) => { db.challenges[id] = { ...meta, at: new Date().toISOString() }; save(); recent = null; },
+}));
 
 // the judge: every 30 s, and right after a run lands
 const busy = new Set();
@@ -189,12 +198,23 @@ async function judgeOne(id) {
   busy.add(id);
   try { await judge(id, (...a) => console.log(new Date().toISOString(), ...a)); } catch (e) { console.error("judge", id, e.message); } finally { busy.delete(id); }
 }
-const judgeSoon = (id) => { if (!NO_JUDGE) setTimeout(() => judgeOne(id), 3000); };
+const judgeSoon = (id) => { if (NO_JUDGE) return; if (db.challenges[id]?.event) return checkinSoon(id); setTimeout(() => judgeOne(id), 3000); };
 async function judgeAll() {
   for (const id of Object.keys(db.challenges)) {
     const v = await view(id).catch(() => null);
     if (v && ["release", "dispute"].includes(v.judge.action)) await judgeOne(id);
+    if (v && v.met && !db.challenges[id].event && !db.challenges[id].stamp) await finisherStamp(id, v);
   }
+}
+/** A finisher stamp (kind 1) in the runner's passport once a challenge is met. */
+async function finisherStamp(id, v) {
+  try {
+    const r = await mintStamp({ to: v.runner, kind: 1, refId: Number(id), title: `${(v.goal_m / 1000).toLocaleString("en", { maximumFractionDigits: 1 })} km finisher · Run or Pay #${id}`, date: Math.floor(Date.now() / 1000) });
+    if (r.pending) return;
+    db.challenges[id].stamp = { id: r.id, tx: r.tx ?? null };
+    save();
+    console.log(new Date().toISOString(), "finisher stamp", id, r.id);
+  } catch (e) { console.error("finisher stamp", id, e.message); }
 }
 if (!NO_JUDGE) {
   setInterval(judgeAll, 30_000);
@@ -280,6 +300,8 @@ createServer(async (req, res) => {
   const page = req.method === "GET" && /^\/c\/(\d{1,12})\/?$/.exec(url.pathname);
   if (page) return servePage(res, Number(page[1])).catch((e) => { console.error("share", e.message); if (!res.headersSent) res.writeHead(500).end("error"); });
   if (pass.route(req, res, url)) return;
+  const evPage = req.method === "GET" && /^\/e\/(\d{1,9})\/?$/.exec(url.pathname);
+  if (evPage) return serveEventPage(res, { root: ROOT, publicUrl: PUBLIC_URL, registry: REGISTRY }, Number(evPage[1]), url.searchParams.get("code"));
   const route = api[`${req.method} ${url.pathname}`];
   if (route) {
     try {
