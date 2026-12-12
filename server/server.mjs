@@ -2,7 +2,7 @@
 // pays the fees for run proofs, and runs the judge every 30 s. It never holds the runner's funds or keys: every
 // escrow transaction it prepares is signed in the runner's (or the witness's) wallet.
 //
-//   PORT=8787 node server/server.mjs
+//   PORT=8787 node server/server.mjs        (NO_JUDGE=1 for a test server that never touches escrows)
 import { createServer } from "node:http";
 import { createReadStream, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
@@ -13,6 +13,8 @@ import { explain, readChallenge, REGISTRY, send, submitTx } from "../web/src/reg
 
 const ROOT = new URL("..", import.meta.url).pathname;
 const PORT = Number(process.env.PORT ?? 8787);
+/** NO_JUDGE=1: a test server that never acts on real escrows (no judge interval, no warm-up timers). */
+const NO_JUDGE = /^(1|true|yes)$/i.test(process.env.NO_JUDGE ?? "");
 const DATA = process.env.DATA_DIR ?? join(ROOT, "server/data");
 const DB = join(DATA, "challenges.json");
 const WITNESS = process.env.DEFAULT_WITNESS ?? "GDVXJMSQ4LUWLYM2QK3LXDUVOWGOBGHTHZIOHHZQSPTUYE2R634ANJZ6";
@@ -181,17 +183,67 @@ async function judgeOne(id) {
   busy.add(id);
   try { await judge(id, (...a) => console.log(new Date().toISOString(), ...a)); } catch (e) { console.error("judge", id, e.message); } finally { busy.delete(id); }
 }
-const judgeSoon = (id) => setTimeout(() => judgeOne(id), 3000);
+const judgeSoon = (id) => { if (!NO_JUDGE) setTimeout(() => judgeOne(id), 3000); };
 async function judgeAll() {
   for (const id of Object.keys(db.challenges)) {
     const v = await view(id).catch(() => null);
     if (v && ["release", "dispute"].includes(v.judge.action)) await judgeOne(id);
   }
 }
-setInterval(judgeAll, 30_000);
-// keep the public board warm so the landing page loads it at once
-setInterval(() => api["GET /api/recent"]().catch(() => {}), 50_000);
-setTimeout(() => api["GET /api/recent"]().catch(() => {}), 2_000);
+if (!NO_JUDGE) {
+  setInterval(judgeAll, 30_000);
+  // keep the public board warm so the landing page loads it at once
+  setInterval(() => api["GET /api/recent"]().catch(() => {}), 50_000);
+  setTimeout(() => api["GET /api/recent"]().catch(() => {}), 2_000);
+}
+
+// ---------- the public page of one challenge: /c/<id> ----------
+// web/dist/share.html (a second Vite entry) with Open Graph tags filled in here, so a link pasted in WhatsApp or
+// Telegram previews the goal and the progress. Challenge lookups for this route are cached 30 s per id.
+const shareCache = new Map(); // id -> { at, p: Promise<view | null> }
+function shareView(id) {
+  const hit = shareCache.get(id);
+  if (hit && Date.now() - hit.at < 30_000) return hit.p;
+  if (shareCache.size > 500) for (const [k, v] of shareCache) if (Date.now() - v.at >= 30_000) shareCache.delete(k);
+  const p = view(id).catch(() => null);
+  shareCache.set(id, { at: Date.now(), p });
+  return p;
+}
+const escHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const kmText = (m) => (m / 1000).toLocaleString("en", { maximumFractionDigits: 1 });
+function shareMeta(id, v) {
+  let title = `Run or Pay · challenge #${id}`, desc = "Stake USDC on your running goal. Prove each run with a zero-knowledge proof on Stellar.";
+  if (v) {
+    const by = new Date(v.t_end * 1000).toLocaleDateString("en", { weekday: "short", month: "short", day: "numeric" }).replace(",", "");
+    title = `${kmText(v.goal_m)} km by ${by} · ${Number(v.amount ?? 0).toLocaleString("en", { maximumFractionDigits: 2 })} USDC at stake`;
+    const runs = `${v.runs} run${v.runs === 1 ? "" : "s"}`, nowS = Date.now() / 1000, days = Math.floor((v.t_end - nowS) / 86400);
+    if (v.met || v.flags?.released) {
+      title = `Goal met · ${kmText(v.goal_m)} km by ${by} · ${Number(v.amount ?? 0).toLocaleString("en", { maximumFractionDigits: 2 })} USDC won back`;
+      desc = `${kmText(v.proven_m)} km proven in ${runs}. Verified on Stellar with a zero-knowledge proof; the route was never revealed.`;
+    } else if (nowS > v.t_end || v.flags?.disputed || v.flags?.resolved) {
+      desc = `${kmText(v.proven_m)} of ${kmText(v.goal_m)} km proven in ${runs}. The deadline passed: the stake goes to ${v.destination?.kind === "pool" ? "the club pool" : "a cause"}.`;
+    } else {
+      desc = `${kmText(v.proven_m)} of ${kmText(v.goal_m)} km proven in ${runs} · ${days >= 1 ? `${days} day${days === 1 ? "" : "s"} left` : "last day"}. Every run is proven with zero knowledge on Stellar.`;
+    }
+  }
+  const prop = [["og:type", "website"], ["og:site_name", "Run or Pay"], ["og:title", title], ["og:description", desc], ["og:url", `${PUBLIC_URL}/c/${id}`]];
+  const name = [["description", desc], ["twitter:card", "summary"], ["twitter:title", title], ["twitter:description", desc]];
+  const tags = prop.map(([k, c]) => `<meta property="${k}" content="${escHtml(c)}">`).concat(name.map(([k, c]) => `<meta name="${k}" content="${escHtml(c)}">`));
+  return { title, tags: tags.join("\n  ") };
+}
+async function servePage(res, id) {
+  const file = join(ROOT, "web/dist/share.html");
+  if (!existsSync(file)) return res.writeHead(404).end("share page not built (cd web && npx vite build)");
+  const v = await shareView(id);
+  const { title, tags } = shareMeta(id, v);
+  // the page draws this cached challenge at once, then keeps it fresh from /api/challenge
+  const boot = JSON.stringify({ id, registry: REGISTRY, causes: CAUSES, challenge: v }).replace(/</g, "\\u003c");
+  const html = readFileSync(file, "utf8")
+    .replace(/<title>[^<]*<\/title>/, () => `<title>${escHtml(title)}</title>`)
+    .replace(/<meta (?:property="og:[^"]*"|name="(?:description|twitter:[^"]*)") content="[^"]*">\s*/g, "")
+    .replace("</head>", () => `  ${tags}\n  <script id="boot" type="application/json">${boot}</script>\n</head>`);
+  res.writeHead(v ? 200 : 404, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "public, max-age=30" }).end(html);
+}
 
 function serveFile(res, file) {
   if (!existsSync(file) || !statSync(file).isFile()) return false;
@@ -219,6 +271,8 @@ createServer(async (req, res) => {
     return res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" })
       .end(`<!doctype html><meta charset="utf-8"><title>Run or Pay</title><script>try{localStorage.setItem("rop-strava",JSON.stringify(${js}))}catch(e){}location.replace("/")</script>`);
   }
+  const page = req.method === "GET" && /^\/c\/(\d{1,12})\/?$/.exec(url.pathname);
+  if (page) return servePage(res, Number(page[1])).catch((e) => { console.error("share", e.message); if (!res.headersSent) res.writeHead(500).end("error"); });
   const route = api[`${req.method} ${url.pathname}`];
   if (route) {
     try {

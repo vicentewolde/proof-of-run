@@ -1,0 +1,97 @@
+/* The public page of one challenge (/c/<id>) and its finisher certificate. Builds on style.css and its tokens. */
+.sh { max-width: 1040px; padding-block: 28px 8px; display: grid; gap: 26px; }
+.sh .skeleton { height: 420px; }
+.mono { font-family: var(--mono); }
+
+/* hero: the goal in big type */
+.sh-hero { display: grid; gap: 10px; justify-items: start; }
+.sh-hero .kicker { margin: 0; }
+.sh-goal { font-size: clamp(6.5rem, 30vw, 11rem); line-height: .82; padding-right: .08em; }
+.sh-goal small { font-size: .32em; margin-left: .12em; -webkit-text-fill-color: var(--accent); }
+.sh-by { color: var(--muted); font-size: 1rem; }
+.sh-by b { color: var(--ink); }
+.sh-tag { font-size: .78rem; padding: 6px 12px; }
+.tag.run.sh-tag::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); margin-right: 8px; vertical-align: 1px; animation: pulse 2s infinite; box-shadow: 0 0 0 3px rgb(57 255 20 / .25); }
+
+/* the race card */
+.sh-grid { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, .9fr); gap: 18px; align-items: start; }
+.sh-grid.has-cert { grid-template-columns: minmax(0, .95fr) minmax(0, 1.05fr); }
+.sh-card { padding: 22px 24px; gap: 14px; }
+.sh-prog { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.sh-proven { font: italic 400 3.4rem/.9 var(--display); color: var(--accent); text-shadow: 0 0 24px rgb(57 255 20 / .35); }
+.sh-card .lane { height: 22px; }
+.sh-card .lane-legend { margin-top: -8px; }
+.sh-meta { grid-template-columns: repeat(2, 1fr); }
+.sh-meta dd { font-size: 1rem; overflow-wrap: anywhere; }
+.sh-meta dd a { text-decoration: none; border-bottom: 1px solid var(--line); }
+.sh-runner { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; border-top: 1px solid var(--line); padding-top: 12px; }
+.sh-runner a { font-size: 1.05rem; font-weight: 700; text-decoration: none; color: var(--ink); letter-spacing: .04em; }
+.sh-runner a:hover { color: var(--accent); }
+
+.sh-how { gap: 14px; }
+.sh-how .kicker { margin: 0; color: var(--accent); }
+.sh-steps { list-style: none; counter-reset: s; margin: 0; padding: 0; display: grid; gap: 14px; }
+.sh-steps li { counter-increment: s; display: grid; grid-template-columns: 30px 1fr; gap: 12px; color: var(--night-muted); font-size: .92rem; }
+.sh-steps li::before { content: counter(s); width: 28px; height: 28px; border-radius: 50%; background: var(--accent); color: var(--accent-ink); font: 700 .8rem/28px var(--body); text-align: center; }
+
+/* call to action */
+.sh-cta { display: flex; align-items: center; justify-content: space-between; gap: 18px; flex-wrap: wrap; border: 1px solid var(--line); border-radius: 2px; padding: 22px 24px; background: linear-gradient(120deg, var(--accent-soft), transparent 60%), var(--card); }
+.sh-cta-copy { display: grid; gap: 6px; flex: 1 1 260px; }
+.sh-cta-btns { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.btn.done { color: var(--accent-ink); background: var(--accent); }
+
+/* ---------- the finisher certificate ---------- */
+.cert { position: relative; padding: 10px; border: 1px solid var(--accent); border-radius: 2px; box-shadow: var(--glow), 0 30px 60px -30px rgb(57 255 20 / .35);
+  background: repeating-linear-gradient(45deg, rgb(57 255 20 / .05) 0 2px, transparent 2px 9px), var(--night); }
+.cert::before, .cert::after { content: ""; position: absolute; width: 26px; height: 26px; border: 3px solid var(--accent); pointer-events: none; }
+.cert::before { top: -4px; left: -4px; border-right: 0; border-bottom: 0; }
+.cert::after { bottom: -4px; right: -4px; border-left: 0; border-top: 0; }
+.cert-in { position: relative; overflow: hidden; border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); outline: 1px solid color-mix(in srgb, var(--accent) 18%, transparent); outline-offset: -6px;
+  background: radial-gradient(circle at 50% 38%, rgb(57 255 20 / .13), transparent 62%), var(--night); padding: 30px 24px 22px; display: grid; justify-items: center; text-align: center; gap: 6px; }
+.cert-in::before { content: "ZK"; position: absolute; inset: 0; display: grid; place-items: center; font: italic 400 15rem/1 var(--display); color: rgb(57 255 20 / .035); pointer-events: none; letter-spacing: -.02em; }
+.cert-top { display: flex; align-items: center; gap: 10px; font: 700 .74rem var(--mono); letter-spacing: .22em; text-transform: uppercase; color: var(--accent); padding-bottom: 12px; margin-bottom: 4px; border-bottom: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); }
+.cert-mark { color: var(--accent); display: flex; }
+.cert-lead { font: italic 700 .82rem var(--mono); color: var(--night-muted); text-transform: uppercase; letter-spacing: .12em; }
+.cert-who { font: 700 1.3rem var(--mono); letter-spacing: .08em; color: var(--night-ink); text-decoration: none; border-bottom: 1px dashed color-mix(in srgb, var(--accent) 60%, transparent); padding: 0 4px 2px; }
+.cert-km { font: italic 400 clamp(5rem, 19vw, 7.6rem)/.85 var(--display); margin-top: 4px; background: linear-gradient(135deg, var(--ink) 10%, var(--volt) 100%); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; filter: drop-shadow(0 0 22px rgb(57 255 20 / .45)); padding-right: .06em; }
+.cert-km small { font-size: .34em; margin-left: .1em; -webkit-text-fill-color: var(--accent); }
+.cert-sub { color: var(--night-muted); font-size: .84rem; }
+.cert-ver { display: grid; justify-items: center; gap: 8px; margin-top: 12px; font: italic 400 1.45rem/1.05 var(--display); text-transform: uppercase; letter-spacing: .04em; color: var(--night-ink); text-wrap: balance; }
+.cert-check { flex: none; width: 26px; height: 26px; border-radius: 50%; background: var(--accent); color: var(--accent-ink); font: 700 .9rem/26px var(--body); font-style: normal; box-shadow: 0 0 16px rgb(57 255 20 / .6); }
+.cert-priv { color: var(--night-muted); font-size: .8rem; max-width: 40ch; }
+.cert-foot { width: 100%; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 10px; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--night-line); }
+.cert-foot > div:not(.cert-seal) { display: grid; gap: 2px; font-size: .82rem; }
+.cert-foot > div:first-child { text-align: left; }
+.cert-foot > div:last-child { text-align: right; }
+.cert-foot span { font-size: .62rem; text-transform: uppercase; letter-spacing: .12em; color: var(--night-muted); }
+.cert-foot b { color: var(--night-ink); }
+.cert-seal { width: 82px; height: 82px; border-radius: 50%; display: grid; place-items: center; border: 2px solid var(--accent); box-shadow: var(--glow), inset 0 0 0 4px var(--night), inset 0 0 0 5px color-mix(in srgb, var(--accent) 50%, transparent); transform: rotate(-12deg); }
+.cert-seal { align-content: center; gap: 0; }
+.cert-seal b { font: italic 400 1.7rem/.9 var(--display); color: var(--accent); letter-spacing: .04em; }
+.cert-seal span { font: 700 .5rem/1.2 var(--mono); text-transform: uppercase; letter-spacing: .06em; color: var(--accent); }
+.cert-motto { margin-top: 10px; font: italic 400 1.05rem var(--display); letter-spacing: .12em; text-transform: uppercase; color: var(--accent); }
+
+@media (max-width: 860px) {
+  .sh-grid, .sh-grid.has-cert { grid-template-columns: 1fr; }
+  .has-cert .cert { order: -1; }
+}
+@media (max-width: 480px) {
+  .sh { padding-block: 20px 4px; gap: 20px; }
+  .sh-card { padding: 18px 16px 18px 20px; }
+  .sh-proven { font-size: 2.8rem; }
+  .sh-cta { padding: 18px 16px; }
+  .sh-cta-btns { width: 100%; }
+  .sh-cta-btns .btn { flex: 1 1 auto; }
+  .sh-cta-btns .btn.primary { flex-basis: 100%; }
+  .cert-in { padding: 24px 14px 18px; }
+  .cert-who { font-size: 1.1rem; }
+  .cert-ver { font-size: 1.2rem; }
+  .cert-seal { width: 62px; height: 62px; }
+  .cert-seal b { font-size: 1.4rem; }
+  .cert-seal span { font-size: .44rem; }
+}
+@media print {
+  body.is-met .top, body.is-met .foot, body.is-met .sh-hero, body.is-met .sh-card, body.is-met .sh-cta { display: none !important; }
+  body { background: var(--bg) !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .sh-grid.has-cert { grid-template-columns: 1fr; max-width: 640px; margin: 0 auto; }
+}
