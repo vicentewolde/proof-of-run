@@ -28,6 +28,10 @@ const STATIC = {
   "on Stellar": "en Stellar",
   "Live on testnet": "En vivo en testnet",
   "updated every minute": "se actualiza cada minuto",
+  "Latest": "Recientes",
+  "Ranking": "Ranking",
+  "For brands: create a bounty →": "Para marcas: crear recompensa →",
+  "Ranking ↗": "Ranking ↗",
   "Stake": "Apuesta",
   "Pick a distance and a deadline. Your USDC goes into a Trustless Work escrow, not to us.":
     "Elige una distancia y un plazo. Tus USDC van a un escrow de Trustless Work, no a nosotros.",
@@ -446,6 +450,8 @@ const DYN = {
   "You": "Tú",
   "Rival": "Rival",
   "Duel page ↗": "Página del duelo ↗",
+  // brand bounties (web/src/bounty-app.js has the card's own strings)
+  "<b>Goal met!</b> {name} pays the finishers in order when the window closes.": "<b>¡Meta cumplida!</b> {name} paga a quienes terminaron, en orden, al cerrar la ventana.",
 };
 
 export function t(key, vars = {}) {

@@ -26,7 +26,7 @@ Status of every idea on the list (Dec 12, 2026). ✅ live · 🛠 being built ·
 | 8 | 1-to-1 duels | ✅ (invite link `/d/<id>`, one escrow per runner, settled by the judge) |
 | 9 | Weekly goals that renew, with streaks | ✅ "Repeat for next week" on the latest settled challenge; streak badge (met in a row, ≤ 3 days apart) in the app and passport |
 | 10 | Sponsor per kilometre (friends or brands pledge to a cause) | ✅ (panel on `/c/<id>`, escrow per pledge, settled by the judge) |
-| 11 | Brand bounties for finishers | 💡 |
+| 11 | Brand bounties for finishers | ✅ `/b/<id>`: a brand deposits reward × runners into one Trustless Work escrow; the first N finishers are paid in order and the rest goes back to the brand, settled by the judge; bounty stamp (kind 4). Brands post one at `/b/new` |
 | 12 | More goal types: pace, elevation, streak days, early runs, inside a district | 💡 |
 | 13 | Coach as witness | ✅ (any address can be the witness) |
 
@@ -65,6 +65,6 @@ Status of every idea on the list (Dec 12, 2026). ✅ live · 🛠 being built ·
 | 27 | Company wellness programs | ✅ page `/empresas` and flows on existing pieces (events with a pool, sponsor per km, stamps); pilots pending |
 | 28 | Health insurance discounts with private proof of activity | ✅ page and flow on existing pieces ("≥ 40 km this month" as a challenge), marked as exploring; pilots pending |
 | 29 | Municipalities donate per km run by residents | ✅ page ("Santiago Corre") and flows on existing pieces (public events, sponsor per km, stamps); pilots pending |
-| 30 | Private ranking (prove you are in the top 10%) | 💡 |
+| 30 | Ranking | ✅ public ranking by km proven (week / month / all, per event): `/r` and the landing's "Ranking" tab, short addresses only. A private ZK rank (prove you are in the top 10% without revealing your km) stays 💡 |
 | 31 | People back a runner and share the win | 💡 |
 | 32 | Same engine for bike, swim, steps, gym | 💡 |

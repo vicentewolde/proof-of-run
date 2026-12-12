@@ -16,7 +16,7 @@ const T = {
     motto: "Tu esfuerzo es eterno", account: "Ver cuenta ↗",
     km: "km probados", met: "metas cumplidas", stamps: "sellos", events: "eventos", wonBack: "USDC recuperados", streak: "metas seguidas", donated: "USDC donados", toPool: "USDC al pozo",
     stampsTitle: "Sellos", stampsHint: "Cada sello es una meta probada en Stellar con conocimiento cero. La ruta nunca se reveló.",
-    finisher: "Finisher", event: "Evento", organizer: "Organizador", onchain: "On-chain · NFT", verified: "Verificado · ZK",
+    finisher: "Finisher", event: "Evento", organizer: "Organizador", bounty: "Recompensa", onchain: "On-chain · NFT", verified: "Verificado · ZK",
     ring: "Run or Pay · prueba ZK",
     running: "En curso", progress: (a, b) => `${a} de ${b} km`, slot: "Próximo sello", page: "Pág.",
     goal: "meta", challenge: "Desafío",
@@ -34,7 +34,7 @@ const T = {
     motto: "Your effort is forever", account: "See account ↗",
     km: "km proven", met: "goals met", stamps: "stamps", events: "events", wonBack: "USDC won back", streak: "goals in a row", donated: "USDC donated", toPool: "USDC to the pool",
     stampsTitle: "Stamps", stampsHint: "Each stamp is a goal proven on Stellar with zero knowledge. The route was never revealed.",
-    finisher: "Finisher", event: "Event", organizer: "Organizer", onchain: "On-chain · NFT", verified: "Verified · ZK",
+    finisher: "Finisher", event: "Event", organizer: "Organizer", bounty: "Bounty", onchain: "On-chain · NFT", verified: "Verified · ZK",
     ring: "Run or Pay · ZK proof",
     running: "Running", progress: (a, b) => `${a} of ${b} km`, slot: "Next stamp", page: "P.",
     goal: "goal", challenge: "Challenge",
@@ -112,15 +112,15 @@ function roundStamp(s, id) {
 }
 
 function rectStamp(s) {
-  const org = s.kind === "organizer";
+  const org = s.kind === "organizer", kindLabel = org ? t.organizer : s.kind === "bounty" ? t.bounty : t.event;
   const title = clip(String(s.title ?? "").toUpperCase(), 22), big = clip(title, 16);
   const foot = [stampDate(s.date), s.place && !org ? clip(String(s.place).toUpperCase(), 14) : ""].filter(Boolean).join(" · ");
-  return `<svg viewBox="0 0 240 170" class="pstamp-svg" role="img" aria-label="${esc(`${org ? t.organizer : t.event} ${s.title ?? ""}`)}">
+  return `<svg viewBox="0 0 240 170" class="pstamp-svg" role="img" aria-label="${esc(`${kindLabel} ${s.title ?? ""}`)}">
     <g filter="url(#ink)">
       ${org
         ? `<rect x="4" y="4" width="232" height="162" rx="81" class="s-line" stroke-width="5"/><rect x="13" y="13" width="214" height="144" rx="72" class="s-line" stroke-width="1.6"/>`
         : `<path d="M14 4h212l10 10v142l-10 10H14L4 156V14z" class="s-line" stroke-width="5"/><rect x="13" y="13" width="214" height="144" class="s-line" stroke-width="1.6"/>`}
-      <text x="120" y="42" class="s-kind" font-size="14" text-anchor="middle">${esc((org ? t.organizer : t.event).toUpperCase())}</text>
+      <text x="120" y="42" class="s-kind" font-size="14" text-anchor="middle">${esc(kindLabel.toUpperCase())}</text>
       <line x1="${org ? 62 : 40}" y1="51" x2="${org ? 178 : 200}" y2="51" class="s-line" stroke-width="1.2"/>
       ${s.distance_m && !org ? bigKm(s.distance_m, 120, 100, 44) : `<text x="120" y="98" class="s-big" font-size="${Math.min(30, Math.round((org ? 160 : 190) / (big.length * 0.42)))}" text-anchor="middle">${esc(big)}</text>`}
       <text x="120" y="${s.distance_m && !org ? 121 : 119}" class="s-small" font-size="11" text-anchor="middle">${esc(s.distance_m && !org ? title : "RUN OR PAY")}</text>

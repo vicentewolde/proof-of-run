@@ -16,6 +16,8 @@ import { checkinSoon, eventFor, eventRoutes, serveEventPage } from "./events.mjs
 import { sponsorRoutes } from "./sponsors.mjs";
 import { duelRoutes } from "./duels.mjs";
 import { coachRoutes } from "./coach-ai.mjs";
+import { bountyFor, bountyRoutes, sawRun } from "./bounties.mjs";
+import { rankingRoutes } from "./ranking.mjs";
 import { startTelegram } from "./telegram.mjs";
 import { agentRoutes } from "./agent.mjs";
 
@@ -73,9 +75,10 @@ async function view(id) {
   // an event challenge ("event:<id>") has no stake and no Trustless Work escrow: its judge is the event check-in.
   // A club-pool event challenge has the runner's own escrow, which the pool settlement (server/pool.mjs) settles.
   const event = eventFor(c.escrow, c.runner);
-  const e = event && !event.pool ? null : await getEscrow(c.escrow).catch(() => null);
-  const d = event ? { action: "none", why: event.pool ? "club pool: settled with the event" : "event challenge: no escrow" } : decide(c, e, judgeKey().publicKey());
-  return { id: Number(id), ...c, amount: e?.amount ?? null, balance: e?.balance ?? null, flags: e?.flags ?? {}, witness: e?.roles?.disputeResolver ?? null, destination: meta?.destination ?? null, judge: d, event };
+  const bounty = bountyFor(c.escrow, c.runner); // a brand bounty challenge ("bounty:<id>"): paid from the brand's escrow
+  const e = (event && !event.pool) || bounty ? null : await getEscrow(c.escrow).catch(() => null);
+  const d = bounty ? { action: "none", why: "bounty challenge: the brand's escrow pays the finishers" } : event ? { action: "none", why: event.pool ? "club pool: settled with the event" : "event challenge: no escrow" } : decide(c, e, judgeKey().publicKey());
+  return { id: Number(id), ...c, amount: e?.amount ?? null, balance: e?.balance ?? null, flags: e?.flags ?? {}, witness: e?.roles?.disputeResolver ?? null, destination: meta?.destination ?? null, judge: d, event, ...(bounty ? { bounty } : {}) };
 }
 
 let recent = null;
@@ -143,7 +146,7 @@ const api = {
     const rows = [];
     for (const id of Object.keys(db.challenges).sort((a, b) => b - a).slice(0, 12)) {
       const v = await view(id).catch(() => null);
-      if (v) rows.push({ id: v.id, runner: v.runner, goal_m: v.goal_m, proven_m: v.proven_m, runs: v.runs, t_end: v.t_end, met: v.met, amount: v.amount, flags: v.flags, escrow: v.escrow, event: v.event ? { id: v.event.id, name: v.event.name } : null });
+      if (v) rows.push({ id: v.id, runner: v.runner, goal_m: v.goal_m, proven_m: v.proven_m, runs: v.runs, t_end: v.t_end, met: v.met, amount: v.amount, flags: v.flags, escrow: v.escrow, event: v.event ? { id: v.event.id, name: v.event.name } : null, bounty: v.bounty ?? null });
     }
     const out = {
       stats: { challenges: rows.length, proven_m: rows.reduce((a, r) => a + r.proven_m, 0), staked: rows.reduce((a, r) => a + Number(r.amount ?? 0), 0), runs: rows.reduce((a, r) => a + r.runs, 0) },
@@ -172,6 +175,7 @@ const api = {
     tx.sign(kp);
     const r = await send(tx.toXDR());
     judgeSoon(id);
+    sawRun(id, r.value); // the order brand bounties pay in
     recent = null;
     return { hash: r.hash, challenge: r.value };
   },
@@ -210,6 +214,14 @@ const duel = duelRoutes({
 Object.assign(api, duel.api);
 // AI coach: a day-by-day plan from Claude, from aggregated numbers only (server/coach-ai.mjs)
 Object.assign(api, coachRoutes({ Bad, key: () => process.env.ANTHROPIC_API_KEY || env.ANTHROPIC_API_KEY }));
+// brand bounties (server/bounties.mjs) and the public ranking (server/ranking.mjs)
+const bnty = bountyRoutes({
+  dataDir: DATA, need, isG, isC, noJudge: NO_JUDGE,
+  track: (id, meta) => { db.challenges[id] = { ...meta, at: new Date().toISOString() }; save(); recent = null; },
+});
+Object.assign(api, bnty.api);
+const rank = rankingRoutes({ db, view, need });
+Object.assign(api, rank.api);
 // Telegram bot @RunOrPayChileBot: wallet ↔ chat link, commands, notifications (server/telegram.mjs)
 startTelegram({ api, db, view, env, dataDir: DATA, publicUrl: PUBLIC_URL, need, isG, noJudge: NO_JUDGE });
 // AI agents (AgentPey, MCP clients): manifest at /.well-known/run-or-pay.json and /api/agent, MCP at /api/mcp;
@@ -228,10 +240,11 @@ async function judgeAll() {
   for (const id of Object.keys(db.challenges)) {
     const v = await view(id).catch(() => null);
     if (v && ["release", "dispute"].includes(v.judge.action)) await judgeOne(id);
-    if (v && v.met && !db.challenges[id].event && !db.challenges[id].stamp) await finisherStamp(id, v);
+    if (v && v.met && !db.challenges[id].event && !db.challenges[id].bounty && !db.challenges[id].stamp) await finisherStamp(id, v);
   }
   await spon.settleAll().catch((e) => console.error("sponsors", e.message));
   await duel.settleAll().catch((e) => console.error("duels", e.message));
+  await bnty.settleAll().catch((e) => console.error("bounties", e.message));
 }
 /** A finisher stamp (kind 1) in the runner's passport once a challenge is met. */
 async function finisherStamp(id, v) {
@@ -331,6 +344,7 @@ createServer(async (req, res) => {
   // the page for companies, insurers, municipalities and clubs (web/orgs.html)
   if (req.method === "GET" && /^\/(empresas|orgs)\/?$/.test(url.pathname) && serveFile(res, join(ROOT, "web/dist/orgs.html"))) return;
   if (duel.route(req, res, url, { root: ROOT, publicUrl: PUBLIC_URL, registry: REGISTRY })) return;
+  if (bnty.route(req, res, url, { root: ROOT, publicUrl: PUBLIC_URL, registry: REGISTRY }) || rank.route(req, res, url, { root: ROOT, publicUrl: PUBLIC_URL })) return;
   const evPage = req.method === "GET" && /^\/e\/(\d{1,9})\/?$/.exec(url.pathname);
   if (evPage) return serveEventPage(res, { root: ROOT, publicUrl: PUBLIC_URL, registry: REGISTRY }, Number(evPage[1]), url.searchParams.get("code"));
   const route = api[`${req.method} ${url.pathname}`];

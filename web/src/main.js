@@ -10,6 +10,8 @@ import { lang, locale, setLang, t, translatePage } from "./i18n.js";
 import { formatPace, suggestChallenges, summarizeHistory } from "./coach.js";
 import { streak } from "./streak.js";
 import { createDuel, duelCard, duelMode, duelSummary, loadDuels, setupDuelForm } from "./duel-app.js";
+import { bountyCard, bountyStatus } from "./bounty-app.js";
+import { setupBoardRanking } from "./ranking-view.js";
 
 const $ = (id) => document.getElementById(id);
 const horizon = new Horizon.Server("https://horizon-testnet.stellar.org");
@@ -55,6 +57,7 @@ async function sign(xdrText) {
 
 // ---------- the public board (landing) ----------
 function status(c) {
+  if (c.bounty?.reward != null) return bountyStatus(c);
   if (c.event) {
     if (c.event.stamped) return [t("Stamp ✓"), "ok"];
     if (c.met) return [t("Proven · stamping"), "ok"];
@@ -71,6 +74,7 @@ function status(c) {
 }
 
 async function loadBoard() {
+  setupBoardRanking({ recentEl: $("boardRecent"), rankEl: $("boardRank") });
   try {
     const { stats, rows: recent } = await api("/api/recent");
     if (!recent.length) return;
@@ -82,9 +86,9 @@ async function loadBoard() {
     $("recent").innerHTML = recent.map((c) => {
       const [label, cls] = status(c), pct = Math.min(100, (100 * c.proven_m) / c.goal_m);
       return `<article class="ch mini is-${cls}">
-        <div class="head"><div><div class="goal">${km(c.goal_m)}<small>km</small></div><div class="sub">${short(c.runner)} · ${c.event ? esc(c.event.name ?? t("Event")) : `${money(c.amount ?? 0)} USDC`} · ${t("by {date}", { date: day(c.t_end) })}</div></div><span class="tag ${cls}">${label}</span></div>
+        <div class="head"><div><div class="goal">${km(c.goal_m)}<small>km</small></div><div class="sub">${short(c.runner)} · ${c.event ? esc(c.event.name ?? t("Event")) : c.bounty ? esc(c.bounty.name ?? "") : `${money(c.amount ?? 0)} USDC`} · ${t("by {date}", { date: day(c.t_end) })}</div></div><span class="tag ${cls}">${label}</span></div>
         <div class="lane"><i style="width:${pct}%"></i></div>
-        <div class="links"><span>${t(c.runs === 1 ? "{p} of {g} km in 1 run" : "{p} of {g} km in {r} runs", { p: km(c.proven_m), g: km(c.goal_m), r: c.runs })}</span>${c.event ? `<span>${t("Event")}</span>` : `<a href="${EXPERT}/contract/${c.escrow}" target="_blank" rel="noopener">Escrow ↗</a>`}</div>
+        <div class="links"><span>${t(c.runs === 1 ? "{p} of {g} km in 1 run" : "{p} of {g} km in {r} runs", { p: km(c.proven_m), g: km(c.goal_m), r: c.runs })}</span>${c.event ? `<span>${t("Event")}</span>` : c.bounty ? `<a href="/b/${c.bounty.id}">${esc(c.bounty.name ?? "")} ↗</a>` : `<a href="${EXPERT}/contract/${c.escrow}" target="_blank" rel="noopener">Escrow ↗</a>`}</div>
       </article>`;
     }).join("");
   } catch { /* the board is a nice-to-have */ }
@@ -376,6 +380,7 @@ async function create() {
 function card(c) {
   if (c.error) return `<article class="ch"><span class="hint">#${c.id}: ${esc(c.error)}</span></article>`;
   if (c.event) return eventCard(c);
+  if (c.bounty) return bountyCard(c, { me, runActs });
   if (c.destination?.kind === "duel") return duelCard(c, { me, runActs });
   const [label, cls] = status(c);
   const pct = Math.min(100, (100 * c.proven_m) / c.goal_m);
@@ -486,7 +491,7 @@ async function refresh() {
 
 /** "Sponsors: 2 · up to 30 USDC for the cause" on cards that have sponsors (one request for all cards). */
 async function sponsorLines() {
-  const ids = rows.filter((c) => !c.event && !c.error).map((c) => c.id);
+  const ids = rows.filter((c) => !c.event && !c.bounty && !c.error).map((c) => c.id);
   if (!ids.length) return;
   try {
     const sums = await api(`/api/sponsors?challenges=${ids.join(",")}`);
@@ -608,7 +613,7 @@ function gotoCard(id) {
 }
 
 /** My own challenges (not events), newest first. */
-const myChallenges = () => rows.filter((c) => c.runner === me && !c.event && !c.error).sort((a, b) => b.id - a.id);
+const myChallenges = () => rows.filter((c) => c.runner === me && !c.event && !c.bounty && !c.error).sort((a, b) => b.id - a.id);
 /** Settled (met and released, or missed and resolved) and the newest of the runner's challenges. */
 const isLatestSettled = (c) => Boolean(c.flags?.released || c.flags?.resolved) && myChallenges()[0]?.id === c.id;
 const repeatActs = (c) => `<div class="acts"><button type="button" class="btn sm dark" data-repeat="${c.id}">${t("Repeat for next week")}</button></div>`;
@@ -847,7 +852,7 @@ async function proveDialog(id, gpxText, source, onProven) {
       // an event challenge: check in right away (the server also does it every 30 s)
       if (met && c.event) api("/api/events/checkin", { id: c.event.id, runner: me, challengeId: id }).catch(() => null).then(() => refresh());
       $("pResult").innerHTML = `<div class="win"><span class="num">+${km(pub.meters, 2)} km</span>
-        <p>${met ? (c.event ? t("<b>Proven!</b> Your attendance stamp for {name} is on its way.", { name: esc(c.event.name ?? "") }) : t("<b>Goal met!</b> The judge releases your stake within a minute.")) : t("{p} of {g} km. Keep going.", { p: km(r.challenge.proven_m), g: km(r.challenge.goal_m) })}</p>
+        <p>${met ? (c.event ? t("<b>Proven!</b> Your attendance stamp for {name} is on its way.", { name: esc(c.event.name ?? "") }) : c.bounty ? t("<b>Goal met!</b> {name} pays the finishers in order when the window closes.", { name: esc(c.bounty.name ?? "") }) : t("<b>Goal met!</b> The judge releases your stake within a minute.")) : t("{p} of {g} km. Keep going.", { p: km(r.challenge.proven_m), g: km(r.challenge.goal_m) })}</p>
         <a href="${EXPERT}/tx/${r.hash}" target="_blank" rel="noopener">${t("See the verification on Stellar Expert ↗")}</a></div>`;
       go.hidden = true; $("pClose").textContent = t("Done");
       refresh();

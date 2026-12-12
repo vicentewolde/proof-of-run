@@ -60,6 +60,9 @@ function pub(ev, { withCode = false } = {}) {
   };
 }
 
+/** One stored event (read-only use: brand bounties attached to an event read its terms and attendees). */
+export const eventById = (id) => store.events[Number(id)] ?? null;
+
 /** A short summary for a challenge card: the event's name and window, and this runner's stamp. */
 export function eventFor(escrow, runner) {
   let id = eventIdOf(escrow), ev = id && store.events[id];
