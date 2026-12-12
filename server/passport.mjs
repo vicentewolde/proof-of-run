@@ -100,7 +100,7 @@ export function passport({ db, view, source, dataDir, root, publicUrl, Bad }) {
     const rows = await Promise.all(ids.map((id) => view(id).catch(() => view(id)).catch(() => null)));
     const failed = ids.filter((_, i) => !rows[i]).map(Number);
     const challenges = rows.filter((v) => v && v.runner === address).map((v) => ({
-      id: v.id, goal_m: v.goal_m, proven_m: v.proven_m, runs: v.runs, t_start: v.t_start, t_end: v.t_end, met: Boolean(v.met || v.flags?.released),
+      id: v.id, goal_m: v.goal_m, sport: v.sport ?? "run", goal: v.goal ?? null, proven_m: v.proven_m, runs: v.runs, t_start: v.t_start, t_end: v.t_end, met: Boolean(v.met || v.flags?.released),
       released: Boolean(v.flags?.released), missed: outcome(v) === "missed", status: outcome(v), amount: v.amount != null ? Number(v.amount) : null,
       destination: v.destination?.kind ?? null, escrow: v.escrow, created: db.challenges[v.id]?.at ?? null,
     }));

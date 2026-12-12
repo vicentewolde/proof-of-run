@@ -17,6 +17,7 @@ import { sponsorRoutes } from "./sponsors.mjs";
 import { duelRoutes } from "./duels.mjs";
 import { coachRoutes } from "./coach-ai.mjs";
 import { startTelegram } from "./telegram.mjs";
+import { challengeTag, checkGoal, goalLabel, SPORTS } from "../web/src/goals.js";
 
 const ROOT = new URL("..", import.meta.url).pathname;
 const PORT = Number(process.env.PORT ?? 8787);
@@ -74,7 +75,7 @@ async function view(id) {
   const event = eventFor(c.escrow, c.runner);
   const e = event && !event.pool ? null : await getEscrow(c.escrow).catch(() => null);
   const d = event ? { action: "none", why: event.pool ? "club pool: settled with the event" : "event challenge: no escrow" } : decide(c, e, judgeKey().publicKey());
-  return { id: Number(id), ...c, amount: e?.amount ?? null, balance: e?.balance ?? null, flags: e?.flags ?? {}, witness: e?.roles?.disputeResolver ?? null, destination: meta?.destination ?? null, judge: d, event };
+  return { id: Number(id), ...c, amount: e?.amount ?? null, balance: e?.balance ?? null, flags: e?.flags ?? {}, witness: e?.roles?.disputeResolver ?? null, destination: meta?.destination ?? null, sport: meta?.sport ?? "run", goal: meta?.goal ?? null, judge: d, event };
 }
 
 let recent = null;
@@ -85,15 +86,20 @@ const api = {
 
   /** Step 1: the escrow for a new challenge, unsigned (the runner signs; it stakes nothing yet). */
   "POST /api/escrow": async (b) => {
-    const { runner, terms, amount, witness, destination } = b;
+    const { runner, terms, amount, witness, destination, sport, goal } = b;
     need(isG(runner), "runner must be a Stellar account (G...)");
     need(isG(witness ?? WITNESS), "witness must be a Stellar account");
     need(terms && [terms.goal_m, terms.t_start, terms.t_end, terms.vmax10].every(Number.isInteger), "terms incomplete");
     need(terms.goal_m >= 1000 && terms.goal_m <= 1_000_000 && terms.t_end > terms.t_start && terms.vmax10 > 0 && terms.vmax10 <= 255, "terms out of range");
+    // short windows are fine (a time trial, an early-bird slot), but not under 10 minutes
+    need(terms.t_end - terms.t_start >= 600, "the challenge window must be at least 10 minutes");
+    need(sport == null || SPORTS[sport], "sport must be run, walk or bike");
     need(Number(amount) > 0 && Number(amount) <= MAX_STAKE, `stake must be between 0 and ${MAX_STAKE} USDC`);
     need(destination && isG(destination.address) && ["cause", "pool"].includes(destination.kind), "choose where the stake goes if you fail");
     const label = destination.kind === "cause" ? CAUSES.find((x) => x.address === destination.address)?.name ?? "a cause" : "the club pool";
-    const payload = challengeEscrow({ terms, amount: Number(amount), runner, judge: judgeKey().publicKey(), witness: witness ?? WITNESS, ifFailed: `${label} (${destination.address})` });
+    let what; // the escrow's title names the goal: "Time trial · 5 km in 25:00", "Bike"
+    try { what = challengeTag({ goal_m: terms.goal_m, sport, goal: checkGoal(goal, terms) }, "en") || undefined; } catch (e) { throw new Bad(e.message); }
+    const payload = challengeEscrow({ terms, amount: Number(amount), runner, judge: judgeKey().publicKey(), witness: witness ?? WITNESS, ifFailed: `${label} (${destination.address})`, what });
     const r = await call("POST", "/deployer/single-release", payload);
     return { unsignedTransaction: r.unsignedTransaction };
   },
@@ -114,7 +120,7 @@ const api = {
   },
 
   /** Step 4 (after the runner signs `open` in the registry): remember it so the judge watches it. */
-  "POST /api/challenges": async ({ id, destination }) => {
+  "POST /api/challenges": async ({ id, destination, sport, goal }) => {
     need(Number.isInteger(id) && id > 0, "challenge id required");
     const c = await readChallenge(id, judgeKey().publicKey());
     const e = await getEscrow(c.escrow);
@@ -122,7 +128,11 @@ const api = {
     const t = parseTerms(e.engagementId);
     need(t && t.goal_m === c.goal_m && t.t_start === c.t_start && t.t_end === c.t_end && t.vmax10 === c.vmax10, "the challenge does not match its escrow's terms");
     need(destination && isG(destination.address), "destination required");
-    db.challenges[id] = { escrow: c.escrow, runner: c.runner, destination, at: new Date().toISOString() };
+    // optional: the sport (labels and the Strava filter) and the goal type, checked against the on-chain window
+    need(sport == null || SPORTS[sport], "sport must be run, walk or bike");
+    let g = null;
+    try { g = checkGoal(goal, c); } catch (err) { throw new Bad(err.message); }
+    db.challenges[id] = { escrow: c.escrow, runner: c.runner, destination, ...(sport && sport !== "run" ? { sport } : {}), ...(g ? { goal: g } : {}), at: new Date().toISOString() };
     save();
     recent = null;
     return view(id);
@@ -142,7 +152,7 @@ const api = {
     const rows = [];
     for (const id of Object.keys(db.challenges).sort((a, b) => b - a).slice(0, 12)) {
       const v = await view(id).catch(() => null);
-      if (v) rows.push({ id: v.id, runner: v.runner, goal_m: v.goal_m, proven_m: v.proven_m, runs: v.runs, t_end: v.t_end, met: v.met, amount: v.amount, flags: v.flags, escrow: v.escrow, event: v.event ? { id: v.event.id, name: v.event.name } : null });
+      if (v) rows.push({ id: v.id, runner: v.runner, sport: v.sport, goal: v.goal, goal_m: v.goal_m, proven_m: v.proven_m, runs: v.runs, t_end: v.t_end, met: v.met, amount: v.amount, flags: v.flags, escrow: v.escrow, event: v.event ? { id: v.event.id, name: v.event.name } : null });
     }
     const out = {
       stats: { challenges: rows.length, proven_m: rows.reduce((a, r) => a + r.proven_m, 0), staked: rows.reduce((a, r) => a + Number(r.amount ?? 0), 0), runs: rows.reduce((a, r) => a + r.runs, 0) },
@@ -232,7 +242,7 @@ async function judgeAll() {
 /** A finisher stamp (kind 1) in the runner's passport once a challenge is met. */
 async function finisherStamp(id, v) {
   try {
-    const r = await mintStamp({ to: v.runner, kind: 1, refId: Number(id), title: `${(v.goal_m / 1000).toLocaleString("en", { maximumFractionDigits: 1 })} km finisher · Run or Pay #${id}`, date: Math.floor(Date.now() / 1000) });
+    const r = await mintStamp({ to: v.runner, kind: 1, refId: Number(id), title: `${goalLabel(v, "en") ?? `${(v.goal_m / 1000).toLocaleString("en", { maximumFractionDigits: 1 })} km`}${v.sport && v.sport !== "run" ? ` ${v.sport}` : ""} finisher · Run or Pay #${id}`, date: Math.floor(Date.now() / 1000) });
     if (r.pending) return;
     db.challenges[id].stamp = { id: r.id, tx: r.tx ?? null };
     save();
@@ -264,10 +274,12 @@ function shareMeta(id, v) {
   let title = `Run or Pay · challenge #${id}`, desc = "Stake USDC on your running goal. Prove each run with a zero-knowledge proof on Stellar.";
   if (v) {
     const by = new Date(v.t_end * 1000).toLocaleDateString("en", { weekday: "short", month: "short", day: "numeric" }).replace(",", "");
-    title = `${kmText(v.goal_m)} km by ${by} · ${Number(v.amount ?? 0).toLocaleString("en", { maximumFractionDigits: 2 })} USDC at stake`;
+    // "Time trial · 5 km in 25:00", "Bike · Early bird · tomorrow 05:00–07:30", or "50 km by Sun Dec 20 · Bike"
+    const tag = challengeTag(v, "en"), goalText = goalLabel(v, "en") ? tag : `${kmText(v.goal_m)} km by ${by}${tag ? ` · ${tag}` : ""}`;
+    title = `${goalText} · ${Number(v.amount ?? 0).toLocaleString("en", { maximumFractionDigits: 2 })} USDC at stake`;
     const runs = `${v.runs} run${v.runs === 1 ? "" : "s"}`, nowS = Date.now() / 1000, days = Math.floor((v.t_end - nowS) / 86400);
     if (v.met || v.flags?.released) {
-      title = `Goal met · ${kmText(v.goal_m)} km by ${by} · ${Number(v.amount ?? 0).toLocaleString("en", { maximumFractionDigits: 2 })} USDC won back`;
+      title = `Goal met · ${goalText} · ${Number(v.amount ?? 0).toLocaleString("en", { maximumFractionDigits: 2 })} USDC won back`;
       desc = `${kmText(v.proven_m)} km proven in ${runs}. Verified on Stellar with a zero-knowledge proof; the route was never revealed.`;
     } else if (nowS > v.t_end || v.flags?.disputed || v.flags?.resolved) {
       desc = `${kmText(v.proven_m)} of ${kmText(v.goal_m)} km proven in ${runs}. The deadline passed: the stake goes to ${v.destination?.kind === "pool" ? "the club pool" : "a cause"}.`;

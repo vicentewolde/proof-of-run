@@ -27,7 +27,7 @@ Status of every idea on the list (Dec 12, 2026). ✅ live · 🛠 being built ·
 | 9 | Weekly goals that renew, with streaks | ✅ "Repeat for next week" on the latest settled challenge; streak badge (met in a row, ≤ 3 days apart) in the app and passport |
 | 10 | Sponsor per kilometre (friends or brands pledge to a cause) | ✅ (panel on `/c/<id>`, escrow per pledge, settled by the judge) |
 | 11 | Brand bounties for finishers | 💡 |
-| 12 | More goal types: pace, elevation, streak days, early runs, inside a district | 💡 |
+| 12 | More goal types: pace, elevation, streak days, early runs, inside a district | ✅ partial: distance, time trial ("5 km in 25:00", the window is the clock) and early bird (05:00–07:30 slot), same circuit. Streak days are #9; elevation and geofence need a new circuit 💡 |
 | 13 | Coach as witness | ✅ (any address can be the witness) |
 
 ## Connecting the other projects
@@ -67,4 +67,4 @@ Status of every idea on the list (Dec 12, 2026). ✅ live · 🛠 being built ·
 | 29 | Municipalities donate per km run by residents | 💡 |
 | 30 | Private ranking (prove you are in the top 10%) | 💡 |
 | 31 | People back a runner and share the win | 💡 |
-| 32 | Same engine for bike, swim, steps, gym | 💡 |
+| 32 | Same engine for bike, swim, steps, gym | ✅ bike and walk/hike (pace limit per sport, Strava types per sport). Swim, steps, gym 💡 |

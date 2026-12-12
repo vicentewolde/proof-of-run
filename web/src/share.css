@@ -10,6 +10,7 @@
 .sh-goal small { font-size: .32em; margin-left: .12em; -webkit-text-fill-color: var(--accent); }
 .sh-by { color: var(--muted); font-size: 1rem; }
 .sh-by b { color: var(--ink); }
+.sh-kind { display: inline-block; margin: 2px 0 6px; padding: 3px 10px; border: 1px solid var(--accent); border-radius: 2px; color: var(--accent); font-size: .8rem; font-weight: 600; letter-spacing: .02em; }
 .sh-tag { font-size: .78rem; padding: 6px 12px; }
 .tag.run.sh-tag::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); margin-right: 8px; vertical-align: 1px; animation: pulse 2s infinite; box-shadow: 0 0 0 3px rgb(57 255 20 / .25); }
 

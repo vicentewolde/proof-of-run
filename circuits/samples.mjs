@@ -19,6 +19,22 @@ export function honestRun(start) {
   return out + "</trkseg></trk></gpx>\n";
 }
 
+/** A steady effort of `meters` at `secPerKm` around the same park, one point every `step` seconds (with heart rate
+ *  when `hr`). For time trials, walks and rides: e.g. pacedRun(start, 3100, 330) is 3.1 km at 5:30 min/km. */
+export const pacedSeconds = (meters, secPerKm) => Math.round((meters / 1000) * secPerKm);
+export function pacedRun(start, meters, secPerKm, { name = "Sample", step = 1, hr = true } = {}) {
+  const lapMeters = 1700, speed = 1000 / secPerKm, secs = pacedSeconds(meters, secPerKm), r = lapMeters / (2 * Math.PI);
+  let out = head(name);
+  for (let s = 0; s <= secs; s += step) {
+    const ang = (((s * speed) % lapMeters) / lapMeters) * 2 * Math.PI;
+    const dy = r * Math.sin(ang), dx = r * (1 - Math.cos(ang));
+    const lon = lon0 + (dx / (R * Math.cos((lat0 * Math.PI) / 180))) * (180 / Math.PI);
+    const ext = hr ? `<extensions><gpxtpx:TrackPointExtension><gpxtpx:hr>${140 + (s % 9)}</gpxtpx:hr></gpxtpx:TrackPointExtension></extensions>` : "";
+    out += `<trkpt lat="${toLat(dy).toFixed(7)}" lon="${lon.toFixed(7)}"><time>${iso(start + s)}</time>${ext}</trkpt>\n`;
+  }
+  return out + "</trkseg></trk></gpx>\n";
+}
+
 /** A cheat: 3 km jogged at 5:30 min/km, then 12 km in a car at 50 km/h. The file says 15 km. */
 export const CHEAT_SECONDS = Math.round(3000 / (1000 / 330)) + Math.round(12000 / (50 / 3.6));
 export function carCheat(start) {

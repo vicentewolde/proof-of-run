@@ -1,10 +1,13 @@
 // End to end through the server's HTTP API, doing exactly what the web app does, with testnet CLI keys standing in
-// for the Varial wallet. Needs the server running.   node server/flow.mjs [met|fail|both] [http://localhost:8787]
+// for the Varial wallet. Needs the server running.   node server/flow.mjs [met|fail|both|tt] [http://localhost:8787]
+//   tt: a time trial, "3 km in 20:00", proven with a generated 3.1 km run at 5:30 min/km that starts just after t_start.
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { TransactionBuilder } from "@stellar/stellar-sdk";
 import { circuitInput, parseGpx } from "../circuits/gpx.mjs";
 import { encodeProof, encodePublic } from "../circuits/encode.mjs";
+import { pacedRun } from "../circuits/samples.mjs";
+import { goalLabel, ttTerms } from "../web/src/goals.js";
 import { cliKey } from "../escrow/tw.mjs";
 import { NETWORK, openTx, send } from "../web/src/registry.js";
 
@@ -26,15 +29,15 @@ async function until(id, pred, what, secs = 90) {
   throw new Error(`timed out waiting for ${what}`);
 }
 
-async function create(terms, destination) {
+async function create(terms, destination, extra = {}) {
   const cfg = await api("/api/config");
-  const dep = await api("/api/escrow", { runner: runner.publicKey(), terms, amount: 5, destination });
+  const dep = await api("/api/escrow", { runner: runner.publicKey(), terms, amount: 5, destination, ...extra });
   const { contractId } = await api("/api/tw/send", { signedXdr: signXdr(dep.unsignedTransaction, runner) });
   const fund = await api("/api/escrow/fund", { contractId, runner: runner.publicKey(), amount: 5 });
   await api("/api/tw/send", { signedXdr: signXdr(fund.unsignedTransaction, runner) });
   const tx = await openTx(runner.publicKey(), terms, contractId);
   const { value: id } = await send(signXdr(tx.toXDR(), runner));
-  await api("/api/challenges", { id, destination });
+  await api("/api/challenges", { id, destination, ...extra });
   console.log(`challenge ${id}, escrow ${contractId}, judge ${cfg.judge}`);
   return id;
 }
@@ -70,7 +73,28 @@ async function fail() {
   console.log("witness resolved:", JSON.stringify(done.flags));
 }
 
+async function timeTrial() {
+  console.log("\n== time trial: 3 km in 20:00, through the API");
+  const goal = { type: "tt", time_s: 20 * 60 };
+  const terms = ttTerms({ goal_m: 3000, time_s: goal.time_s, vmax10: 50 });
+  console.log(`window ${new Date(terms.t_start * 1000).toISOString()} .. ${new Date(terms.t_end * 1000).toISOString()} (${(terms.t_end - terms.t_start) / 60} min)`);
+  const cause = (await api("/api/config")).causes[0].address;
+  const id = await create(terms, { kind: "cause", address: cause }, { sport: "run", goal });
+  const stored = await api(`/api/challenge?id=${id}`);
+  console.log("label:", goalLabel(stored, "es"), "|", goalLabel(stored, "en"));
+  // 3.1 km at 5:30 min/km (17:03), starting 90 s after the window opens: inside the 23-minute window
+  const pts = parseGpx(pacedRun(terms.t_start + 90, 3100, 330, { name: "Time trial" }));
+  console.log(`run ${new Date(pts[0].time * 1000).toISOString()} .. ${new Date(pts.at(-1).time * 1000).toISOString()}`);
+  const { input, provable } = circuitInput(pts, { goal: 1000, tStart: terms.t_start, tEnd: terms.t_end, vmax10: terms.vmax10, challenge: id });
+  console.log("provable", provable, "m");
+  const { proof, publicSignals } = await snarkjs.groth16.fullProve(input, CIRCUITS + "build/run_js/run.wasm", CIRCUITS + "build/run.zkey");
+  const r = await api("/api/runs", { id, public: encodePublic(publicSignals), proof: encodeProof(proof) });
+  console.log(`run verified: ${r.challenge.proven_m} m of ${r.challenge.goal_m}, met=${r.challenge.met}, tx ${r.hash}`);
+  return id;
+}
+
 const which = process.argv[2] ?? "both";
+if (which === "tt") { await timeTrial(); process.exit(0); }
 if (which !== "fail") await met();
 if (which !== "met") await fail();
 process.exit(0);

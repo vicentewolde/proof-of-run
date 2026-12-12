@@ -1,8 +1,14 @@
 // Strava activity streams -> the same track points parseGpx returns. Runs in the browser: the route goes from
 // Strava straight to this device and never through the Run or Pay server.
 
-/** Activities that can carry a GPS run (a treadmill or virtual run has no route to prove). */
-export const isOutdoorRun = (a) => ["Run", "TrailRun"].includes(a.sport_type ?? a.type) && !a.trainer && !a.manual && a.start_latlng?.length === 2;
+/** The Strava activity types that count for each sport (no e-bikes, no virtual rides). */
+export const STRAVA_TYPES = { run: ["Run", "TrailRun"], walk: ["Walk", "Hike"], bike: ["Ride", "GravelRide", "MountainBikeRide"] };
+
+/** Activities of this sport that carry a GPS route (a treadmill, trainer or manual entry has no route to prove). */
+export const isOutdoorActivity = (a, sport = "run") =>
+  (STRAVA_TYPES[sport] ?? STRAVA_TYPES.run).includes(a.sport_type ?? a.type) && !a.trainer && !a.manual && a.start_latlng?.length === 2;
+/** Outdoor runs only (the coach and older callers). */
+export const isOutdoorRun = (a) => isOutdoorActivity(a, "run");
 
 /** [{lat, lon, time, hr}] from an activity and its streams fetched with key_by_type=true. */
 export function streamsToPoints(activity, streams) {

@@ -98,6 +98,30 @@ a registry challenge whose terms differ, so a runner cannot point an easier chal
   time span in the registry (no overlaps per challenge) is the next contract change.
 - Testnet only.
 
+## Goal types and sports
+
+Same circuit, same contracts: every goal is a choice of time window, distance and pace limit (`web/src/goals.js`).
+
+| Goal type | Window (`t_start` .. `t_end`) | What the proof shows |
+|---|---|---|
+| Distance | now − 60 s .. the deadline | N km in any number of runs before the deadline |
+| Time trial ("5 km in 25:00") | opens when the runner signs (now − 60 s), lasts the target time + 2 min | N km inside that window, so the pace: open it right before you start |
+| Early bird | 05:00–07:30 local on the chosen day (tomorrow, the day after, or a date) | N km inside that morning slot |
+
+| Sport | Pace limit (`vmax10`) | Strava types that count |
+|---|---|---|
+| Run | 5.0 m/s (3:20 min/km) | Run, TrailRun |
+| Walk / hike | 2.5 m/s (6:40 min/km) | Walk, Hike |
+| Bike | 15 m/s (54 km/h) | Ride, GravelRide, MountainBikeRide |
+
+A time trial faster than 80% of the limit raises `vmax10` (up to a per-sport ceiling: 8.5 m/s running, 4 m/s walking,
+25.5 m/s on a bike) or is refused. The server needs windows of at least 10 minutes, stores the sport and the goal type
+next to the challenge (checked against the on-chain window, so a label never claims more than the proof), and the app,
+the share page, the passport and the Telegram bot label it: "Contrarreloj · 5 km en 25:00", "Madrugador · mañana
+05:00–07:30", "Bici". Only GPS points inside the window are proven, so a run that starts a bit early still counts from
+the moment the window opens. `node server/flow.mjs tt` runs a "3 km in 20:00" time trial end to end on testnet.
+Elevation and "inside a district" goals need a new circuit.
+
 ## Sponsors per km
 
 A friend or a brand backs a runner's challenge for a cause: "I give 1 USDC per km you run, up to 20 USDC". On the

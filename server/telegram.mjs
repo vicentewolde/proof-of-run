@@ -20,6 +20,7 @@
 import { randomInt } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { challengeTag } from "../web/src/goals.js";
 
 const CODE_TTL = 15 * 60_000;
 const TICK = 60_000;
@@ -72,6 +73,7 @@ export function slim(v, stamp = null) {
     t_start: v.t_start, t_end: v.t_end, met: Boolean(v.met), released: Boolean(v.flags?.released), disputed: Boolean(v.flags?.disputed),
     resolved: Boolean(v.flags?.resolved), amount: v.amount != null ? Number(v.amount) : null, dest: v.destination?.kind ?? null,
     event: v.event?.name ?? null, stamp: stamp ?? null,
+    ...(v.sport && v.sport !== "run" ? { sport: v.sport } : {}), ...(v.goal ? { goal: v.goal } : {}),
   };
 }
 
@@ -85,7 +87,7 @@ export function facts(addr, st, prev, now, lang, url) {
   const cl = (id) => `${url}/c/${id}`;
   for (const c of st.challenges ?? []) {
     if (c.runner !== addr) continue;
-    const name = c.event ? `«${esc(c.event)}»` : `#${c.id}`;
+    const tag = challengeTag(c, lang), name = c.event ? `«${esc(c.event)}»` : `#${c.id}${tag ? ` (${esc(tag)})` : ""}`;
     const p = prev?.ch?.[c.id];
     if (c.runs > 0 && (!p || c.runs > p.runs)) {
       const delta = c.proven_m - (p?.proven_m ?? 0);
@@ -171,7 +173,7 @@ export function statusText(addr, challenges, now, lang, url) {
     return `${head}\n${es ? "No tienes desafíos en curso." : "No challenges running."}${met ? (es ? ` Metas cumplidas: ${met}.` : ` Goals met: ${met}.`) : ""}\n${es ? "Crea uno en" : "Start one at"} ${url}/`;
   }
   const rows = run.map((c) => {
-    const name = c.event ? `«${esc(c.event)}»` : `#${c.id}`;
+    const tag = challengeTag(c, lang), name = c.event ? `«${esc(c.event)}»` : `#${c.id}${tag ? ` (${esc(tag)})` : ""}`;
     const leftM = Math.max(0, c.goal_m - c.proven_m), s = c.t_end - now;
     const perDay = s > DAY && leftM > 0 ? ` · ~${kmT(leftM / (s / DAY), lang)} ${es ? "km/día" : "km/day"}` : "";
     return es

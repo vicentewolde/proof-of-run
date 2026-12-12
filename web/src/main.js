@@ -3,13 +3,15 @@ import { isAllowed, isConnected, requestAccess, getNetwork, signTransaction } fr
 import { Asset, Horizon, Operation, TransactionBuilder } from "@stellar/stellar-sdk";
 import { circuitInput, parseGpx, summarize } from "../../circuits/gpx.mjs";
 import { encodeProof, encodePublic } from "../../circuits/encode.mjs";
-import { carCheat, CHEAT_SECONDS, HONEST_SECONDS, honestRun } from "../../circuits/samples.mjs";
-import { isOutdoorRun, streamsToPoints } from "../../circuits/strava.mjs";
+import { carCheat, CHEAT_SECONDS, HONEST_SECONDS, honestRun, pacedRun, pacedSeconds } from "../../circuits/samples.mjs";
+import { isOutdoorActivity, streamsToPoints } from "../../circuits/strava.mjs";
 import { NETWORK, REGISTRY, explain, openTx, send } from "./registry.js";
 import { lang, locale, setLang, t, translatePage } from "./i18n.js";
 import { formatPace, suggestChallenges, summarizeHistory } from "./coach.js";
 import { streak } from "./streak.js";
 import { createDuel, duelCard, duelMode, duelSummary, loadDuels, setupDuelForm } from "./duel-app.js";
+import { challengeTag, sportName, sportOf } from "./goals.js";
+import { formGoal, formProblem, formSport, formTerms, formTitle, goalSummary, resetGoalForm, setupGoalForm } from "./goal-form.js";
 
 const $ = (id) => document.getElementById(id);
 const horizon = new Horizon.Server("https://horizon-testnet.stellar.org");
@@ -178,7 +180,8 @@ function setDays(n) {
 }
 function terms() {
   const end = new Date($("deadline").value + "T23:59:59");
-  return { goal_m: Math.round(goalKm * 1000), t_start: Math.floor(now()) - 60, t_end: Math.floor(end.getTime() / 1000), vmax10: Number($("pace").value) };
+  // a time trial or an early-bird slot reshapes the window (goal-form.js)
+  return formTerms({ goal_m: Math.round(goalKm * 1000), t_start: Math.floor(now()) - 60, t_end: Math.floor(end.getTime() / 1000), vmax10: Number($("pace").value) });
 }
 function updateSummary() {
   const terms_ = terms(), amount = Number($("amount").value) || 0;
@@ -186,6 +189,8 @@ function updateSummary() {
   let html = valid
     ? t("You stake <b>{amount} USDC</b> to run <b>{km} km</b> by <b>{date}</b> ({left}). Miss it and it goes to <b>{dest}</b>.", { amount: money(amount), km: km(terms_.goal_m), date: day(terms_.t_end), left: left(terms_.t_end), dest: esc(destName()) })
     : t("Pick a deadline in the future.");
+  const special = !duelMode() && goalSummary({ amount, terms: terms_, dest: esc(destName()), money, day, left });
+  if (special && (valid || special.includes('class="warn"'))) html = special;
   const duel = duelMode() && duelSummary({ amount, terms: terms_, valid, causeName: $("cause").selectedOptions[0]?.textContent ?? t("the cause") });
   if (duel) html = duel.html;
   if (usdc != null && amount > usdc) html += `<span class="warn">${t("You have {n} USDC. Get test USDC above first.", { n: money(usdc) })}</span>`;
@@ -210,6 +215,7 @@ function setupForm() {
   }));
   $("form").addEventListener("submit", (e) => { e.preventDefault(); create(); });
   setupDuelForm(updateSummary);
+  setupGoalForm({ getKm: () => goalKm, pickGoal, onChange: updateSummary });
   $("newBtn").addEventListener("click", () => showCreate(true));
   $("closeCreate").addEventListener("click", () => showCreate(false));
   updateSummary();
@@ -337,10 +343,12 @@ async function create() {
   if (!(amount > 0)) return toast(t("Choose a stake."), "bad");
   if (usdc == null || usdc < amount) return toast(t("You need {n} USDC on testnet. Use \"Get test USDC\" first.", { n: amount }), "bad");
   if (!(terms_.t_end > terms_.t_start)) return toast(t("Pick a deadline in the future."), "bad");
+  if (formProblem(terms_)) return toast(formProblem(terms_), "bad");
+  const sport = formSport(), goal = formGoal();
   if (kind === "pool" && !/^G[A-Z2-7]{55}$/.test(destination.address)) return toast(t("Paste the club pool's Stellar address (starts with G)."), "bad");
 
   const dlg = $("flow");
-  $("fTitle").textContent = t("{km} km by {date}", { km: km(terms_.goal_m), date: day(terms_.t_end) });
+  $("fTitle").textContent = formTitle(terms_, t("{km} km by {date}", { km: km(terms_.goal_m), date: day(terms_.t_end) }));
   $("fSub").textContent = t("Approve each step in Varial. Your {n} USDC goes into a Trustless Work escrow, not to Run or Pay.", { n: money(amount) });
   $("fSteps").querySelectorAll("li").forEach((li) => (li.className = ""));
   $("fDone").hidden = true; $("fClose").hidden = true;
@@ -348,7 +356,7 @@ async function create() {
   let cur = "escrow";
   try {
     step("fSteps", "escrow", "now");
-    const dep = await api("/api/escrow", { runner: me, terms: terms_, amount, witness: $("witness").value.trim() || undefined, destination });
+    const dep = await api("/api/escrow", { runner: me, terms: terms_, amount, witness: $("witness").value.trim() || undefined, destination, sport, goal });
     const created = await api("/api/tw/send", { signedXdr: await sign(dep.unsignedTransaction) });
     const escrow = created.contractId;
     if (!escrow) throw new Error("Trustless Work did not return the escrow address");
@@ -358,7 +366,7 @@ async function create() {
     step("fSteps", "fund", "done"); cur = "open"; step("fSteps", "open", "now");
     const tx = await openTx(me, terms_, escrow);
     const { value: id } = await send(await sign(tx.toXDR()));
-    await api("/api/challenges", { id, destination });
+    await api("/api/challenges", { id, destination, sport, goal });
     step("fSteps", "open", "done");
     $("fDone").innerHTML = `<div class="win"><span class="num acc">${t("Go run.")}</span><p>${t("Challenge #{id} is live. Upload your GPX after each run.", { id })}</p>
       <a href="${EXPERT}/contract/${escrow}" target="_blank" rel="noopener">${t("See the escrow on Stellar Expert ↗")}</a></div>`;
@@ -391,7 +399,7 @@ function card(c) {
   const running = !c.met && !c.flags?.disputed && !c.flags?.released && !c.flags?.resolved && now() <= c.t_end;
   return `<article class="ch is-${cls}${witness && !mine ? " is-witness" : ""}" data-card="${c.id}">
     ${witness && !mine ? witnessTag(c) : ""}
-    <div class="head"><div><div class="goal">${km(c.goal_m)}<small>km</small></div><div class="sub">${t("by {date}", { date: day(c.t_end) })} · ${c.flags?.released || c.flags?.resolved ? t("settled") : now() <= c.t_end ? left(c.t_end) : t("ended")}</div></div><span class="tag ${cls}">${label}</span></div>
+    <div class="head"><div><div class="goal">${km(c.goal_m)}<small>km</small></div><div class="sub">${c.t_end - c.t_start < DAY ? `${day(c.t_start)} ${hm(c.t_start)}–${hm(c.t_end)}` : t("by {date}", { date: day(c.t_end) })} · ${c.flags?.released || c.flags?.resolved ? t("settled") : now() < c.t_start ? t("starts {when}", { when: when(c.t_start) }) : now() <= c.t_end ? left(c.t_end) : t("ended")}</div>${challengeTag(c, lang) ? `<div class="kind">${esc(challengeTag(c, lang))}</div>` : ""}</div><span class="tag ${cls}">${label}</span></div>
     <div class="lane" role="progressbar" aria-valuenow="${Math.round(pct)}" aria-valuemin="0" aria-valuemax="100"><i style="width:${pct}%"></i></div>
     <div class="lane-legend"><span>${km(c.proven_m)} ${t("km proven")}</span><span>${Math.round(pct)}%</span></div>
     <dl class="meta">
@@ -509,19 +517,37 @@ async function resolve(id, btn) {
   } catch (e) { toast(t("Could not resolve: ") + explain(e), "bad"); btn.disabled = false; btn.textContent = t("Try again"); }
 }
 
+/** A sample that fits the challenge, for a walk, a ride, a time trial or an early-bird slot (null: the 10.2 km run). */
+function pacedSample(c) {
+  const sport = sportOf(c), type = c.goal?.type;
+  if (sport === "run" && !type) return null;
+  // a bit past the goal, at the target pace (a little faster) for a time trial, else an easy pace for the sport
+  const meters = Math.round(c.goal_m * 1.04 + 100);
+  const secPerKm = type === "tt" ? Math.floor((c.goal.time_s * 1000 / c.goal_m) * 0.95) : { run: 330, walk: 600, bike: 144 }[sport];
+  const secs = pacedSeconds(meters, secPerKm);
+  const start = type ? c.t_start + 60 : Math.min(Math.max(c.t_start + 60, Math.floor(now()) - secs - 60), c.t_end - secs - 1);
+  const pace = sport === "bike" ? `${(3600 / secPerKm).toLocaleString(locale, { maximumFractionDigits: 1 })} km/h` : `${Math.floor(secPerKm / 60)}:${String(secPerKm % 60).padStart(2, "0")} min/km`;
+  return {
+    title: t("An honest {km} km sample ({sport})", { km: km(meters, 1), sport: sportName(sport, lang).toLowerCase() }),
+    sub: t("Steady at {pace}, inside the window", { pace }),
+    gpx: () => pacedRun(start, meters, secPerKm, { name: "Sample", step: sport === "bike" ? 2 : 1 }),
+  };
+}
 function sampleMenu(btn) {
   document.querySelector(".menu-list")?.remove();
   const id = Number(btn.dataset.menu);
   const m = document.createElement("div");
   m.className = "menu-list";
-  m.innerHTML = `<button data-sample="honest"><b>${t("An honest 10.2 km run")}</b><span>${t("6 laps of a park at 5:30 min/km")}</span></button>
-    <button data-sample="cheat"><b>${t("A cheat: 3 km run + 12 km by car")}</b><span>${t("See how much the proof accepts")}</span></button>`;
+  const c0 = rows.find((r) => r.id === id), paced = pacedSample(c0);
+  m.innerHTML = `${paced ? `<button data-sample="paced"><b>${esc(paced.title)}</b><span>${esc(paced.sub)}</span></button>` : `<button data-sample="honest"><b>${t("An honest 10.2 km run")}</b><span>${t("6 laps of a park at 5:30 min/km")}</span></button>`}
+    ${sportOf(c0) === "run" ? `<button data-sample="cheat"><b>${t("A cheat: 3 km run + 12 km by car")}</b><span>${t("See how much the proof accepts")}</span></button>` : ""}`;
   btn.parentElement.append(m);
   m.addEventListener("click", (e) => {
     const b = e.target.closest("[data-sample]");
     if (!b) return;
     m.remove();
     const c = rows.find((r) => r.id === id);
+    if (b.dataset.sample === "paced") return proveDialog(id, paced.gpx(), paced.title).catch((err) => toast(err.message, "bad"));
     const cheat = b.dataset.sample === "cheat", secs = cheat ? CHEAT_SECONDS : HONEST_SECONDS;
     // date it inside the window: ending now if the challenge is old enough, otherwise just after it opened
     const start = Math.min(Math.max(c.t_start + 60, Math.floor(now()) - secs - 60), c.t_end - secs - 1);
@@ -615,6 +641,7 @@ const repeatActs = (c) => `<div class="acts"><button type="button" class="btn sm
 /** Open the New challenge form with the same distance, stake, destination, witness and pace, due in 7 days. */
 function repeatChallenge(c) {
   if (!c) return;
+  resetGoalForm(sportOf(c));
   pickGoal(c.goal_m / 1000);
   setDays(7);
   $("days").querySelectorAll("button").forEach((x) => x.classList.toggle("on", x.dataset.days === "7"));
@@ -715,11 +742,11 @@ async function stravaNew() {
   if (!cfg?.strava || !stravaGet()?.access_token || !open.length) return;
   try {
     const after = Math.min(...open.map((c) => c.t_start));
-    stravaRuns = (await stravaFetch(`/athlete/activities?after=${after}&per_page=50`)).filter(isOutdoorRun);
+    stravaRuns = (await stravaFetch(`/athlete/activities?after=${after - STRAVA_LEAD}&per_page=50`)).filter((a) => open.some((c) => isOutdoorActivity(a, sportOf(c))));
   } catch { return; }
   const proven = provenGet();
   for (const c of open) {
-    const fresh = stravaRuns.filter((a) => Date.parse(a.start_date) / 1000 >= c.t_start && !(proven[c.id] ?? []).includes(String(a.id)));
+    const fresh = stravaRuns.filter((a) => isOutdoorActivity(a, sportOf(c)) && inWindow(a, c) && !(proven[c.id] ?? []).includes(String(a.id)));
     const slot = document.querySelector(`[data-new="${c.id}"]`);
     if (!slot || !fresh.length) continue;
     const kmSum = fresh.reduce((t, a) => t + a.distance, 0);
@@ -728,6 +755,10 @@ async function stravaNew() {
   }
 }
 
+/** Strava activities that overlap a challenge's window (a time trial or an early-bird slot may start before it opens:
+ *  only the part inside counts, see proveDialog). */
+const STRAVA_LEAD = 6 * 3600;
+const inWindow = (a, c) => { const s = Date.parse(a.start_date) / 1000; return s < c.t_end && s + (a.elapsed_time ?? 0) > c.t_start; };
 async function stravaPicker(id) {
   if (!stravaGet()?.access_token) {
     try { sessionStorage.setItem("rop-after-strava", String(id)); } catch { /* fine */ }
@@ -740,10 +771,10 @@ async function stravaPicker(id) {
   $("sSub").textContent = t("Runs since {date}. Your route goes from Strava to this browser only.", { date: day(c.t_start) });
   dlg.showModal();
   try {
-    const acts = (await stravaFetch(`/athlete/activities?after=${c.t_start}&per_page=50`)).filter((a) => Date.parse(a.start_date) / 1000 >= c.t_start);
-    const runs = acts.filter(isOutdoorRun);
+    const acts = (await stravaFetch(`/athlete/activities?after=${c.t_start - STRAVA_LEAD}&per_page=50`)).filter((a) => inWindow(a, c));
+    const runs = acts.filter((a) => isOutdoorActivity(a, sportOf(c)));
     if (!runs.length) {
-      $("sList").innerHTML = `<div class="empty"><b>${t("No runs yet")}</b><span>${acts.length ? t("Only activities without a GPS run (treadmill, bike…) since this challenge started.") : t("Nothing on Strava since this challenge started.")}${t(" Go run, let your watch sync to Strava, then come back.")}</span></div>`;
+      $("sList").innerHTML = `<div class="empty"><b>${sportOf(c) === "run" ? t("No runs yet") : t("No {sport} activities yet", { sport: sportName(sportOf(c), lang).toLowerCase() })}</b><span>${acts.length ? t("Only activities without a GPS run (treadmill, bike…) since this challenge started.") : t("Nothing on Strava since this challenge started.")}${t(" Go run, let your watch sync to Strava, then come back.")}</span></div>`;
       return;
     }
     const done = provenGet()[id] ?? [];
@@ -801,7 +832,10 @@ async function proveDialog(id, gpxText, source, onProven) {
   go.hidden = true; go.disabled = false; $("pClose").textContent = t("Close");
   dlg.showModal();
   const c = await api(`/api/challenge?id=${id}`);
-  const pts = Array.isArray(gpxText) ? gpxText : parseGpx(gpxText);
+  const raw = Array.isArray(gpxText) ? gpxText : parseGpx(gpxText);
+  // only the part of the activity inside the challenge window counts (a time trial, an early-bird slot)
+  const inside = raw.filter((p) => p.time >= c.t_start && p.time <= c.t_end);
+  const pts = inside.length >= 2 ? inside : raw, clipped = inside.length >= 2 && inside.length < raw.length;
   if (pts.length < 2) { $("pBody").innerHTML = `<div class="errbox">${t("That file has no track points with times. Export the GPX again from Strava (activity → ⋯ → Export GPX).")}</div>`; return; }
   const s = summarize(pts);
   const inWindow = pts[0].time >= c.t_start && pts[pts.length - 1].time <= c.t_end;
@@ -814,6 +848,7 @@ async function proveDialog(id, gpxText, source, onProven) {
       <div><dt>${t("Avg pace")}</dt><dd>${pace} /km</dd></div>
       <div><dt>${t("Started")}</dt><dd>${new Date(pts[0].time * 1000).toLocaleString(locale, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}</dd></div>
     </dl>
+    ${clipped ? `<div class="warnbox">${t("Only the part inside the challenge window counts ({from} to {to}).", { from: hm(c.t_start), to: hm(c.t_end) })}</div>` : ""}
     ${capped ? `<div class="warnbox">${t("Only {p} of {f} km counts. Stretches faster than the pace limit ({v} m/s) are capped, and long gaps between points count as a straight line.", { p: km(provable, 2), f: km(s.meters, 2), v: (c.vmax10 / 10).toLocaleString(locale, { minimumFractionDigits: 1 }) })}</div>` : ""}
     <p class="privacy">${t("Read on this device. Only the proof and a commitment are sent; the route stays here.")}</p>`;
   if (!inWindow) { $("pResult").innerHTML = `<div class="errbox">${t("This run is outside the challenge window ({from} to {to}). Only runs after you created the challenge count.", { from: day(c.t_start), to: day(c.t_end) })}</div>`; return; }
