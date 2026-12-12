@@ -1,0 +1,70 @@
+# Run or Pay · roadmap
+
+Status of every idea on the list (Dec 12, 2026). ✅ live · 🛠 being built · ⏳ next · 💡 later.
+
+## Before the hackathon video (Dec 16)
+
+| # | Idea | Status |
+|---|---|---|
+| 1 | Spanish and English (ES/EN switch) | ✅ |
+| 2 | Public challenge page to share (`/c/<id>`) with link previews | ✅ |
+| 3 | Contract refuses runs that overlap in time | ⏳ (needs a registry redeploy) |
+| 4 | Notify the witness when a challenge is missed | ⏳ |
+| 5 | Countdown and reminders ("2 days and 6 km left") | ⏳ |
+| 6 | Finisher badge on chain | 🛠 stamps contract (soulbound NFT) |
+| — | Strava: pick a run, new runs on each challenge | ✅ |
+| — | Coach v0: three goals from the last 8 weeks on Strava | ✅ |
+| — | Finisher certificate in the style of Verning | ✅ |
+| — | Events: races and social runs, invite link, sign-up, attendance stamp | 🛠 |
+| — | Runner passport (`/p/<address>`) with all stamps | 🛠 |
+
+## Betting mechanics
+
+| # | Idea | Status |
+|---|---|---|
+| 7 | Club pool: missed stakes split among finishers | 💡 |
+| 8 | 1-to-1 duels | 💡 |
+| 9 | Weekly goals that renew, with streaks | 💡 |
+| 10 | Sponsor per kilometre (friends or brands pledge to a cause) | ⏳ |
+| 11 | Brand bounties for finishers | 💡 |
+| 12 | More goal types: pace, elevation, streak days, early runs, inside a district | 💡 |
+| 13 | Coach as witness | ✅ (any address can be the witness) |
+
+## Connecting the other projects
+
+| # | Idea | Status |
+|---|---|---|
+| 14 | Verning: race certificates proven without the route | 🛠 (certificate page and passport) |
+| 15 | AgentPey: an agent that plans, reminds and finds sponsors | 💡 |
+| 16 | AI coach (Claude) on top of coach v0 | 💡 |
+
+## Anti-cheat and trust
+
+| # | Idea | Status |
+|---|---|---|
+| 17 | Heart rate inside the proof | 💡 |
+| 18 | Signed watch data (Garmin, Apple) | 💡 |
+| 19 | No judge or witness: the contract settles by itself | 💡 |
+| 20 | Multi-party trusted setup ceremony | 💡 |
+
+## Product
+
+| # | Idea | Status |
+|---|---|---|
+| 21 | Passkeys (Face ID, no extension) | 💡 |
+| 22 | Lighter proving key for phones | 💡 |
+| 23 | Mobile app with Apple Health / Google Fit | 💡 |
+| 24 | WhatsApp / Telegram bot | 💡 |
+| 25 | Yield on stakes (Blend) | 💡 |
+| 26 | Mainnet with real USDC | 💡 |
+
+## Business ideas
+
+| # | Idea | Status |
+|---|---|---|
+| 27 | Company wellness programs | 💡 |
+| 28 | Health insurance discounts with private proof of activity | 💡 |
+| 29 | Municipalities donate per km run by residents | 💡 |
+| 30 | Private ranking (prove you are in the top 10%) | 💡 |
+| 31 | People back a runner and share the win | 💡 |
+| 32 | Same engine for bike, swim, steps, gym | 💡 |
