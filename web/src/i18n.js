@@ -117,6 +117,8 @@ const STATIC = {
   "Prove and submit": "Probar y enviar",
   "Run or Pay · Build Your Bridge hackathon · testnet only": "Run or Pay · hackathon Build Your Bridge · solo testnet",
   "Source ↗": "Código ↗",
+  "Are you a company, club or municipality? →": "¿Eres una empresa, club o municipio? →",
+  "For organizations": "Para organizaciones",
   "Challenges": "Desafíos",
   "Runs proven": "Carreras probadas",
   "Distance proven": "Distancia probada",

@@ -11,12 +11,13 @@ import { call, challengeEscrow, getEscrow, parseTerms, USDC } from "../escrow/tw
 import { decide, judge, judgeKey } from "../escrow/judge.mjs";
 import { explain, readChallenge, REGISTRY, send, submitTx } from "../web/src/registry.js";
 import { passport } from "./passport.mjs";
-import { mintStamp } from "./stamps.mjs";
+import { mintStamp, stampsContract } from "./stamps.mjs";
 import { checkinSoon, eventFor, eventRoutes, serveEventPage } from "./events.mjs";
 import { sponsorRoutes } from "./sponsors.mjs";
 import { duelRoutes } from "./duels.mjs";
 import { coachRoutes } from "./coach-ai.mjs";
 import { startTelegram } from "./telegram.mjs";
+import { agentRoutes } from "./agent.mjs";
 
 const ROOT = new URL("..", import.meta.url).pathname;
 const PORT = Number(process.env.PORT ?? 8787);
@@ -211,6 +212,9 @@ Object.assign(api, duel.api);
 Object.assign(api, coachRoutes({ Bad, key: () => process.env.ANTHROPIC_API_KEY || env.ANTHROPIC_API_KEY }));
 // Telegram bot @RunOrPayChileBot: wallet ↔ chat link, commands, notifications (server/telegram.mjs)
 startTelegram({ api, db, view, env, dataDir: DATA, publicUrl: PUBLIC_URL, need, isG, noJudge: NO_JUDGE });
+// AI agents (AgentPey, MCP clients): manifest at /.well-known/run-or-pay.json and /api/agent, MCP at /api/mcp;
+// read-only tools plus prepare_sponsor, which returns an unsigned transaction (server/agent.mjs)
+const agent = agentRoutes({ api, publicUrl: PUBLIC_URL, registry: REGISTRY, usdcIssuer: USDC.getIssuer(), judge: () => judgeKey().publicKey(), stamps: stampsContract, Bad, explain });
 
 // the judge: every 30 s, and right after a run lands
 const busy = new Set();
@@ -323,6 +327,9 @@ createServer(async (req, res) => {
   const page = req.method === "GET" && /^\/c\/(\d{1,12})\/?$/.exec(url.pathname);
   if (page) return servePage(res, Number(page[1])).catch((e) => { console.error("share", e.message); if (!res.headersSent) res.writeHead(500).end("error"); });
   if (pass.route(req, res, url)) return;
+  if (agent.route(req, res, url)) return;
+  // the page for companies, insurers, municipalities and clubs (web/orgs.html)
+  if (req.method === "GET" && /^\/(empresas|orgs)\/?$/.test(url.pathname) && serveFile(res, join(ROOT, "web/dist/orgs.html"))) return;
   if (duel.route(req, res, url, { root: ROOT, publicUrl: PUBLIC_URL, registry: REGISTRY })) return;
   const evPage = req.method === "GET" && /^\/e\/(\d{1,9})\/?$/.exec(url.pathname);
   if (evPage) return serveEventPage(res, { root: ROOT, publicUrl: PUBLIC_URL, registry: REGISTRY }, Number(evPage[1]), url.searchParams.get("code"));

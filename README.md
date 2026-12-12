@@ -219,6 +219,43 @@ The bot uses long polling (no webhook), so only one process runs it: it is off w
 `POST /api/telegram/link {address}`, `GET /api/telegram/status?address=`, `POST /api/telegram/unlink {address}`. Tests
 (Bot API mocked): `node --test server/telegram.test.mjs`.
 
+## AI agents (AgentPey, MCP)
+
+An AI agent, for example an [AgentPey](https://agentpey.com) agent with its own identity and payments on Stellar, can
+read a runner's progress, suggest goals and prepare sponsorships. It never holds keys: **every write comes back as an
+unsigned transaction that the human signs in their own wallet**. `server/agent.mjs`:
+
+- `GET /.well-known/run-or-pay.json` (also `GET /api/agent`): the manifest: network (testnet), contracts (registry,
+  stamps, USDC), the signing rule, every endpoint with a short description and an example request, and the MCP tools.
+- `POST /api/mcp`: a small MCP server (JSON-RPC 2.0 over HTTP, JSON responses, no SSE) with `initialize`, `ping`,
+  `tools/list` and `tools/call`. Tools:
+
+| Tool | What it returns |
+| --- | --- |
+| `get_challenge {id}` | The challenge plus a digest: status, km proven / left, days left, km per day needed, `/c/<id>` link |
+| `get_passport {address}` | The runner's passport: challenges, streak, stamps on chain |
+| `list_events {address}` | Events the address organizes or joined (invite codes left out) |
+| `suggest_goal {summary, lang}` | Coach v0 (`web/src/coach.js`, run on the server): three goals from weekly km totals, or from Strava summary activities |
+| `prepare_sponsor {challengeId, sponsor, ratePerKm, cap}` | The unsigned Trustless Work deploy of a per-km pledge (the existing `POST /api/sponsors`, called in-process) and the next steps; nothing is signed, sent or stored |
+
+```bash
+curl -s -X POST https://<host>/api/mcp -H 'content-type: application/json' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_challenge","arguments":{"id":11}}}'
+```
+
+No auth (read-only, testnet); CORS open; 60 requests a minute per IP, and 10 `prepare_sponsor` calls every 10
+minutes. A typical agent loop: `get_challenge` every evening → "6 km and 2 days to go" in the runner's chat;
+`suggest_goal` from weekly totals when a challenge ends; a brand's agent calls `prepare_sponsor` and hands the
+transaction (or simply the `/c/<id>` link) to a person who signs.
+
+## For organizations
+
+`/empresas` (also `/orgs`, `web/orgs.html`, ES/EN) explains Run or Pay for companies (wellness: a per-km fund for a
+cause or matched stakes; the company sees totals, never routes), health insurers (exploring: the insurer learns only
+"≥ 40 km this month"), municipalities and clubs ("Santiago Corre": a per-km pledge to a local cause, ranking and
+stamps per event) and AI agents, all on pieces that exist today, with what is missing said plainly. No pilots yet;
+prices are placeholders. Linked from the landing's "How it works" and footer.
+
 ## Stellar tools used
 
 - **ZK on Soroban**: Groth16 verification with `env.crypto().bn254()` (`g1_msm`, `g1_add`, `pairing_check`).
@@ -262,7 +299,7 @@ circuits/   run.circom, GPX parsing, proving and encoding for Soroban, sample ru
 contracts/  Soroban workspace with the run-registry contract
 escrow/     Trustless Work escrow client, the judge, end-to-end script
 web/        the app (Vite, Varial wallet, snarkjs in the browser)
-server/     API that keeps the Trustless Work key, pays proof fees and runs the judge (and settles sponsors), AI coach
+server/     API that keeps the Trustless Work key, pays proof fees and runs the judge (and settles sponsors), AI coach, agent API + MCP
 SPEC.md     plan and decisions (Spanish)
 ```
 

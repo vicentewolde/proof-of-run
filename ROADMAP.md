@@ -35,7 +35,7 @@ Status of every idea on the list (Dec 12, 2026). ✅ live · 🛠 being built ·
 | # | Idea | Status |
 |---|---|---|
 | 14 | Verning: race certificates proven without the route | ✅ certificate page, passport, event stamps |
-| 15 | AgentPey: an agent that plans, reminds and finds sponsors | 💡 |
+| 15 | AgentPey: an agent that plans, reminds and finds sponsors | ✅ agent API + MCP endpoint: manifest at `/.well-known/run-or-pay.json`, `POST /api/mcp` with read-only tools and `prepare_sponsor` (unsigned tx; the human signs) |
 | 16 | AI coach (Claude) on top of coach v0 | ✅ day-by-day plan from weekly totals only (never the route), works without Strava too |
 
 ## Anti-cheat and trust
@@ -62,9 +62,9 @@ Status of every idea on the list (Dec 12, 2026). ✅ live · 🛠 being built ·
 
 | # | Idea | Status |
 |---|---|---|
-| 27 | Company wellness programs | 💡 |
-| 28 | Health insurance discounts with private proof of activity | 💡 |
-| 29 | Municipalities donate per km run by residents | 💡 |
+| 27 | Company wellness programs | ✅ page `/empresas` and flows on existing pieces (events with a pool, sponsor per km, stamps); pilots pending |
+| 28 | Health insurance discounts with private proof of activity | ✅ page and flow on existing pieces ("≥ 40 km this month" as a challenge), marked as exploring; pilots pending |
+| 29 | Municipalities donate per km run by residents | ✅ page ("Santiago Corre") and flows on existing pieces (public events, sponsor per km, stamps); pilots pending |
 | 30 | Private ranking (prove you are in the top 10%) | 💡 |
 | 31 | People back a runner and share the win | 💡 |
 | 32 | Same engine for bike, swim, steps, gym | 💡 |
