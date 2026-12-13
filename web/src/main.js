@@ -12,12 +12,16 @@ import { forgetActivities, renderActivities, renderProfile } from "./profile.js"
 import "./home.css";
 import { streak } from "./streak.js";
 import { createDuel, duelCard, duelMode, duelSummary, loadDuels, setupDuelForm } from "./duel-app.js";
-import { bountyCard, bountyStatus } from "./bounty-app.js";
+import { bountyCard, bountyListCard, bountyStatus } from "./bounty-app.js";
 import { setupBoardRanking } from "./ranking-view.js";
 import { challengeTag, sportName, sportOf, ymd } from "./goals.js";
 import { formGoal, formProblem, formSport, formTerms, formTitle, formType, goalSummary, resetGoalForm, setupGoalForm } from "./goal-form.js";
 import { addressOf, attachPicker, hydrateNames, lookupName, openContacts, setAddress, who } from "./contacts.js";
 import { registerSW, setupInstall, shareLabel, shareLink } from "./pwa.js";
+import { apiJson } from "./net.js";
+import { drawAgenda, loadAgenda, setupAgenda } from "./agenda.js";
+import { addTicket } from "./ticket-app.js";
+import { pickPlace } from "./place-map.js";
 
 const $ = (id) => document.getElementById(id);
 const horizon = new Horizon.Server("https://horizon-testnet.stellar.org");
@@ -28,12 +32,8 @@ const safeMeters = (goal) => Math.ceil((goal * 1.02 + 100) / 100) * 100;
 let me = null, cfg = null, usdc = null, rows = [], events = [];
 
 // ---------- small helpers ----------
-async function api(path, body) {
-  const r = await fetch(path, body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {});
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(j.error ?? `HTTP ${r.status}`);
-  return j;
-}
+/** The server's API: GETs are retried once on 502/503/504 with a friendly message (net.js). */
+const api = (path, body) => apiJson(path, body);
 const short = (a) => (a ? `${a.slice(0, 4)}…${a.slice(-4)}` : "");
 const km = (m, d = 1) => (m / 1000).toLocaleString(locale, { minimumFractionDigits: 0, maximumFractionDigits: d });
 const day = (t) => new Date(t * 1000).toLocaleDateString(locale, { weekday: "short", month: "short", day: "numeric" });
@@ -134,7 +134,7 @@ async function enter() {
   $("whoAddr").textContent = short(me);
   $("addr").textContent = short(me) + "  ";
   $("addr").title = `${me} (click to copy)`;
-  $("passLink").href = `/p/${me}`;
+  $("passLink").href = $("navPass").href = `/p/${me}`;
   $("walletKind").textContent = W.kind === "passkey" ? "Passkey" : "Varial";
   $("signOut").hidden = false;
   $("faucetBox").querySelector("p").textContent = wl($("faucetBox").querySelector("p").textContent);
@@ -143,6 +143,7 @@ async function enter() {
   renderStrava();
   renderTelegram();
   homeOn = true;
+  loadBounties();
   renderHome(); // in parallel with the challenges (the activities' "counted for" lines update when they arrive)
   await Promise.all([balance(), refresh()]);
   let after = null;
@@ -461,7 +462,7 @@ function card(c) {
     ${canResolve ? `<div class="acts"><button class="btn primary" data-resolve="${c.id}">${t("Send the stake to {to}", { to })}</button></div>` : ""}
     <div class="spon-line" data-spon="${c.id}" hidden></div>
     <div class="spon-line" data-bets="${c.id}" hidden></div>
-    <div class="pub-acts"><a class="btn sm dark" href="/c/${c.id}" target="_blank" rel="noopener">${t("Public page")} ↗</a><button type="button" class="btn sm ghost" data-share="/c/${c.id}">${shareLabel(t)}</button><span class="hint">${t("Friends can follow, sponsor or bet on it there.")}</span></div>
+    <div class="pub-acts"><a class="btn sm dark" href="/c/${c.id}" target="_blank" rel="noopener">${t("Public page")} ↗</a><button type="button" class="btn sm ghost" data-share="/c/${c.id}">${shareLabel(t)}</button>${mine && (running || upcoming) ? `<button type="button" class="btn sm ghost" data-ticket="${c.id}" title="${esc(t("A ticket in your wallet (Varial, LOBSTR) as a reminder"))}">${t("Add to my wallet")}</button>` : ""}<span class="hint">${t("Friends can follow, sponsor or bet on it there.")}</span></div>
     <div class="links"><span>#${c.id}</span><a href="${EXPERT}/contract/${c.escrow}" target="_blank" rel="noopener">Escrow ↗</a><a href="${EXPERT}/contract/${REGISTRY}" target="_blank" rel="noopener">${t("Run registry ↗")}</a></div>
   </article>`;
 }
@@ -519,6 +520,7 @@ async function refresh() {
   try {
     const [all] = await Promise.all([api(`/api/challenges?address=${me}`), loadEvents(), loadDuels(me, api)]);
     rows = all.filter((c) => c.runner === me || c.witness === me);
+    loadAgenda({ me, api, rows: () => rows, status }).catch(() => drawAgenda());
     if (!rows.length) {
       $("mineTitle").textContent = t("Your first challenge");
       list.innerHTML = "";
@@ -925,6 +927,8 @@ async function proveDialog(id, gpxText, source, onProven) {
     <p class="privacy">${t("Read on this device. Only the proof and a commitment are sent; the route stays here.")}</p>`;
   if (!inWindow) { $("pResult").innerHTML = `<div class="errbox">${t("This run is outside the challenge window ({from} to {to}). Only runs after you created the challenge count.", { from: day(c.t_start), to: day(c.t_end) })}</div>`; return; }
   if (provable < MIN_RUN_M) { $("pResult").innerHTML = `<div class="errbox">${t("A run must prove at least 1 km.")}</div>`; return; }
+  // a "single run" bounty: a shorter run would only add up (the server refuses it too, see server/bounties.mjs)
+  if (c.bounty?.mode === "single" && provable < c.goal_m) { $("pResult").innerHTML = `<div class="errbox">${t("This bounty counts one run of {km} km; this one proves {p} km. Upload the whole run.", { km: km(c.goal_m), p: km(provable, 2) })}</div>`; return; }
   go.hidden = false;
   go.textContent = t("Prove {km} km", { km: km(provable, 2) });
   go.onclick = async (e) => {
@@ -992,9 +996,14 @@ function evSummary() {
     ? t("Creating it needs no signature. Each attendee signs three times to join: their own escrow, the {n} USDC deposit, the event challenge.", { n: money(evStake) })
     : t("Creating it needs no signature. Each attendee signs once to join; nobody stakes anything.");
 }
+let placePicker = null; // the map in the New event form (place-map.js), made the first time the form opens
 function showEvCreate(on) {
   $("evCreate").hidden = !on;
   $("evNewBtn").hidden = on;
+  if (on) {
+    placePicker ??= pickPlace($("evGeo"), { lang, onChange: (g) => { if (g?.address && !$("evPlace").value.trim()) $("evPlace").value = g.address.split(",")[0].slice(0, 80); } });
+    placePicker.refresh();
+  }
   if (on) { $("evShare").hidden = true; $("evCreate").scrollIntoView({ behavior: "smooth", block: "start" }); $("evName").focus({ preventScroll: true }); }
 }
 function setupEvents() {
@@ -1046,7 +1055,7 @@ async function createEvent() {
     const ev = await api("/api/events", {
       organizer: me, name, kind: document.querySelector("input[name=evKind]:checked").value, starts, ends, distance_m: Math.round(evKm * 1000),
       place: $("evPlace").value.trim(), description: $("evDesc").value.trim(), public: $("evPublic").checked, tz,
-      stake: $("evPoolOn").checked ? evStake : 0,
+      stake: $("evPoolOn").checked ? evStake : 0, geo: placePicker?.get() ?? undefined,
     });
     $("evForm").reset(); setupEventsReset();
     showEvCreate(false);
@@ -1067,6 +1076,7 @@ function setupEventsReset() {
   $("evKm").querySelectorAll("button").forEach((x) => x.classList.toggle("on", x.dataset.km === "10"));
   $("evStake").querySelectorAll("button").forEach((x) => x.classList.toggle("on", x.dataset.usdc === "5"));
   $("evPoolBox").hidden = true;
+  placePicker?.reset();
   $("evTime").value = "07:00"; $("evHours").value = "3";
   const d = new Date(); d.setDate(d.getDate() + ((6 - d.getDay() + 7) % 7 || 7));
   $("evDate").value = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -1093,7 +1103,7 @@ function eventItem(ev) {
       ${ev.pool ? `<div><dt>${t("Pool")}</dt><dd>${money(ev.pool.stake)} USDC × ${ev.pool.staked}</dd></div>` : ""}
     </dl>
     ${ev.pool ? evPoolNote(ev) : ""}
-    <div class="links"><span>#${ev.id}</span><a href="${esc(url)}" target="_blank" rel="noopener">${t("Invite page ↗")}</a><button type="button" class="btn link" data-copy="${esc(url)}">${shareLabel(t)}</button><a href="${esc(waLink(ev))}" target="_blank" rel="noopener">WhatsApp ↗</a></div>
+    <div class="links"><span>#${ev.id}</span><a href="${esc(url)}" target="_blank" rel="noopener">${t("Invite page ↗")}</a><button type="button" class="btn link" data-copy="${esc(url)}">${shareLabel(t)}</button><a href="${esc(waLink(ev))}" target="_blank" rel="noopener">WhatsApp ↗</a>${now() < ev.ends ? `<button type="button" class="btn link" data-ticket="${ev.id}">${t("Add to my wallet")}</button>` : ""}</div>
   </article>`;
 }
 /** The pool line on an event in the list: its rule before, the result after settlement. */
@@ -1112,6 +1122,16 @@ async function loadEvents(render = true) {
   try { events = await api(`/api/events?address=${me}`); } catch { return events; }
   if (render) $("evList").innerHTML = events.length ? events.map(eventItem).join("") : `<p class="hint ev-empty">${t("No events yet. Create one and send the link to your club.")}</p>`;
   return events;
+}
+
+// ---------- brand bounties open now (GET /api/bounties), in the app's "Bounties de marcas" section ----------
+async function loadBounties() {
+  const box = $("bnList");
+  if (!box) return;
+  try {
+    const list = (await api("/api/bounties")).filter((b) => b.status === "open" && now() < b.t_end);
+    box.innerHTML = list.length ? list.map(bountyListCard).join("") : `<p class="hint">${t("No open bounties right now. Brands can post one in two minutes.")}</p>`;
+  } catch { box.innerHTML = ""; }
 }
 
 // ---------- boot ----------
@@ -1214,6 +1234,11 @@ async function boot() {
   $("sClose").addEventListener("click", () => $("strava").close());
   $("inbox").addEventListener("click", (e) => { const b = e.target.closest("button[data-goto]"); if (b) gotoCard(Number(b.dataset.goto)); });
   setupEvents();
+  // "Mi agenda": calendar files, and "Agregar a mi wallet" (a ticket asset, ticket-app.js) on challenges and events
+  const ticket = (kind, id, btn) => addTicket({ kind, id, me, api, sign, toast, btn });
+  setupAgenda({ toast, onTicket: ticket });
+  $("list").addEventListener("click", (e) => { const b = e.target.closest("button[data-ticket]"); if (b) ticket("c", Number(b.dataset.ticket), b); });
+  $("evList").addEventListener("click", (e) => { const b = e.target.closest("button[data-ticket]"); if (b) ticket("e", Number(b.dataset.ticket), b); });
   const back = stravaGet();
   if (back?.error) { toast(back.error, "bad"); stravaSet(null); }
   else if (back?.access_token && !back.seen) { stravaSet({ ...back, seen: true }); toast(t("Strava connected{name}.", { name: back.athlete?.name ? (lang === "es" ? ` como ${back.athlete.name}` : ` as ${back.athlete.name}`) : "" }), "ok"); }

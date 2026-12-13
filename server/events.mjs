@@ -32,6 +32,15 @@ const code10 = () => Array.from({ length: 10 }, () => ALPHABET[randomInt(ALPHABE
 const text = (s) => (typeof s === "string" ? s.replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim() : "");
 const validTz = (tz) => { try { return typeof tz === "string" && tz.length < 60 && Boolean(new Intl.DateTimeFormat("en", { timeZone: tz })); } catch { return false; } };
 
+/** The place picked on the map: { lat, lon, address } (6 decimals, address up to 160 characters), null, or throws. */
+export function checkGeo(g) {
+  if (g == null) return null;
+  const lat = Number(g.lat), lon = Number(g.lon), address = text(g.address ?? "");
+  if (typeof g !== "object" || !Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) throw new Error("geo: lat and lon must be numbers on the map");
+  if (address.length > 160) throw new Error("geo: the address is up to 160 characters");
+  return { lat: Math.round(lat * 1e6) / 1e6, lon: Math.round(lon * 1e6) / 1e6, address };
+}
+
 /** The event a registry challenge's escrow string points at ("event:<id>"), or null. */
 export const eventIdOf = (escrow) => { const m = /^event:(\d{1,9})$/.exec(String(escrow ?? "")); return m ? Number(m[1]) : null; };
 const terms = (ev) => ({ goal_m: ev.distance_m, t_start: ev.starts, t_end: ev.ends, vmax10: VMAX10 });
@@ -217,9 +226,12 @@ export function eventRoutes({ dataDir, need, isG, track, noJudge }) {
       need(b.public === undefined || typeof b.public === "boolean", "public must be true or false");
       need(b.tz === undefined || validTz(b.tz), "tz must be an IANA time zone");
       need(validStake(b.stake), `stake: 0 (no pool) to ${MAX_POOL_STAKE} USDC per participant`);
+      let geo;
+      try { geo = checkGeo(b.geo); } catch (e) { need(false, e.message); }
       const id = store.next++;
       const ev = { id, code: code10(), organizer: b.organizer, name, kind: b.kind, starts: b.starts, ends: b.ends, distance_m: b.distance_m, place, description, public: b.public ?? false, tz: b.tz ?? null, created: new Date().toISOString(), attendees: [] };
       if (b.stake) ev.stake = b.stake;
+      if (geo) ev.geo = geo;
       store.events[id] = ev;
       save();
       return pub(ev, { withCode: true });

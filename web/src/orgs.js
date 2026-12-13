@@ -3,6 +3,7 @@
 // built on pieces that exist (events with pools, sponsors per km, stamps, the passport, the agent API); what does not
 // exist yet is said plainly, and prices are left as placeholders.
 import "./style.css";
+import "./topbar.js"; // back to the app, "Mi agenda", "Mi pasaporte"
 import { registerSW } from "./pwa.js";
 import "./orgs.css";
 registerSW();

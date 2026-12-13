@@ -124,13 +124,18 @@
   <main id="app" class="wrap" hidden>
     <div class="inbox" id="inbox" role="status" hidden></div>
     <nav class="app-nav" id="appNav" aria-label="Sections">
+      <button type="button" data-nav="agenda">My schedule</button>
+      <a class="nav-pass" id="navPass" href="#">My passport ↗</a>
       <button type="button" data-nav="mine">Challenges</button>
       <button type="button" data-nav="profile">Profile</button>
       <button type="button" data-nav="activities">Activities</button>
       <button type="button" data-nav="coach" class="nav-coach">✦ Coach</button>
       <button type="button" data-nav="events">Events</button>
+      <button type="button" data-nav="bounties">Brand bounties</button>
+      <a href="/r">Ranking ↗</a>
       <button type="button" data-nav="contacts">Contacts</button>
     </nav>
+    <div class="next-strip" id="nextStrip" hidden></div>
     <section class="account">
       <div class="acc-main">
         <div>
@@ -153,7 +158,7 @@
 
     <section class="profile" id="profile" hidden>
       <div class="pf-head">
-        <div><div class="label">Runner</div><div class="pf-name" id="pfName"></div><code class="pf-addr" id="pfAddr"></code></div>
+        <a class="pf-who" id="pfWho" href="#" title="My passport"><span class="pf-avatar" id="pfAvatar" aria-hidden="true"></span><span><span class="label">Runner</span><span class="pf-name" id="pfName"></span><code class="pf-addr" id="pfAddr"></code></span></a>
         <a class="btn sm dark" id="pfPass" href="#" target="_blank" rel="noopener">My passport ↗</a>
       </div>
       <dl class="pf-stats" id="pfStats"></dl>
@@ -175,6 +180,12 @@
         <div class="row"><button id="refresh" class="btn link" aria-label="Refresh">↻ Refresh</button><button id="newBtn" class="btn dark">+ New challenge</button></div>
       </div>
       <div id="list" class="list"></div>
+    </section>
+
+    <section id="agenda" class="agenda">
+      <div class="sec-head"><h2>My schedule</h2><button type="button" class="btn sm ghost" id="agAll" hidden>Add everything to my calendar</button></div>
+      <p class="hint ag-lead">Everything you are in: challenges, events, duels, bets, sponsorships and bounties, with what comes next.</p>
+      <div id="agList" class="ag-list"><div class="skeleton"></div></div>
     </section>
 
     <section id="create" class="card create" hidden>
@@ -333,6 +344,10 @@
             </div>
           </div>
           <label>Place<input id="evPlace" maxlength="80" placeholder="Parque Bicentenario" autocomplete="off"></label>
+          <div class="field">
+            <div class="field-l">Where on the map (optional)</div>
+            <div id="evGeo" class="pm-box"></div>
+          </div>
           <label>Description<textarea id="evDesc" maxlength="280" rows="3" placeholder="Meeting point, pace groups, coffee after…"></textarea></label>
           <label class="check"><input type="checkbox" id="evPublic"><span>Public: anyone can open the event page without the invite code</span></label>
           <label class="check"><input type="checkbox" id="evPoolOn"><span>Club pool: each runner stakes USDC, and finishers split the stakes of those who don't finish</span></label>
@@ -351,6 +366,12 @@
         </form>
       </div>
       <div id="evList" class="list"></div>
+    </section>
+
+    <section id="bounties" class="bounties-sec">
+      <div class="sec-head"><h2>Brand bounties</h2><a class="btn dark" href="/b/new">+ Post a bounty</a></div>
+      <p class="hint">Brands pay USDC to the first runners who prove a distance. Join with one signature, no stake.</p>
+      <div id="bnList" class="bn-list"></div>
     </section>
 
     <section class="explain">

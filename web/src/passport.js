@@ -3,6 +3,7 @@
 // it from /api/passport. On-chain stamps (the stamps contract) carry an "ON-CHAIN · NFT" mark; met challenges with no
 // stamp minted yet still show, as "verified" stamps: the run registry already proved them on chain.
 import "./style.css";
+import "./topbar.js"; // back to the app, "Mi agenda", "Mi pasaporte"
 import { registerSW } from "./pwa.js";
 import "./share.css";
 import "./passport.css";

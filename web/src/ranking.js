@@ -1,6 +1,7 @@
 // The public ranking page (/r): runners ranked by km proven, with goals met and streak. ?period=week|month|all,
 // ?event=<id> ranks one event's attendees (a club's run). A connected wallet sees its own row marked.
 import "./style.css";
+import "./topbar.js"; // back to the app, "Mi agenda", "Mi pasaporte"
 import { registerSW } from "./pwa.js";
 import "./share.css";
 import { restore } from "./wallet.js";

@@ -1,0 +1,51 @@
+/* app nav: links (passport, ranking) look like the buttons */
+.app-nav a { flex: none; font: 600 .82rem var(--body); color: var(--muted); background: var(--card); border: 1px solid var(--line); border-radius: 2px; padding: 8px 12px; white-space: nowrap; text-decoration: none; }
+.app-nav a:hover { color: var(--ink); border-color: color-mix(in srgb, var(--accent) 50%, var(--line)); }
+.app-nav .nav-pass { color: var(--accent); }
+
+/* profile: name and avatar open the passport */
+.pf-who { display: flex; gap: 12px; align-items: center; color: inherit; text-decoration: none; min-width: 0; }
+.pf-who > span:last-child { display: grid; min-width: 0; }
+.pf-who:hover .pf-name { color: var(--accent); }
+.pf-avatar { flex: none; width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); font: italic 400 1.6rem/1 var(--display); }
+
+/* "Próximo": the next three things due, at the top of the home */
+.next-strip { display: flex; gap: 8px; align-items: stretch; overflow-x: auto; scrollbar-width: none; margin: 0 0 12px; padding-bottom: 2px; }
+.next-strip::-webkit-scrollbar { display: none; }
+.next-strip > .label { align-self: center; flex: none; }
+.ns-item { flex: none; max-width: 240px; display: grid; gap: 2px; padding: 8px 12px; background: var(--paper); border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 2px; color: var(--ink); text-decoration: none; }
+.ns-item b { font-size: .8rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ns-item span { font-size: .72rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ns-item.is-urgent { border-left-color: var(--warn); }
+.ns-all { flex: none; align-self: center; font-size: .78rem; color: var(--accent); white-space: nowrap; }
+
+/* "Mi agenda" */
+.agenda { margin-top: 26px; }
+.ag-lead { margin: -6px 0 12px; }
+.ag-list { display: grid; gap: 8px; }
+.ag-item { display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; gap: 12px; align-items: start; background: var(--paper); border: 1px solid var(--line); border-radius: 2px; padding: 12px 14px; }
+.ag-item.is-urgent { border-color: color-mix(in srgb, var(--warn) 60%, var(--line)); }
+.ag-when { display: grid; text-align: center; border-right: 1px solid var(--line); padding-right: 10px; }
+.ag-when b { font: italic 400 1.15rem/1.05 var(--display); text-transform: uppercase; }
+.ag-when span { font-size: .62rem; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+.ag-main { display: grid; gap: 3px; min-width: 0; }
+.ag-kind { font-size: .62rem; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); font-weight: 700; }
+.ag-title { color: var(--ink); font-weight: 700; text-decoration: none; overflow-wrap: anywhere; }
+.ag-title:hover { color: var(--accent); }
+.ag-sub { font-size: .78rem; color: var(--muted); overflow-wrap: anywhere; }
+.ag-next { font-size: .8rem; color: var(--accent); }
+.ag-item.is-urgent .ag-next { color: var(--warn); }
+.ag-acts { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+.ag-past { margin-top: 6px; }
+.ag-past summary { cursor: pointer; color: var(--muted); font-size: .82rem; padding: 6px 0; }
+.ag-past .ag-item { opacity: .75; margin-top: 8px; }
+@media (max-width: 520px) {
+  .ag-item { grid-template-columns: 52px minmax(0, 1fr); }
+  .ag-when { grid-row: 1 / span 2; }
+  .ag-item > .tag { grid-column: 2; grid-row: 1; justify-self: start; }
+  .ag-item > .ag-main { grid-column: 2; grid-row: 2; }
+}
+
+/* brand bounties in the app */
+.bounties-sec { margin-top: 26px; }
+.bn-list { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }

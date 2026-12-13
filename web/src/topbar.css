@@ -1,0 +1,11 @@
+/* the shared bar under the header of the secondary pages (topbar.js) */
+.rop-topbar { border-top: 1px solid var(--line, #1c2636); font: 600 .78rem var(--body, ui-monospace, monospace); }
+.rop-topbar .tb-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-block: 6px; min-width: 0; }
+.rop-topbar a { color: var(--muted, #8892a6); text-decoration: none; white-space: nowrap; padding: 4px 2px; }
+.rop-topbar a:hover, .rop-topbar a:focus-visible { color: var(--ink, #f0f4f8); }
+.rop-topbar a[aria-current="page"] { color: var(--ink, #f0f4f8); text-decoration: underline; text-underline-offset: 4px; }
+.rop-topbar .tb-home { color: var(--ink, #f0f4f8); }
+.rop-topbar .tb-links { display: flex; gap: 14px; overflow-x: auto; scrollbar-width: none; min-width: 0; }
+.rop-topbar .tb-links::-webkit-scrollbar { display: none; }
+.rop-topbar .tb-pass { color: var(--accent, #39ff14); }
+@media (max-width: 420px) { .rop-topbar { font-size: .72rem; } .rop-topbar .tb-links { gap: 10px; } }

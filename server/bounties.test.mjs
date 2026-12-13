@@ -1,7 +1,7 @@
 // node --test server/bounties.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { bountyIdOf, finishersOf, og, planPayout } from "./bounties.mjs";
+import { bountyIdOf, checkLogoImage, completes, finishersOf, MAX_LOGO_BYTES, og, planPayout, singleOk, ttFits } from "./bounties.mjs";
 import { rank } from "./ranking.mjs";
 import { bountyEscrow, parseBounty } from "../escrow/tw.mjs";
 
@@ -52,4 +52,34 @@ test("ranking: km proven, ties share a place, short addresses only", () => {
   assert.deepEqual(r.rows.map((x) => [x.rank, x.runner]), [[1, "GBBB…BBBB"], [1, "GAAA…AAAA"]]);
   assert.ok(r.rows[0].me);
   assert.equal(rank([{ runner: C, proven_m: 9000, runs: 1, met: false, t_start: now - 40 * 86400, t_end: now - 35 * 86400 }], { period: "all", now }).rows.length, 1);
+});
+
+test("goal modes: total adds runs up, single needs one proof ≥ the goal, a time trial needs its own short window", () => {
+  const R = "GRUNNER";
+  const base = { id: 7, goal_m: 10000, t_start: 1000, t_end: 1000 + 7 * 86400 };
+  const c = { met: true, runner: R, escrow: "bounty:7", goal_m: 10000, t_start: base.t_start, t_end: base.t_end, vmax10: 50, runs: 2, proven_m: 10400 };
+  const p = { runner: R };
+  assert.equal(completes({ ...base }, p, c), true); // total
+  assert.equal(completes({ ...base, mode: "single" }, p, c), false); // two runs, no proof of 10 km on record
+  assert.equal(completes({ ...base, mode: "single" }, { ...p, best_m: 10100 }, c), true); // one proof carried 10.1 km
+  assert.equal(completes({ ...base, mode: "single" }, p, { ...c, runs: 1 }), true); // met in one proof
+  assert.equal(singleOk({ goal_m: 10000 }, { best_m: 9999 }, { runs: 3 }), false);
+  const tt = { ...base, mode: "tt", time_s: 1500, vmax10: 60 };
+  const attempt = { ...c, vmax10: 60, t_start: 5000, t_end: 5000 + 60 + 1500 + 120 };
+  assert.equal(ttFits(tt, attempt), true);
+  assert.equal(completes(tt, p, attempt), true);
+  assert.equal(completes(tt, p, { ...attempt, t_end: attempt.t_start + 4000 }), false); // the window is longer than the target
+  assert.equal(completes(tt, p, { ...attempt, vmax10: 50 }), false); // not the bounty's pace limit
+  assert.equal(ttFits(tt, { t_start: base.t_end - 100, t_end: base.t_end + 1580 }), false); // ends after the bounty
+  assert.equal(completes({ ...base, mode: "single" }, { ...p, via: "event" }, { ...c, escrow: "event:3" }), true); // event attendees: as before
+});
+
+test("brand logos: PNG or JPEG bytes only, not too large", () => {
+  const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(40)]);
+  assert.equal(checkLogoImage(`data:image/png;base64,${png.toString("base64")}`).ext, "png");
+  assert.equal(checkLogoImage(`data:image/jpeg;base64,${Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2]).toString("base64")}`).ext, "jpg");
+  assert.equal(checkLogoImage(""), null);
+  assert.throws(() => checkLogoImage(`data:image/svg+xml;base64,${Buffer.from("<svg onload=alert(1)>").toString("base64")}`), /PNG or JPEG/);
+  assert.throws(() => checkLogoImage(`data:image/png;base64,${Buffer.from("<svg onload=alert(1)>").toString("base64")}`), /not a PNG/);
+  assert.throws(() => checkLogoImage(`data:image/png;base64,${Buffer.concat([png, Buffer.alloc(MAX_LOGO_BYTES)]).toString("base64")}`), /too large/);
 });

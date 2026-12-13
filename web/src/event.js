@@ -4,13 +4,16 @@
 // A club-pool event (a stake per participant) takes three signatures: the runner's own Trustless Work escrow, the
 // deposit, and the registry challenge pointing at that escrow. After the event the judge settles the pool.
 import "./style.css";
+import "./topbar.js"; // back to the app, "Mi agenda", "Mi pasaporte"
 import "./share.css";
 import "./event.css";
 import * as W from "./wallet.js";
 import { explain, openTx, send, server } from "./registry.js";
 import { registerSW } from "./pwa.js";
+import { apiJson } from "./net.js";
 import { fillNames, who } from "./names.js";
 import { shareSheet } from "./social.js";
+import { mapsLinks, showPlace } from "./place-map.js";
 registerSW();
 
 const EXPERT = "https://stellar.expert/explorer/testnet";
@@ -21,6 +24,7 @@ const T = {
     testnet: "Testnet", foot: "Run or Pay · Build Your Bridge · solo testnet", source: "Código ↗", other: "EN", otherLang: "en",
     race: "Carrera", social: "Salida social", event: "Evento",
     when: "Cuándo", where: "Dónde", distance: "Distancia", going: "Van", organizer: "Organiza",
+    mapsOpen: "Abrir en Google Maps", directions: "Cómo llegar",
     goingN: (n) => (n === 1 ? "1 corredor" : `${n} corredores`), nobody: "Todavía nadie. Sé el primero.",
     stamped: "con estampa", who: "Quiénes van",
     join: "Unirme con Varial", joining: "Aprueba en Varial…", opening: "Registrando tu desafío en Stellar…", funding: "Creando tu cuenta de testnet…",
@@ -64,6 +68,7 @@ const T = {
     testnet: "Testnet", foot: "Run or Pay · Build Your Bridge · testnet only", source: "Source ↗", other: "ES", otherLang: "es",
     race: "Race", social: "Social run", event: "Event",
     when: "When", where: "Where", distance: "Distance", going: "Going", organizer: "Organizer",
+    mapsOpen: "Open in Google Maps", directions: "Directions",
     goingN: (n) => `${n} runner${n === 1 ? "" : "s"}`, nobody: "Nobody yet. Be the first.",
     stamped: "stamped", who: "Who is going",
     join: "Join with Varial", joining: "Approve in Varial…", opening: "Registering your challenge on Stellar…", funding: "Creating your testnet account…",
@@ -238,6 +243,8 @@ function draw() {
           <div><dt>${esc(t.distance)}</dt><dd>${esc(km(ev.distance_m))} km</dd></div>
           <div><dt>${esc(t.going)}</dt><dd>${esc(t.goingN(ev.count ?? ev.attendees.length))}</dd></div>
         </dl>
+        ${ev.geo ? `<div class="ev-place"><div id="evMapBox"></div>${ev.geo.address ? `<p class="ev-addr">${esc(ev.geo.address)}</p>` : ""}
+          <div class="row"><a class="btn sm dark" href="${esc(mapsLinks(ev.geo).open)}" target="_blank" rel="noopener">${esc(t.mapsOpen)}</a><a class="btn sm ghost" href="${esc(mapsLinks(ev.geo).directions)}" target="_blank" rel="noopener">${esc(t.directions)}</a></div></div>` : ""}
         ${poolBox()}
         ${ev.description ? `<p class="ev-desc">${esc(ev.description)}</p>` : ""}
         <div class="sh-runner"><span class="label">${esc(t.organizer)}</span>${who(ev.organizer, { link: `/p/${ev.organizer}` })}</div>
@@ -261,6 +268,7 @@ function message(title, text) {
 }
 
 function wire() {
+  if (ev?.geo) showPlace($("evMapBox"), ev.geo).catch(() => { $("evMapBox")?.remove(); });
   const cb = $("copyBtn");
   if (cb) cb.textContent = t.share;
   // the share sheet (web/src/social.js): networks, copy, and an Instagram story of the event
@@ -272,12 +280,7 @@ function wire() {
 }
 
 // ---------- joining ----------
-async function api(path, body) {
-  const r = await fetch(path, body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {});
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw Object.assign(new Error(j.error ?? `HTTP ${r.status}`), { status: r.status });
-  return j;
-}
+const api = (path, body) => apiJson(path, body); // GETs retried once on 502/503/504 (net.js)
 /** Varial or a passkey (web/src/wallet.js); a new passkey account is funded on testnet, with test USDC for a pool. */
 const wallet = () => W.connect(undefined, { usdc: ev?.pool?.asset, onStep: step });
 function step(text) { msg = text; draw(); }

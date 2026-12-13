@@ -13,6 +13,83 @@ export const HOME = {
   "Varial is disconnected in this browser. Connect it again any time, or try the passkey wallet as someone without a wallet.":
     "Varial quedó desconectada en este navegador. Conéctala de nuevo cuando quieras, o prueba la wallet con passkey como alguien sin wallet.",
 
+  // navigation: passport, schedule, ranking, brand bounties
+  "My schedule": "Mi agenda",
+  "My passport": "Mi pasaporte",
+  "@My passport": "Mi pasaporte",
+  "Brand bounties": "Bounties de marcas",
+  "+ Post a bounty": "+ Publicar una recompensa",
+  "Brands pay USDC to the first runners who prove a distance. Join with one signature, no stake.":
+    "Las marcas pagan USDC a los primeros corredores que prueben una distancia. Te unes con una firma, sin apostar.",
+  "No open bounties right now. Brands can post one in two minutes.": "No hay recompensas abiertas ahora. Una marca puede publicar una en dos minutos.",
+
+  // "Mi agenda" (agenda.js) and the "Próximo" strip
+  "Add everything to my calendar": "Agregar todo a mi calendario",
+  "Everything you are in: challenges, events, duels, bets, sponsorships and bounties, with what comes next.":
+    "Todo en lo que estás: desafíos, eventos, duelos, apuestas, patrocinios y recompensas, con lo que viene.",
+  "{time} and {km} km to go": "faltan {time} y {km} km",
+  "Duel · {km} km": "Duelo · {km} km",
+  "Witness · {km} km": "Testigo · {km} km",
+  "Challenge · {km} km": "Desafío · {km} km",
+  "Your turn: send the stake to its destination": "Te toca: envía la apuesta a su destino",
+  "You organize it · {n} going": "Lo organizas tú · van {n}",
+  "Joined: open the event page to register your run": "Inscrito: abre la página del evento para registrar tu carrera",
+  "Bet open": "Apuesta abierta",
+  "Bets closed": "Apuestas cerradas",
+  "Settling": "Liquidando",
+  "Won": "Ganada",
+  "Refunded": "Devuelta",
+  "Lost": "Perdida",
+  "Bet {side} · {n} USDC": "Apuesta al {side} · {n} USDC",
+  "Will they make it?": "¿Cumplirá?",
+  "{p} of {g} km so far": "{p} de {g} km por ahora",
+  "Paid: {n} USDC": "Pagado: {n} USDC",
+  "Sponsor · {rate} USDC/km": "Patrocinio · {rate} USDC/km",
+  "up to {n} USDC": "hasta {n} USDC",
+  "{n} USDC went to the cause": "{n} USDC fueron a la causa",
+  "Settled": "Liquidado",
+  "Sponsoring": "Patrocinando",
+  "Your bounty · {name}": "Tu recompensa · {name}",
+  "{f} finished · {j} joined": "{f} terminaron · {j} inscritos",
+  "Brand": "Marca",
+  "Challenge": "Desafío",
+  "Witness": "Testigo",
+  "Duel": "Duelo",
+  "Bet": "Apuesta",
+  "Sponsor": "Patrocinio",
+  "starts": "empieza",
+  "due": "vence",
+  "Add to calendar": "Agregar al calendario",
+  "Open": "Abrir",
+  "Nothing coming up. Start a challenge or join an event.": "Nada por delante. Crea un desafío o únete a un evento.",
+  "Finished ({n})": "Terminados ({n})",
+  "Nothing yet. What you join (challenges, events, duels, bets, sponsorships, bounties) shows up here.":
+    "Nada todavía. Lo que hagas (desafíos, eventos, duelos, apuestas, patrocinios, recompensas) aparece aquí.",
+  "Next": "Próximo",
+  "Run or Pay: {title} starts": "Run or Pay: empieza {title}",
+  "Run or Pay: {title} is due": "Run or Pay: vence {title}",
+
+  // a "single run" bounty in the proof dialog
+  "This bounty counts one run of {km} km; this one proves {p} km. Upload the whole run.":
+    "Esta recompensa cuenta una sola carrera de {km} km; esta prueba {p} km. Sube la carrera completa.",
+
+  // the New event form's map (place-map.js)
+  "Where on the map (optional)": "Dónde en el mapa (opcional)",
+
+  // "Agregar a mi wallet" (ticket-app.js)
+  "Add to my wallet": "Agregar a mi wallet",
+  "A ticket in your wallet (Varial, LOBSTR) as a reminder": "Un ticket en tu wallet (Varial, LOBSTR) como recordatorio",
+  "Preparing…": "Preparando…",
+  "{code} is already in your wallet.": "{code} ya está en tu wallet.",
+  "One signature: it adds the {code} ticket to your wallet (testnet; the trustline keeps 0.5 XLM in reserve).":
+    "Una firma: agrega el ticket {code} a tu wallet (testnet; la línea de confianza deja 0,5 XLM en reserva).",
+  "Sign in your wallet…": "Firma en tu wallet…",
+  "Sending…": "Enviando…",
+  "Done: {code} ({name}) is in your wallet. Open Varial or LOBSTR on testnet to see it.":
+    "Listo: {code} ({name}) está en tu wallet. Ábrela en testnet (Varial o LOBSTR) para verlo.",
+  "In your wallet ✓": "En tu wallet ✓",
+  "Could not add it to your wallet: ": "No se pudo agregar a tu wallet: ",
+
   // app nav
   "@Sections": "Secciones",
   "Profile": "Perfil",

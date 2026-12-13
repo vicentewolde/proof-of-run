@@ -14,11 +14,25 @@
 // A bounty can be attached to an event: it takes the event's distance and window, and the event's attendees count too.
 // Bounties live in DATA_DIR/bounties.json. server.mjs registers bountyRoutes(...).api, calls settleAll() and watchAll()
 // from its judge loop, sawRun() after each run, asks bountyFor(escrow, runner) for challenge cards, and routes /b/….
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+//
+// Goal modes (b.mode), all on the same circuit and registry:
+//   "total"   the distance added up over the window, in as many runs as you like (the original bounty);
+//   "single"  the whole distance in ONE run. The registry adds runs up, so the judge checks the proofs themselves:
+//             POST /api/runs refuses a shorter run on such a challenge (checkRun), every run's proven metres are noted
+//             (sawRun, from the proof's public signal the contract verified), and a challenge met in several runs
+//             that the server did not relay is checked against the registry's RunProven events (metres per proof);
+//             met with no single proof ≥ the goal → not a finisher (singleOk);
+//   "tt"      time trial: X km under a time. Each runner opens their own short window inside the bounty's window
+//             (the clock starts when they sign, as in goal-form.js), so proving the distance inside it proves the time.
+// Branding: the brand's name, an optional logo image (PNG or JPEG only, checked by its magic bytes and served from
+// /api/bounties/logo with nosniff: an uploaded SVG is rasterised to PNG in the browser first) and an accent colour.
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { nativeToScVal, scValToNative, xdr } from "@stellar/stellar-sdk";
 import { bountyEscrow, call, dispute, getEscrow, HORIZON, parseBounty, resolve, USDC } from "../escrow/tw.mjs";
 import { judgeKey } from "../escrow/judge.mjs";
-import { readChallenge } from "../web/src/registry.js";
+import { readChallenge, REGISTRY, server as rpcServer } from "../web/src/registry.js";
+import { paceLimit, TT_LEAD, TT_MARGIN } from "../web/src/goals.js";
 import { approverKey } from "./sponsors.mjs";
 import { eventById } from "./events.mjs";
 import { KIND, mintStamp, stampsContract } from "./stamps.mjs";
@@ -42,7 +56,43 @@ const save = () => FILE && writeFileSync(FILE, JSON.stringify(store, null, 1));
 
 /** The bounty a registry challenge's escrow string points at ("bounty:<id>"), or null. */
 export const bountyIdOf = (escrow) => { const m = /^bounty:(\d{1,9})$/.exec(String(escrow ?? "")); return m ? Number(m[1]) : null; };
-export const termsOf = (b) => ({ goal_m: b.goal_m, t_start: b.t_start, t_end: b.t_end, vmax10: VMAX10 });
+export const termsOf = (b) => ({ goal_m: b.goal_m, t_start: b.t_start, t_end: b.t_end, vmax10: b.vmax10 ?? VMAX10 });
+export const MODES = ["total", "single", "tt"];
+const modeOf = (b) => (MODES.includes(b.mode) ? b.mode : "total");
+const logoUrl = (b) => (b.logoFile ? `/api/bounties/logo?id=${b.id}` : null);
+
+/** A time-trial attempt `c` fits bounty `b`: its own window, inside the bounty's, as long as the target plus margins. */
+export function ttFits(b, c) {
+  const span = c.t_end - c.t_start;
+  return c.t_start >= b.t_start - TT_LEAD && c.t_end <= b.t_end && span >= b.time_s && span <= b.time_s + TT_LEAD + TT_MARGIN + 60;
+}
+/** "In one run": met with a single proof (runs === 1), or a proof of ≥ the goal on record (`best_m`). Pure. */
+export const singleOk = (b, p, c) => c.runs === 1 || (p.best_m ?? 0) >= b.goal_m;
+
+/** The largest single proof on a challenge, from the registry's RunProven events (testnet RPC keeps about a week). */
+export async function bestRunFromEvents(challengeId, rpc = rpcServer) {
+  const latest = (await rpc.getLatestLedger()).sequence;
+  const topics = [[xdr.ScVal.scvSymbol("run_proven").toXDR("base64"), nativeToScVal(BigInt(challengeId), { type: "u64" }).toXDR("base64")]];
+  const filters = [{ type: "contract", contractIds: [REGISTRY], topics }];
+  for (const back of [100_000, 17_000]) { // about 6 days, then about 1 day if the node keeps less
+    try {
+      // the node scans a slice of ledgers per call: follow the cursor until it stops moving
+      let best = 0, r = await rpc.getEvents({ startLedger: Math.max(1, latest - back), filters, limit: 100 });
+      for (let page = 0; page < 80; page++) {
+        for (const ev of r.events ?? []) {
+          const v = scValToNative(typeof ev.value === "string" ? xdr.ScVal.fromXDR(ev.value, "base64") : ev.value);
+          best = Math.max(best, Number(v?.meters ?? 0));
+        }
+        const prev = r.cursor;
+        if (!prev) break;
+        r = await rpc.getEvents({ cursor: prev, filters, limit: 100 });
+        if (r.cursor === prev) break;
+      }
+      return best;
+    } catch { /* out of the node's retention: try a shorter range */ }
+  }
+  return null;
+}
 const reward = (b) => b.rewardCents / 100;
 const total = (b) => (b.rewardCents * b.max) / 100;
 
@@ -72,14 +122,15 @@ function pub(b) {
   const winners = plan ? plan.paid.map((x) => x.address) : fin.slice(0, b.max).map((p) => p.runner);
   const ev = b.eventId ? eventById(b.eventId) : null;
   return {
-    id: b.id, status: b.status, brand: b.brand, name: b.name, logo: b.logo, description: b.description,
+    id: b.id, status: b.status, brand: b.brand, name: b.name, logo: b.logo, logoUrl: logoUrl(b), accent: b.accent ?? null, description: b.description,
+    mode: modeOf(b), time_s: b.time_s ?? null,
     goal_m: b.goal_m, t_start: b.t_start, t_end: b.t_end, reward: reward(b), max: b.max, total: total(b),
     escrow: `bounty:${b.id}`, terms: termsOf(b), contractId: b.contractId ?? null, created: b.created,
     event: ev ? { id: ev.id, name: ev.name, public: Boolean(ev.public) } : null,
     asset: { code: "USDC", issuer: USDC.getIssuer() },
     joined: b.participants.length, finished: fin.length, slotsLeft: Math.max(0, b.max - fin.length),
     settleAfter: b.t_end + BOUNTY_GRACE_S,
-    participants: b.participants.map((p) => ({ runner: p.runner, joined: p.joined, challengeId: p.challengeId ?? null, via: p.via ?? "bounty", met: Boolean(p.metAt) })),
+    participants: b.participants.map((p) => ({ runner: p.runner, joined: p.joined, challengeId: p.challengeId ?? null, via: p.via ?? "bounty", met: Boolean(p.metAt), notSingle: Boolean(p.notSingle), attemptEnd: p.attemptEnd ?? null })),
     finishers: fin.map((p, i) => ({
       rank: i + 1, runner: p.runner, at: p.metAt, challengeId: p.challengeId, paid: winners.includes(p.runner),
       amount: plan ? plan.paid.find((x) => x.address === p.runner)?.amount ?? 0 : null,
@@ -99,10 +150,27 @@ export function bountyFor(escrow, runner) {
   const fin = finishersOf(b), i = fin.findIndex((p) => p.runner === runner), plan = b.settlement?.plan;
   const mine = plan?.paid.find((x) => x.address === runner);
   return {
-    id, name: b.name, logo: b.logo, reward: reward(b), max: b.max, t_end: b.t_end, status: b.status,
+    id, name: b.name, logo: b.logo, logoUrl: logoUrl(b), accent: b.accent ?? null, mode: modeOf(b), time_s: b.time_s ?? null,
+    notSingle: Boolean(b.participants.find((p) => p.runner === runner)?.notSingle),
+    reward: reward(b), max: b.max, t_end: b.t_end, status: b.status,
     finished: fin.length, slotsLeft: Math.max(0, b.max - fin.length), place: i >= 0 ? i + 1 : null,
     paid: plan ? (mine ? mine.amount : 0) : null, stamp: fin[i]?.stamp ?? null,
   };
+}
+
+export const MAX_LOGO_BYTES = 130_000;
+/** The brand's logo from the form: a data URL of a PNG or a JPEG (the page rasterises SVGs to PNG first), checked by
+ *  its magic bytes, at most MAX_LOGO_BYTES. Returns { bytes, ext }, null when there is none, or throws. */
+export function checkLogoImage(dataUrl) {
+  if (dataUrl == null || dataUrl === "") return null;
+  const m = /^data:image\/(png|jpeg);base64,([A-Za-z0-9+/=]+)$/.exec(String(dataUrl));
+  if (!m) throw new Error("logo: a PNG or JPEG image");
+  const bytes = Buffer.from(m[2], "base64");
+  if (bytes.length > MAX_LOGO_BYTES) throw new Error("logo: the image is too large");
+  const png = bytes.length > 8 && bytes.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+  const jpg = bytes.length > 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+  if (!(png || jpg)) throw new Error("logo: not a PNG or JPEG image");
+  return { bytes, ext: png ? "png" : "jpg" };
 }
 
 /** Why escrow `e` cannot back bounty `b` (or any Run or Pay bounty, without `b`), or null when it can. */
@@ -140,10 +208,13 @@ async function fundedEscrow(contractId, amount, tries = 6) {
 
 // ---------- who finished, and when the server saw it ----------
 /** Does registry challenge `c` complete bounty `b` for participant `p`? */
-function completes(b, p, c) {
+export function completes(b, p, c) {
   if (!c || !c.met || c.runner !== p.runner) return false;
   if (p.via === "event") return c.goal_m >= b.goal_m && c.t_start === b.t_start && c.t_end === b.t_end;
-  return c.escrow === `bounty:${b.id}` && c.goal_m === b.goal_m && c.t_start === b.t_start && c.t_end === b.t_end && c.vmax10 === VMAX10;
+  if (c.escrow !== `bounty:${b.id}` || c.goal_m !== b.goal_m || c.vmax10 !== termsOf(b).vmax10) return false;
+  if (modeOf(b) === "tt") return ttFits(b, c);
+  if (c.t_start !== b.t_start || c.t_end !== b.t_end) return false;
+  return modeOf(b) !== "single" || singleOk(b, p, c);
 }
 /** An event bounty: the event's attendees with a challenge count as participants. */
 function mergeEventAttendees(b) {
@@ -165,19 +236,38 @@ export async function watch(b, { force = false } = {}) {
   let changed = mergeEventAttendees(b);
   for (const p of b.participants) {
     if (p.metAt || !p.challengeId) continue;
+    if (p.notSingle) continue;
     const c = await readChallenge(p.challengeId, judgeKey().publicKey()).catch(() => null);
+    // "in one run", met over several proofs the server did not relay: look at the proofs on chain
+    if (c?.met && modeOf(b) === "single" && p.via !== "event" && !singleOk(b, p, c)) {
+      const best = await bestRunFromEvents(p.challengeId).catch(() => null);
+      if (best != null) { p.best_m = Math.max(p.best_m ?? 0, best); changed = true; }
+      if (best != null && !singleOk(b, p, c)) { p.notSingle = true; continue; } // met by adding runs: does not count
+    }
     if (completes(b, p, c)) { p.metAt = stamp(); changed = true; }
   }
   if (changed) save();
 }
-/** Right after a run lands: if it completed a bounty challenge, note the time (no chain read: `c` is the result). */
-export function sawRun(challengeId, c) {
-  if (!c?.met) return;
+/** Right after a run lands: note the run's proven metres (a "single run" bounty), and if it completed a bounty
+ *  challenge, the time (no chain read: `c` is the result). */
+export function sawRun(challengeId, c, meters = null) {
   for (const b of Object.values(store.bounties)) {
     if (b.status !== "open") continue;
     const p = b.participants.find((x) => x.challengeId === Number(challengeId));
-    if (p && !p.metAt && completes(b, p, c)) { p.metAt = stamp(); save(); }
+    if (!p) continue;
+    if (Number.isInteger(meters)) { p.best_m = Math.max(p.best_m ?? 0, meters); save(); }
+    if (c?.met && !p.metAt && completes(b, p, c)) { p.metAt = stamp(); save(); }
   }
+}
+/** Before a run is submitted: a "single run" bounty refuses a run shorter than the goal (it would add up instead). */
+export function runProblem(challengeId, meters) {
+  for (const b of Object.values(store.bounties)) {
+    if (b.status !== "open" || modeOf(b) !== "single") continue;
+    const p = b.participants.find((x) => x.challengeId === Number(challengeId) && x.via !== "event");
+    if (p && meters < b.goal_m)
+      return `this bounty counts one run of ${(b.goal_m / 1000).toLocaleString("en", { maximumFractionDigits: 1 })} km; this proof has ${(meters / 1000).toLocaleString("en", { maximumFractionDigits: 2 })} km. Upload the whole run.`;
+  }
+  return null;
 }
 
 // ---------- settlement ----------
@@ -290,7 +380,13 @@ export function bountyRoutes({ dataDir, need, isG, isC, track, noJudge }) {
       const name = text(q.name), logo = text(q.logo), description = text(q.description);
       need(isG(q.brand), "brand must be a Stellar account (G...)");
       need(name.length >= 2 && name.length <= 40, "brand name: 2 to 40 characters");
-      need([...logo].length >= 1 && [...logo].length <= 4, "logo: 1 to 4 characters");
+      let image = null;
+      try { image = checkLogoImage(q.logoData); } catch (e) { need(false, e.message); }
+      need([...logo].length >= (image ? 0 : 1) && [...logo].length <= 4, "logo: 1 to 4 characters, or an image");
+      need(q.accent == null || q.accent === "" || /^#[0-9a-f]{6}$/i.test(q.accent), "accent: a colour like #1e90ff");
+      const mode = q.mode ?? "total";
+      need(MODES.includes(mode), "mode: total, single or tt");
+      need(mode === "total" || q.eventId == null || q.eventId === "", "an event bounty counts the event's run as it is (mode total)");
       need(description.length <= 200, "rules: up to 200 characters");
       const rewardN = Number(q.reward), max = Number(q.max);
       need(rewardN >= 0.1 && rewardN <= MAX_REWARD && Math.abs(rewardN * 100 - Math.round(rewardN * 100)) < 1e-9, `reward: 0.10 to ${MAX_REWARD} USDC, in cents`);
@@ -311,6 +407,15 @@ export function bountyRoutes({ dataDir, need, isG, isC, track, noJudge }) {
       need(t_end > nowS() + 60, "the bounty must end in the future");
       need(t_end - t_start >= 600 && t_end - t_start <= MAX_WINDOW, "the window must last between 10 minutes and 31 days");
       need(t_start > nowS() - 7 * 86400 && t_start < nowS() + 365 * 86400, "the bounty must start within the next year");
+      let time_s = null, vmax10 = VMAX10;
+      if (mode === "tt") {
+        time_s = q.time_s;
+        need(Number.isInteger(time_s) && time_s >= 300 && time_s <= 86400, "time trial: a target time between 5 minutes and 24 hours");
+        need(t_end - t_start >= time_s + TT_LEAD + TT_MARGIN, "time trial: the window must be longer than the target time");
+        const lim = paceLimit("run", goal_m, time_s, VMAX10);
+        need(!lim.error, "time trial: that target is faster than any runner");
+        vmax10 = lim.vmax10;
+      }
       const cents = rewardCents * max, has = await usdcOf(q.brand);
       need(has !== null, "the brand account has no USDC trustline yet");
       need(has * 100 >= cents - 1e-6, `the brand account holds ${has} USDC; the bounty needs ${cents / 100}`);
@@ -318,7 +423,15 @@ export function bountyRoutes({ dataDir, need, isG, isC, track, noJudge }) {
       const judge = judgeKey().publicKey();
       const payload = bountyEscrow({ id, terms: { goal_m, t_start, t_end }, rewardCents, max, brand: q.brand, name, judge, approver: approverKey().publicKey(), nonce: `n${Date.now()}` });
       const b = { id, status: "draft", brand: q.brand, name, logo, description, goal_m, t_start, t_end, rewardCents, max, eventId, engagementId: payload.engagementId, created: stamp(), participants: [] };
+      if (mode !== "total") b.mode = mode;
+      if (time_s) { b.time_s = time_s; b.vmax10 = vmax10; }
+      if (q.accent) b.accent = q.accent.toLowerCase();
       const r = await call("POST", "/deployer/single-release", payload);
+      if (image) {
+        mkdirSync(join(dataDir, "bounty-logos"), { recursive: true });
+        b.logoFile = `${id}.${image.ext}`;
+        writeFileSync(join(dataDir, "bounty-logos", b.logoFile), image.bytes);
+      }
       store.bounties[id] = b;
       save();
       return { id, unsignedTransaction: r.unsignedTransaction, engagementId: payload.engagementId };
@@ -383,11 +496,13 @@ export function bountyRoutes({ dataDir, need, isG, isC, track, noJudge }) {
       const c = await readChallenge(challengeId, judgeKey().publicKey());
       need(c.runner === runner, "that challenge belongs to another runner");
       need(c.escrow === `bounty:${b.id}`, "that challenge was not opened for this bounty");
-      need(c.goal_m === b.goal_m && c.t_start === b.t_start && c.t_end === b.t_end && c.vmax10 === VMAX10, "that challenge's terms are not the bounty's");
+      need(c.goal_m === b.goal_m && c.vmax10 === termsOf(b).vmax10 && (modeOf(b) === "tt" ? ttFits(b, c) : c.t_start === b.t_start && c.t_end === b.t_end), "that challenge's terms are not the bounty's");
+      if (modeOf(b) === "tt" && p?.challengeId && !p.metAt) need(nowS() > (p.attemptEnd ?? 0), "your attempt is still running: prove it, or wait until its clock stops");
       if (!p) { p = { runner, joined: stamp() }; b.participants.push(p); }
       p.challengeId = challengeId;
       p.via = "bounty";
-      if (c.met) p.metAt = stamp();
+      if (modeOf(b) === "tt") p.attemptEnd = c.t_end; // a time trial: one attempt at a time, a new one after the clock stops
+      if (completes(b, p, c)) p.metAt = stamp();
       track(challengeId, { escrow: c.escrow, runner, bounty: b.id });
       save();
       return pub(b);
@@ -396,6 +511,15 @@ export function bountyRoutes({ dataDir, need, isG, isC, track, noJudge }) {
 
   /** /b/<id> and /b/new: web/dist/bounty.html with Open Graph tags and a #boot JSON. */
   function route(req, res, url, { root, publicUrl, registry }) {
+    if (req.method === "GET" && url.pathname === "/api/bounties/logo") {
+      const b = store.bounties[Number(url.searchParams.get("id"))];
+      const file = b?.logoFile && join(dataDir, "bounty-logos", b.logoFile);
+      if (!file || !existsSync(file)) { res.writeHead(404).end("no logo"); return true; }
+      // only PNG or JPEG bytes ever reach this folder (checkLogoImage); nosniff keeps browsers from guessing otherwise
+      res.writeHead(200, { "Content-Type": b.logoFile.endsWith(".png") ? "image/png" : "image/jpeg", "Cache-Control": "public, max-age=86400", "X-Content-Type-Options": "nosniff", "Content-Security-Policy": "default-src 'none'; sandbox" })
+        .end(readFileSync(file));
+      return true;
+    }
     const m = req.method === "GET" && /^\/b\/(new|\d{1,9})\/?$/.exec(url.pathname);
     if (!m) return false;
     const file = join(root, "web/dist/bounty.html");
@@ -431,6 +555,7 @@ export function og(b) {
   const fin = finishersOf(b).length, left = Math.max(0, b.max - fin);
   const state = b.status === "settled" ? `Liquidada: ${Math.min(fin, b.max)} corredor${Math.min(fin, b.max) === 1 ? "" : "es"} cobraron.`
     : nowS() > b.t_end ? "Terminó: se liquida sola en Stellar." : `Quedan ${left} cupo${left === 1 ? "" : "s"}.`;
-  const desc = `${b.name} paga ${usdEs(reward(b))} USDC a cada uno de los primeros ${b.max} corredores que prueben ${kmEs(b.goal_m)} km entre el ${day(b.t_start)} y el ${day(b.t_end)}. ${state} Únete con Varial; cada km se prueba con conocimiento cero en Stellar.`;
+  const how = modeOf(b) === "single" ? " en una sola carrera" : modeOf(b) === "tt" ? ` en menos de ${Math.round((b.time_s ?? 0) / 60)} min` : "";
+  const desc = `${b.name} paga ${usdEs(reward(b))} USDC a cada uno de los primeros ${b.max} corredores que prueben ${kmEs(b.goal_m)} km${how} entre el ${day(b.t_start)} y el ${day(b.t_end)}. ${state} Únete con Varial; cada km se prueba con conocimiento cero en Stellar.`;
   return { title, desc };
 }

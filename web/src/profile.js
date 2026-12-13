@@ -102,10 +102,13 @@ export async function renderProfile(ctx, { fresh = false } = {}) {
   if (!box) return;
   box.hidden = false;
   const me = ctx.me;
-  $("pfName").textContent = ctx.stravaGet()?.athlete?.name ?? short(me);
+  // the name and the avatar (its initial) open the runner passport
+  const setName = (n) => { $("pfName").textContent = n; $("pfAvatar").textContent = (n.includes("…") ? "★" : n.trim()[0] ?? "★").toUpperCase(); };
+  setName(ctx.stravaGet()?.athlete?.name ?? short(me));
   $("pfAddr").textContent = short(me);
-  $("pfPass").href = `/p/${me}`;
-  lookupName(me).then((n) => { if (n) $("pfName").textContent = n; });
+  $("pfPass").href = $("pfWho").href = `/p/${me}`;
+  $("pfWho").title = t("My passport");
+  lookupName(me).then((n) => { if (n) setName(n); });
   let p = passportCache?.address === me && !fresh ? passportCache : null;
   if (!p) {
     $("pfStats").innerHTML = '<div class="skeleton" style="height:58px;grid-column:1/-1"></div>';

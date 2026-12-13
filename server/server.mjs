@@ -17,13 +17,14 @@ import { sponsorRoutes } from "./sponsors.mjs";
 import { duelRoutes } from "./duels.mjs";
 import { backerRoutes } from "./backers.mjs";
 import { coachRoutes } from "./coach-ai.mjs";
-import { bountyFor, bountyRoutes, sawRun } from "./bounties.mjs";
+import { bountyFor, bountyRoutes, runProblem, sawRun } from "./bounties.mjs";
 import { rankingRoutes } from "./ranking.mjs";
 import { startTelegram } from "./telegram.mjs";
 import { agentRoutes } from "./agent.mjs";
 import { ceremonyRoutes } from "./ceremony.mjs";
 import { nameRoutes } from "./names.mjs";
 import { runnerRoutes } from "./runner.mjs";
+import { ticketRoutes } from "./tickets.mjs";
 import { challengeTag, checkGoal, goalLabel, SPORTS } from "../web/src/goals.js";
 
 const ROOT = new URL("..", import.meta.url).pathname;
@@ -210,12 +211,14 @@ const api = {
     need(Number.isInteger(id) && pub && proof, "id, public and proof required");
     need(/^[0-9a-f]{64}$/.test(pub.commit) && Number.isInteger(pub.meters) && ["a", "b", "c"].every((k) => /^[0-9a-f]+$/.test(proof[k] ?? "")), "malformed proof");
     need(pub.challenge === id, "this proof was made for another challenge");
+    const single = runProblem(id, pub.meters); // a "single run" bounty: a shorter run would only add up
+    need(!single, single);
     const kp = judgeKey();
     const tx = await submitTx(kp.publicKey(), id, pub, proof);
     tx.sign(kp);
     const r = await send(tx.toXDR());
     judgeSoon(id);
-    sawRun(id, r.value); // the order brand bounties pay in
+    sawRun(id, r.value, pub.meters); // the order brand bounties pay in, and each run's metres ("single run")
     recent = null;
     return { hash: r.hash, challenge: r.value };
   },
@@ -233,7 +236,7 @@ const api = {
 };
 
 // names: "vicente" instead of GDVX…, claimed with a signed challenge; SEP-2 federation both ways (server/names.mjs)
-const names = nameRoutes({ dataDir: DATA, publicUrl: PUBLIC_URL, Bad, serverKey: judgeKey });
+const names = nameRoutes({ dataDir: DATA, publicUrl: PUBLIC_URL, Bad, serverKey: judgeKey, tomlExtra: () => tix.toml() });
 Object.assign(api, names.api);
 // the runner passport (/p/<G...> and /api/passport): see passport.mjs
 const pass = passport({ db, view, source: () => judgeKey().publicKey(), dataDir: DATA, root: ROOT, publicUrl: PUBLIC_URL, Bad });
@@ -271,6 +274,9 @@ const bnty = bountyRoutes({
 Object.assign(api, bnty.api);
 const rank = rankingRoutes({ db, view, need });
 Object.assign(api, rank.api);
+// "Agregar a mi wallet": a challenge or event as a ticket asset in the runner's wallet (server/tickets.mjs)
+const tix = ticketRoutes({ dataDir: DATA, need, isG, db, view, publicUrl: PUBLIC_URL, homeDomain: process.env.TICKET_HOME_DOMAIN ?? env.TICKET_HOME_DOMAIN });
+Object.assign(api, tix.api);
 // Telegram bot @RunOrPayChileBot: wallet ↔ chat link, commands, notifications (server/telegram.mjs)
 startTelegram({ api, db, view, env, dataDir: DATA, publicUrl: PUBLIC_URL, need, isG, noJudge: NO_JUDGE });
 // AI agents (AgentPey, MCP clients): manifest at /.well-known/run-or-pay.json and /api/agent, MCP at /api/mcp;

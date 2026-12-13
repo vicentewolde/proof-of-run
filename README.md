@@ -405,6 +405,40 @@ session (`server/owner.mjs`).
   strips any metadata segment again, so no coordinates are published; the sha256 of the original is kept.
   `GET /api/photos?challenge=<id>` feeds the strip on `/c/<id>`.
 
+## Finding your way: top bar, Mi agenda, tickets in the wallet
+
+- **Navigation.** The app's nav has *Mi agenda*, *Mi pasaporte*, *Bounties de marcas* and *Ranking*; the profile's name
+  and avatar open the passport. Every other page (`/c`, `/p`, `/d`, `/e`, `/b`, `/r`, `/ceremonia`, `/empresas`) has a
+  slim bar under the header (`web/src/topbar.js`): "← Run or Pay", Ranking, and, when the browser already has a wallet
+  (`W.restore()`, no prompt), *Mi agenda* and *Mi pasaporte*.
+- **Mi agenda** (`web/src/agenda.js`): everything the address is in, from the APIs that already exist: its challenges
+  (as runner or witness), events (organized or joined), duels, bets (`GET /api/bets?bettor=`), sponsorships given
+  (`GET /api/sponsors?sponsor=`) and bounties (joined, or posted as a brand). Sorted by what is due first, with the
+  status, what comes next ("faltan 2 días y 6 km"), a link to each page and *Agregar al calendario* (an .ics made in the
+  browser, for one item or all). The next three show as a *Próximo* strip at the top of the home.
+- **Agregar a mi wallet** (`server/tickets.mjs`, `web/src/ticket-app.js`), testnet only: a challenge or an event as a
+  ticket in the runner's own wallet. Each one is a classic Stellar asset, `RUN<id>` for a challenge (`RUN11`) and
+  `EVT<id>` for an event (`EVT3`), issued by a key derived from the judge's secret (like the sponsors' approver), whose
+  `home_domain` is this server's host. The runner signs ONE transaction: `changeTrust` (limit 1) plus a payment of 1
+  unit from the issuer; the server checks it is exactly the transaction it prepared (same hash), adds the issuer's
+  signature and submits it. Only the runner of a challenge, or the organizer / an attendee of an event, can get one.
+  `/.well-known/stellar.toml` lists every ticket under `[[CURRENCIES]]` with a name ("Run or Pay · 70 km · 14–20 dic"),
+  a description and the app's icon. **Reserve:** each trustline keeps **0.5 XLM** of the runner's balance locked (Stellar's
+  base reserve) until the trustline is removed; the server checks there is room first. **Limit:** wallets read the
+  stellar.toml at `https://<home_domain>/.well-known/stellar.toml`, on port 443 and with no port in the domain; this
+  demo is served on `:10000` (Tailscale Funnel), so until the app answers on 443 (or `TICKET_HOME_DOMAIN` names a host
+  that serves the same file) a wallet shows the asset by its code (`RUN11`) and issuer, without the name and the icon.
+  LOBSTR has no testnet; on testnet the ticket shows in Varial and on stellar.expert.
+- **The event's place on a map** (`web/src/place-map.js`): in *New event*, search an address (Nominatim: 600 ms
+  debounce, `accept-language`, at most one request per second, answers cached, the browser's Referer identifies the
+  site) or tap the map to drop a pin (Leaflet, bundled, loaded only when a map is shown, OpenStreetMap tiles). Stored as
+  `geo: { lat, lon, address }` (`checkGeo` in `server/events.mjs`); the event page shows a small map with the pin, the
+  address, *Abrir en Google Maps* and *Cómo llegar*. The service worker only handles same-origin requests, so tiles and
+  Nominatim go straight to the network.
+- **A busy server.** GETs to the API are retried once after 1.5 s on 502/503/504 or a dropped connection, and the error
+  says the server did not answer in time instead of "HTTP 502" (`web/src/net.js`); POSTs are never retried (a proof or a
+  signed transaction may have gone through). The service worker never caches `/api` and keeps only 200 HTML pages.
+
 ## Sharing
 
 `web/src/social.js` `shareSheet({ url, title, text, story })`: WhatsApp, Telegram, X, Facebook, LinkedIn, copy link,
@@ -491,6 +525,20 @@ amount before the bounty opens and before it settles. Settlement, once the windo
   trustline gives the slot to the next one), never more than the escrow's balance;
 - the rest goes back to the brand, in the same dispute + resolve (one distribution per finisher plus the brand);
 - every finisher gets a bounty stamp (soulbound, kind 4) in their passport.
+
+**Goal modes** (`mode` on `POST /api/bounties`; an event bounty is always `total`):
+
+| Mode | The runner must… | How the judge enforces it |
+| --- | --- | --- |
+| `total` (Total en el periodo) | add up the distance in the window, any number of runs | the registry challenge is met |
+| `single` (En una sola carrera) | run the whole distance in ONE run | the registry adds runs up, so the judge looks at the proofs: `POST /api/runs` refuses a proof shorter than the goal on such a challenge (the proof dialog says so before), every relayed proof's metres (the public signal the contract verified) are kept per participant (`best_m`), and a challenge met over several proofs that did not go through the server is checked against the registry's `RunProven` events (metres per proof, read with the RPC cursor; testnet keeps about a week). Met without a single proof ≥ the goal: not a finisher, never paid |
+| `tt` (Contrarreloj) | run X km under a time | each runner opens their own window inside the bounty's when they start ("Empezar mi intento": the clock starts at the signature, `ttTerms`, as the app's time trial), with the pace limit raised for the target (`paceLimit`); proving the distance inside it proves the time. Another attempt once the last clock stopped. `completes()` checks the window's length and that it sits inside the bounty |
+
+**Branding**: the brand's name, a logo (PNG, SVG or JPG up to 300 KB) and an accent colour. The page draws the logo on a
+canvas (at most 256 px) and sends only its pixels as PNG (JPEG if too heavy), so an SVG's markup, and any script in
+it, never reaches the server; the server accepts only PNG or JPEG bytes (magic numbers, ≤ 130 KB), stores them in
+`DATA_DIR/bounty-logos/` and serves them at `GET /api/bounties/logo?id=` with `nosniff` and a sandbox CSP. The logo and
+the colour show on the bounty page, its card in the app and the app's list of open bounties.
 
 Trustless Work keeps 0.3% of each payout. API: `POST /api/bounties` (reserve + unsigned escrow), `POST
 /api/bounties/fund`, `POST /api/bounties/confirm`, `GET /api/bounties`, `GET /api/bounty?id=`, `POST
