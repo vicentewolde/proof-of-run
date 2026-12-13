@@ -15,6 +15,7 @@ import { mintStamp, stampsContract } from "./stamps.mjs";
 import { checkinSoon, eventFor, eventRoutes, serveEventPage } from "./events.mjs";
 import { sponsorRoutes } from "./sponsors.mjs";
 import { duelRoutes } from "./duels.mjs";
+import { backerRoutes } from "./backers.mjs";
 import { coachRoutes } from "./coach-ai.mjs";
 import { bountyFor, bountyRoutes, sawRun } from "./bounties.mjs";
 import { rankingRoutes } from "./ranking.mjs";
@@ -222,6 +223,9 @@ const duel = duelRoutes({
   track: (id, meta) => { db.challenges[id] = { ...meta, at: new Date().toISOString() }; save(); recent = null; },
 });
 Object.assign(api, duel.api);
+// back a runner: YES/NO bets between friends on a challenge, one escrow per bet, settled by the judge (server/backers.mjs)
+const bets = backerRoutes({ dataDir: DATA, need, isG, isC, noJudge: NO_JUDGE, known: (id) => Boolean(db.challenges[id] && !db.challenges[id].event) });
+Object.assign(api, bets.api);
 // AI coach: a day-by-day plan from Claude, from aggregated numbers only (server/coach-ai.mjs)
 Object.assign(api, coachRoutes({ Bad, key: () => process.env.ANTHROPIC_API_KEY || env.ANTHROPIC_API_KEY }));
 // brand bounties (server/bounties.mjs) and the public ranking (server/ranking.mjs)
@@ -254,6 +258,7 @@ async function judgeAll() {
   }
   await spon.settleAll().catch((e) => console.error("sponsors", e.message));
   await duel.settleAll().catch((e) => console.error("duels", e.message));
+  await bets.settleAll().catch((e) => console.error("bets", e.message));
   await bnty.settleAll().catch((e) => console.error("bounties", e.message));
 }
 /** A finisher stamp (kind 1) in the runner's passport once a challenge is met. */

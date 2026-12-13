@@ -100,6 +100,40 @@
 .cert-seal span { font: 700 .5rem/1.2 var(--mono); text-transform: uppercase; letter-spacing: .06em; color: var(--accent); }
 .cert-motto { margin-top: 10px; font: italic 400 1.05rem var(--display); letter-spacing: .12em; text-transform: uppercase; color: var(--accent); }
 
+/* ---------- back a runner: "¿Cumplirá?" (bets panel; reuses the sponsor panel's layout) ---------- */
+.sh-bets { --yes: var(--accent); --no: var(--bad); }
+.bet-toy { color: var(--warn); font-weight: 700; }
+.bet-pool { display: grid; gap: 8px; }
+.bet-pool p { margin: 0; }
+.bet-bar { display: flex; height: 26px; border-radius: 2px; overflow: hidden; background: var(--track); gap: 2px; }
+.bet-bar i { display: block; min-width: 4px; transition: width .4s; }
+.bet-bar .yes { background: var(--yes); box-shadow: 0 0 18px -4px rgb(57 255 20 / .6); }
+.bet-bar .no { background: var(--no); }
+.bet-legend { display: flex; justify-content: space-between; gap: 6px 16px; flex-wrap: wrap; font-size: .86rem; color: var(--muted); }
+.bet-legend .yes b { color: var(--yes); }
+.bet-legend .no { text-align: right; }
+.bet-legend .no b { color: var(--no); }
+.bet-result { font: italic 400 1.7rem/1.05 var(--display); letter-spacing: .02em; text-transform: uppercase; border-left: 3px solid var(--warn); padding: 6px 0 6px 12px; }
+.bet-result.win-yes { color: var(--yes); border-color: var(--yes); }
+.bet-result.win-no { color: var(--no); border-color: var(--no); }
+.bet-sides { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.bet-sides button { font: italic 400 1.5rem/1 var(--display); letter-spacing: .03em; text-transform: uppercase; padding: 12px 10px; border-radius: 2px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); cursor: pointer; }
+.bet-sides .yes:hover, .bet-sides .yes.on { border-color: var(--yes); }
+.bet-sides .no:hover, .bet-sides .no.on { border-color: var(--no); }
+.bet-sides .yes.on { background: var(--yes); color: var(--accent-ink); box-shadow: 0 0 18px -4px rgb(57 255 20 / .6); }
+.bet-sides .no.on { background: var(--no); color: var(--accent-ink); }
+.bet-live.side-no { color: var(--no); border-color: var(--no); }
+.bet-list { gap: 8px !important; }
+.bet-item { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; background: var(--soft); border-radius: 2px; padding: 10px 12px; border-left: 3px solid var(--yes); min-width: 0; }
+.bet-item.side-no { border-left-color: var(--no); }
+.bet-item a.mono { color: var(--ink); text-decoration: none; font-weight: 700; }
+.bet-item b { margin-left: auto; font-size: .9rem; }
+.bet-side { font: italic 400 1.1rem/1 var(--display); letter-spacing: .04em; color: var(--yes); min-width: 2.2em; }
+.side-no .bet-side { color: var(--no); }
+.bet-st { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
+.bet-st:empty { display: none; }
+.bet-st a { color: var(--muted); }
+
 @media (max-width: 860px) {
   .sh-grid, .sh-grid.has-cert { grid-template-columns: 1fr; }
   .has-cert .cert { order: -1; }

@@ -38,6 +38,7 @@ Run or Pay removes both:
 | Web app (`web/`) + server (`server/`) | Done: create a challenge in three wallet signatures, test USDC, prove a GPX in the browser (~10 s on a laptop), judge every 30 s; both endings run through the API (`server/flow.mjs`) |
 | Strava | Pick a run from Strava; the browser reads it straight from Strava, the server only swaps the OAuth code. New runs show up on each challenge. (Needs `STRAVA_CLIENT_ID` / `STRAVA_CLIENT_SECRET` in `.env`.) |
 | Sponsors per km (`server/sponsors.mjs`) | Done: pledge USDC per km to a cause from the challenge page; the judge pays the cause and returns the rest (see below) |
+| Back a runner (`server/backers.mjs`) | Done: "¿Cumplirá?", a YES/NO market between friends on the challenge page, one escrow per bet, winners split the losing side pro rata (see below) |
 | Countdown and reminders | Done: km left and km per day on each running card; "Add reminders to my calendar" downloads an .ics (deadline, evening before, halfway) made in the browser |
 | Witness inbox | Done: a banner when your wallet must settle a missed challenge as witness, and witness-only cards are tagged |
 | Weekly goals and streaks | Done: "Repeat for next week" prefills the form from the latest settled challenge; streak of met goals (`web/src/streak.js`) in the app and in `totals.streak` of the passport |
@@ -218,6 +219,54 @@ API: `POST /api/sponsors` (unsigned deploy), `POST /api/sponsors/fund` (unsigned
 (store it), `GET /api/sponsors?challenge=<id>` (the pledges) and `?challenges=1,2,3` (counts for the app's cards).
 On testnet: challenge #17, 15 km in 5 minutes, one 10.07 km run proven, a sponsor at 1 USDC/km up to 20. After the deadline the judge settled it: 10.07 USDC to the cause and 9.93 back to
 the sponsor (they received 10.04 and 9.90 after the 0.3% fee; resolve tx `ad464b1e…`). Tests: `node --test server/sponsors.test.mjs`.
+
+## Back a runner ("¿Cumplirá?")
+
+A small yes/no market on one challenge, between friends. **Testnet, play money: a game between friends.** On the
+public page `/c/<id>`, anyone puts 1, 5 or 10 USDC on **YES** (the runner meets the goal) or **NO**. The panel shows
+both pools as a bar, what 1 USDC on each side pays if it wins ("SÍ 12 USDC · paga ~1,4"), and a preview for your bet
+("Si cumple, tus 5 USDC vuelven como ~6,3 USDC"). Two Varial signatures: create your escrow, deposit. The runner may
+back themselves (YES) but never bet NO on themselves (refused by the server and greyed out on the page).
+
+**Betting closes** halfway through the challenge's window, or 24 h before the deadline if that comes first (a week:
+after 3.5 days; 36 h: 12 h in). For windows of 24 h or less only the half-window rule applies, or betting would close
+before it opens. The page says when.
+
+Each bet is its own Trustless Work single-release escrow (`betEscrow` in `escrow/tw.mjs`), engagementId
+`bet-<challengeId>-<yes|no>-<amount in cents>-<nonce>` (the nonce is when the server prepared it, so a bet prepared
+after the close is refused):
+
+| Role | Who |
+| --- | --- |
+| receiver, service provider | the bettor |
+| release signer, platform, dispute resolver | the judge |
+| approver | the second judge key also used by sponsors, duels and bounties (Trustless Work refuses a dispute opened by the dispute resolver) |
+
+**Settlement**, by the judge loop (`server/backers.mjs`), once the challenge is met (YES wins) or its deadline has
+passed by a minute (NO wins):
+
+- every winning bet is approved and released back to its bettor;
+- every losing bet is disputed and resolved with one distribution per winner, pro rata to what each winner bet
+  (floored to the cent; the leftover goes to the largest winner);
+- if nobody bet on the winning side, every losing bet is released back (a refund);
+- the set of bets is frozen at the first settlement: a bet confirmed later just goes back.
+
+So with 3 USDC on YES and 2 on NO, if the runner makes it, every 1 USDC on YES pays 1.67 (5 / 3). No fee beyond
+Trustless Work's 0.3%. After settlement the panel says "Ganó SÍ: cada 1 USDC pagó 1,7" and each bet shows
+Won / Lost / Refunded with its transaction. The app's challenge card shows "Apuestas: 12 USDC en SÍ · 5 en NO", and the
+Telegram bot tells the runner when someone bets YES on them ("🙌 GDVX…NJZ6 apostó 3 USDC a que cumples #27").
+
+API: `POST /api/bets {challengeId, bettor, side, amount}` (unsigned deploy), `POST /api/bets/fund {contractId, bettor}`
+(unsigned deposit), `POST /api/bets/confirm {contractId}` (store it), `GET /api/bets?challenge=<id>` (pools, `pays`
+per side, `closesAt`, `open`, the bets and, once settled, the result) and `?challenges=1,2,3` (pools per challenge,
+for the cards). Bets live in `DATA_DIR/backers.json`. Tests: `node --test server/backers.test.mjs`.
+
+On testnet: challenge #27, 1 km in a 12-minute window (betting closed after 6 minutes). run-testigo bet YES 3 USDC,
+run-club bet NO 2 USDC, and the runner's NO bet on themselves was refused. A 1.02 km run was proven, so YES won. After
+the deadline one settlement pass released the YES bet (approve `686c19b3…`, release `08e7382e…`: 2.991 USDC to
+run-testigo) and disputed and resolved the NO bet to the winner (dispute `e29c8894…`, resolve `99149664…`: 1.994 USDC
+to run-testigo). run-testigo ended +4.985 USDC (5 minus 0.3%) and run-club got nothing back.
+
 ## Club pools
 
 An event (a race or a social run shared by invite link) can carry a stake: the organizer picks 5, 10 or 20 USDC per
@@ -350,7 +399,8 @@ It answers in Spanish, or in English when the Telegram app is not in Spanish.
 
 Notifications, checked every 60 s: a run proven on your challenge (+X km, Y of Z), goal met, stake back in your
 wallet, deadline passed short of the goal, a missed challenge you must settle as witness, reminders 48 h and 12 h
-before a deadline with km left ("Te quedan 2 días y 6 km · ~3 km por día"), a new sponsor, your duel accepted or
+before a deadline with km left ("Te quedan 2 días y 6 km · ~3 km por día"), a new sponsor, someone betting YES on
+you, your duel accepted or
 settled, a new attendee at your event, and a new stamp. Each is a "fact" with a stable key (`met:12`, `r48:12`…)
 kept in a sent-log in `DATA_DIR/telegram.json`, so a restart never sends it twice and linking does not replay old
 news (only reminders and witness duty are sent on the first look).
@@ -441,7 +491,7 @@ contracts/  Soroban workspace: run-registry (v1, live), run-registry-v2 (ready),
 escrow/     Trustless Work escrow client, the judge, end-to-end script
 web/        the app (Vite, Varial wallet, snarkjs in the browser)
 server/     API that keeps the Trustless Work key, pays proof fees and runs the judge (and settles sponsors), AI coach, agent API + MCP
-server/     API that keeps the Trustless Work key, pays proof fees and runs the judge (and settles sponsors, duels, pools and bounties), ranking, AI coach
+server/     API that keeps the Trustless Work key, pays proof fees and runs the judge (and settles sponsors, bets, duels, pools and bounties), ranking, AI coach
 SPEC.md     plan and decisions (Spanish)
 ```
 

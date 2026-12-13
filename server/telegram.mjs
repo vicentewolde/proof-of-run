@@ -116,6 +116,10 @@ export function facts(addr, st, prev, now, lang, url) {
     for (const sp of st.sponsors?.[c.id] ?? []) add(`spon:${sp.contractId}`, es
       ? `🤝 ${short(sp.sponsor)} patrocina tu desafío ${name}: ${money(sp.ratePerKm, lang)} USDC por km para la causa, hasta ${money(sp.cap, lang)} USDC.${sp.note ? `\n«${esc(sp.note)}»` : ""}\n${cl(c.id)}`
       : `🤝 ${short(sp.sponsor)} sponsors your challenge ${name}: ${money(sp.ratePerKm, lang)} USDC per km to the cause, up to ${money(sp.cap, lang)} USDC.${sp.note ? `\n“${esc(sp.note)}”` : ""}\n${cl(c.id)}`);
+    // someone backs the runner: a YES bet on their challenge (their own bets and NO bets are not news)
+    for (const b of st.bets?.[c.id] ?? []) if (b.side === "yes" && b.bettor !== addr) add(`bet:${b.contractId}`, es
+      ? `🙌 ${short(b.bettor)} apostó ${money(b.amount, lang)} USDC a que cumples ${name}.\n${cl(c.id)}`
+      : `🙌 ${short(b.bettor)} bet ${money(b.amount, lang)} USDC that you make it on ${name}.\n${cl(c.id)}`);
   }
   for (const c of st.challenges ?? []) {
     if (c.witness !== addr || c.runner === addr || !c.disputed || c.resolved) continue;
@@ -337,9 +341,9 @@ export function createBot({ tg, file = null, url, botName = "RunOrPayChileBot", 
         const prev = store.snap[addr], first = !prev;
         let broken = failed.some((f) => f.runner === addr);
         const safe = (p) => p.catch(() => { broken = true; return []; });
-        const sponsors = {};
-        for (const c of all.filter((x) => x.runner === addr)) sponsors[c.id] = await safe(data.sponsors(c.id));
-        const st = { challenges: all, sponsors, duels: await safe(data.duels(addr)), events: await safe(data.events(addr)) };
+        const sponsors = {}, bets = {};
+        for (const c of all.filter((x) => x.runner === addr)) { sponsors[c.id] = await safe(data.sponsors(c.id)); bets[c.id] = data.bets ? await safe(data.bets(c.id)) : []; }
+        const st = { challenges: all, sponsors, bets,duels: await safe(data.duels(addr)), events: await safe(data.events(addr)) };
         // a first look with a failed read would log an incomplete baseline, and the rest would arrive later as news
         if (first && broken) continue;
         const sentKeys = new Set(Object.keys(store.sent).filter((k) => k.startsWith(`${addr}|`)).map((k) => k.slice(addr.length + 1)));
@@ -445,6 +449,7 @@ export function startTelegram({ api, db, view, env = {}, dataDir, publicUrl, nee
       return out;
     },
     sponsors: async (id) => (await api["GET /api/sponsors"]({}, q({ challenge: String(id) }))).sponsors ?? [],
+    bets: async (id) => (api["GET /api/bets"] ? (await api["GET /api/bets"]({}, q({ challenge: String(id) }))).bets : null) ?? [],
     duels: (addr) => api["GET /api/duels"]({}, q({ address: addr })),
     events: (addr) => api["GET /api/events"]({}, q({ address: addr })),
     passport: (addr) => api["GET /api/passport"]({}, q({ address: addr })),

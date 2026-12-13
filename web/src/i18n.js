@@ -431,6 +431,11 @@ const DYN = {
   // sponsors per km, on the challenge card
   "Sponsors: {n} · up to {max} USDC for the cause": "Patrocinadores: {n} · hasta {max} USDC para la causa",
   "Sponsors: {n} · {paid} USDC paid to the cause": "Patrocinadores: {n} · {paid} USDC pagados a la causa",
+  // back a runner (bets between friends), on the challenge card
+  "Bets: {y} USDC on YES · {n} on NO": "Apuestas: {y} USDC en SÍ · {n} en NO",
+  "Bets: {w} won · {y} USDC on YES · {n} on NO": "Apuestas: ganó {w} · {y} USDC en SÍ · {n} en NO",
+  "YES": "SÍ",
+  "NO": "NO",
   // club pool
   "pool": "pozo",
   "Pool": "Pozo",
