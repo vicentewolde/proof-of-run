@@ -4,6 +4,7 @@
 // snarkjs.zKey.contribute in a Web Worker (web/src/ceremony-worker.js), uploads the new key, and the server verifies
 // the whole chain before accepting it. The entropy never leaves this tab and is dropped right after.
 import "./style.css";
+import "./topbar.js"; // back to the app, "Mi agenda", "Mi pasaporte"
 import "./ceremony.css";
 import { registerSW } from "./pwa.js";
 registerSW();

@@ -5,6 +5,7 @@
 // window and the escrow string "bounty:<id>" (no stake). The runner proves runs in the app as usual.
 // /b/new: three Varial signatures for the brand: the Trustless Work escrow, the deposit (reward × runners), publish.
 import "./style.css";
+import "./topbar.js"; // back to the app, "Mi agenda", "Mi pasaporte"
 import { registerSW } from "./pwa.js";
 import { apiJson } from "./net.js";
 import "./share.css";

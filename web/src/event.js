@@ -4,6 +4,7 @@
 // A club-pool event (a stake per participant) takes three signatures: the runner's own Trustless Work escrow, the
 // deposit, and the registry challenge pointing at that escrow. After the event the judge settles the pool.
 import "./style.css";
+import "./topbar.js"; // back to the app, "Mi agenda", "Mi pasaporte"
 import "./share.css";
 import "./event.css";
 import * as W from "./wallet.js";

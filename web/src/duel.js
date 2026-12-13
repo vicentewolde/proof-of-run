@@ -2,6 +2,7 @@
 // in one line, "Accept with Varial" for whoever has the invite link (three signatures: B's escrow, B's stake, B's
 // registry challenge), and the result once the judge has settled both stakes.
 import "./style.css";
+import "./topbar.js"; // back to the app, "Mi agenda", "Mi pasaporte"
 import "./share.css";
 import "./duel.css";
 import * as W from "./wallet.js";
