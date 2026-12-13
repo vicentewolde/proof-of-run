@@ -196,6 +196,37 @@ export function parseBounty(engagementId) {
   return m ? { id: +m[1], goal_m: +m[2], t_start: +m[3], t_end: +m[4], rewardCents: +m[5], max: +m[6] } : null;
 }
 
+/**
+ * The escrow behind one bet on a challenge ("back a runner"): a friend puts <amount> USDC on YES (the runner meets the
+ * goal) or NO. The bettor is receiver and service provider. The judge holds release signer, platform and dispute
+ * resolver, and `approver` is the second judge key (Trustless Work does not let the dispute resolver open a dispute).
+ * When the challenge settles, a winning bet is approved and released back to its bettor, and a losing bet is disputed
+ * and resolved to the winners, pro rata; with nobody on the winning side, every bet is released back.
+ *
+ * The bet's terms are written into the engagementId (`bet-<challengeId>-<yes|no>-<amount in cents>-<nonce>`), and the
+ * nonce is the time the server prepared it (ms), so the server can refuse a bet prepared after betting closed.
+ */
+export function betEscrow({ challengeId, side, cents, bettor, judge, approver, nonce = Date.now() }) {
+  const amount = cents / 100, word = side === "yes" ? "YES (the runner meets the goal)" : "NO (the runner misses the goal)";
+  return {
+    signer: bettor,
+    engagementId: betId({ challengeId, side, cents }, nonce),
+    title: `Run or Pay bet: ${side.toUpperCase()} on challenge #${challengeId}`,
+    description: `A friendly bet of ${amount} USDC on ${word}, Run or Pay challenge #${challengeId} (testnet). When the challenge settles, winners get their bet back plus a pro-rata share of the losing side; with nobody on the winning side, every bet goes back.`,
+    roles: { approver, serviceProvider: bettor, platformAddress: judge, releaseSigner: judge, disputeResolver: judge, receiver: bettor },
+    amount,
+    platformFee: 0,
+    milestones: [{ description: `Bet ${side.toUpperCase()} on Run or Pay challenge #${challengeId}` }],
+    trustline: { symbol: "USDC", address: USDC.getIssuer() },
+  };
+}
+export const betId = ({ challengeId, side, cents }, nonce) => `bet-${challengeId}-${side}-${cents}-${nonce}`;
+/** The bet an engagementId commits to, or null. */
+export function parseBet(engagementId) {
+  const m = /^bet-(\d+)-(yes|no)-(\d+)-(\d+)$/.exec(engagementId ?? "");
+  return m ? { challengeId: +m[1], side: m[2], cents: +m[3], nonce: +m[4] } : null;
+}
+
 export async function deploy(payload, kp) {
   const r = await call("POST", "/deployer/single-release", payload);
   const sent = await signAndSend(r.unsignedTransaction, kp);

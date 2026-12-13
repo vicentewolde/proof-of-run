@@ -1,7 +1,7 @@
 // The public page of one challenge (/c/<id>): goal, progress, stake, and a finisher certificate once the goal is met.
 // The server fills in Open Graph tags and a #boot JSON (the challenge, cached 30 s); this script draws it and keeps
-// it fresh from /api/challenge. Only the "Sponsor this run" panel uses a wallet: Varial and the Stellar SDK are loaded
-// on demand, when a visitor sponsors or asks for test USDC.
+// it fresh from /api/challenge. Only the "¿Cumplirá?" (bets) and "Sponsor this run" panels use a wallet: Varial and the
+// Stellar SDK are loaded on demand, when a visitor bets, sponsors or asks for test USDC.
 import "./style.css";
 import "./share.css";
 import { challengeTag, goalLabel } from "./goals.js";
@@ -58,6 +58,25 @@ const T = {
     wrongNet: "Varial está en otra red. Abre Varial → Settings → Network → Testnet.", declined: "rechazaste la firma en Varial",
     fauWorking: "Preparando USDC de prueba…", fauDone: (n) => `Tienes ${n} USDC de prueba.`, fauFail: "No se pudo obtener USDC de prueba: ",
     you: "tú",
+    betKicker: "Respalda al corredor", betTitle: "¿Cumplirá?",
+    betLead: "Pon USDC a SÍ o a NO. Si gana tu lado, recuperas lo tuyo más una parte de lo que puso el otro lado, en proporción a tu apuesta.",
+    betToy: "Testnet, plata de prueba. Es un juego entre amigos.",
+    betYes: "Sí cumple", betNo: "No cumple", yes: "SÍ", no: "NO", betAmount: "Monto", betSide: "Tu apuesta",
+    betPays: (x) => `paga ~${x}`, betEmpty: "sin apuestas",
+    betPreview: (side, amt, got) => side === "yes" ? `Si cumple, tus ${amt} USDC vuelven como ~${got} USDC.` : `Si no cumple, tus ${amt} USDC vuelven como ~${got} USDC.`,
+    betCloses: (when) => `Las apuestas cierran a mitad del plazo, o 24 h antes del cierre si eso es antes: ${when}.`,
+    betBtn: "Apostar con Varial", betTwo: "Dos firmas: crear tu escrow y depositar. Cada apuesta es su propio escrow de Trustless Work; el juez lo liquida solo.",
+    betSign1: "Firma 1 de 2: crear el escrow…", betSign2: "Firma 2 de 2: depositar…", betSaving: "Guardando la apuesta…",
+    betDone: (side, n) => `¡Listo! Tus ${n} USDC están en ${side}.`, betFailed: "No se pudo apostar: ",
+    betLow: (have, n) => `Tienes ${have} USDC y la apuesta es de ${n}. Toma USDC de prueba primero.`,
+    betSelf: "El corredor no puede apostar en su contra (sí a su favor).",
+    betClosed: "Apuestas cerradas. Se liquidan solas cuando el desafío termina.",
+    betList: "Apuestas", betNone: "Nadie ha apostado todavía.",
+    betTotal: (n, y, no) => `${n} ${n === 1 ? "apuesta" : "apuestas"} · ${y} USDC en SÍ · ${no} en NO`,
+    betWon: (side, x) => `Ganó ${side}: cada 1 USDC pagó ${x}`,
+    betRefund: (side) => `Ganó ${side}, pero nadie le apostó: todas las apuestas volvieron.`,
+    betSettling: "Liquidando las apuestas en Stellar…",
+    k_won: "Ganó", k_lost: "Perdió", k_refund: "Devuelta", betGot: (n) => `+${n} USDC`,
   },
   en: {
     testnet: "Testnet", foot: "Run or Pay · Build Your Bridge · testnet only", source: "Source ↗", other: "ES", otherLang: "es",
@@ -106,6 +125,25 @@ const T = {
     wrongNet: "Varial is on another network. Open Varial → Settings → Network → Testnet.", declined: "you declined the signature in Varial",
     fauWorking: "Getting test USDC…", fauDone: (n) => `You have ${n} test USDC.`, fauFail: "Could not get test USDC: ",
     you: "you",
+    betKicker: "Back the runner", betTitle: "Will they make it?",
+    betLead: "Put USDC on YES or NO. If your side wins, you get yours back plus a share of what the other side put in, in proportion to your bet.",
+    betToy: "Testnet, play money. A game between friends.",
+    betYes: "Makes it", betNo: "Misses it", yes: "YES", no: "NO", betAmount: "Amount", betSide: "Your bet",
+    betPays: (x) => `pays ~${x}`, betEmpty: "no bets",
+    betPreview: (side, amt, got) => side === "yes" ? `If they make it, your ${amt} USDC come back as ~${got} USDC.` : `If they miss it, your ${amt} USDC come back as ~${got} USDC.`,
+    betCloses: (when) => `Betting closes halfway through the window, or 24 h before the deadline if that comes first: ${when}.`,
+    betBtn: "Bet with Varial", betTwo: "Two signatures: create your escrow, then deposit. Each bet is its own Trustless Work escrow; the judge settles it on its own.",
+    betSign1: "Signature 1 of 2: create the escrow…", betSign2: "Signature 2 of 2: deposit…", betSaving: "Saving the bet…",
+    betDone: (side, n) => `Done! Your ${n} USDC are on ${side}.`, betFailed: "Could not bet: ",
+    betLow: (have, n) => `You have ${have} USDC and the bet is ${n}. Get test USDC first.`,
+    betSelf: "The runner cannot bet against themselves (backing themselves is fine).",
+    betClosed: "Betting is closed. Bets settle on their own when the challenge ends.",
+    betList: "Bets", betNone: "No bets yet.",
+    betTotal: (n, y, no) => `${n} bet${n === 1 ? "" : "s"} · ${y} USDC on YES · ${no} on NO`,
+    betWon: (side, x) => `${side} won: every 1 USDC paid ${x}`,
+    betRefund: (side) => `${side} won, but nobody bet on it: every bet went back.`,
+    betSettling: "Settling the bets on Stellar…",
+    k_won: "Won", k_lost: "Lost", k_refund: "Refunded", betGot: (n) => `+${n} USDC`,
   },
 };
 const q = new URLSearchParams(location.search);
@@ -229,9 +267,11 @@ function draw(c) {
         <ol class="sh-steps">${t.how.map((x) => `<li>${esc(x)}</li>`).join("")}</ol>
       </aside>`}
     </div>
+    <section class="sh-spon sh-bets" id="bets" aria-live="polite"></section>
     <section class="sh-spon" id="spon" aria-live="polite"></section>
     ${actions()}`;
   wire();
+  drawBets();
   drawSpon();
 }
 
@@ -426,6 +466,132 @@ async function faucet() {
   drawSpon();
 }
 
+// ---------- back a runner: "¿Cumplirá?" ----------
+// Anyone puts USDC on YES (the runner meets the goal) or NO, in their own Trustless Work escrow (two Varial
+// signatures). When the challenge ends, winners get their bet back plus a pro-rata share of the losing side; with
+// nobody on the winning side, every bet goes back (server/backers.mjs). Testnet money, a game between friends.
+const bets = { info: null, side: "yes", amount: 5, busy: false, msg: "", err: "", ok: "" };
+const x1 = (n) => Number(n).toLocaleString(LOCALE, { maximumFractionDigits: 1 });
+const sideWord = (s) => (s === "yes" ? t.yes : t.no);
+/** What `amount` on `side` would come back as if that side wins (stake included, before Trustless Work's 0.3%). */
+function betPreview(info, side, amount) {
+  const mine = side === "yes" ? info?.yes ?? 0 : info?.no ?? 0, other = side === "yes" ? info?.no ?? 0 : info?.yes ?? 0;
+  return amount + (amount * other) / (mine + amount);
+}
+const whenFull = (s) => `${day(s)} ${hhmm(s)}`;
+
+async function loadBets() {
+  try { bets.info = await api(`/api/bets?challenge=${ID}`); } catch { /* the panel waits for the next refresh */ }
+  drawBets();
+}
+
+/** What one bettor got back across the settlement: their won bets plus their shares of the lost ones. */
+function gotBy(list, address) {
+  let n = 0;
+  for (const b of list) for (const d of b.settlement?.to ?? []) if (d.address === address) n += d.amount;
+  return n;
+}
+
+function betItem(b, list) {
+  const mine = spon.me && b.bettor === spon.me;
+  const s = b.settlement;
+  const st = s
+    ? `<span class="tag ${s.kind === "lost" ? "bad" : "ok"}">${esc(t[`k_${s.kind}`])}</span>${s.kind === "won" ? `<span class="hint">${esc(t.betGot(money(gotBy(list, b.bettor))))}</span>` : ""}<a class="hint" href="${EXPERT}/tx/${esc(s.tx)}" target="_blank" rel="noopener">Tx ↗</a>`
+    : "";
+  return `<li class="bet-item side-${b.side}">
+    <span class="bet-side">${esc(sideWord(b.side))}</span>
+    <a class="mono" href="${EXPERT}/account/${esc(b.bettor)}" target="_blank" rel="noopener">${esc(short(b.bettor))}</a>${mine ? ` <span class="hint">(${esc(t.you)})</span>` : ""}
+    <b>${money(b.amount)} USDC</b>
+    <span class="bet-st">${st}<a class="hint" href="${EXPERT}/contract/${esc(b.contractId)}" target="_blank" rel="noopener">${esc(t.escrow)}</a></span>
+  </li>`;
+}
+
+function drawBets() {
+  const box = $("bets");
+  if (!box) return;
+  const info = bets.info;
+  if (!info || (!info.tracked && !info.count)) { box.innerHTML = ""; return; }
+  const list = info.bets ?? [], m = info.market, total = info.yes + info.no;
+  const yPct = total ? (100 * info.yes) / total : 50;
+  const isRunner = spon.me && spon.me === info.runner;
+  const selfNo = isRunner && bets.side === "no";
+  const result = m
+    ? `<p class="bet-result ${m.refunded ? "" : `win-${m.winner}`}">${esc(m.refunded ? t.betRefund(sideWord(m.winner)) : m.paid ? t.betWon(sideWord(m.winner), x1(m.paid)) : t.betWon(sideWord(m.winner), "—"))}</p>${m.done ? "" : `<p class="hint">${esc(t.betSettling)}</p>`}`
+    : "";
+  const pays = (s) => (m ? "" : info.pays?.[s] ? ` · ${t.betPays(x1(info.pays[s]))}` : ` · ${t.betEmpty}`);
+  const form = info.open ? `<div class="spon-form bet-form">
+      <div class="field"><div class="field-l">${esc(t.betSide)}</div>
+        <div class="bet-sides" id="betSide">
+          <button type="button" data-side="yes" class="yes${bets.side === "yes" ? " on" : ""}">${esc(t.betYes)}</button>
+          <button type="button" data-side="no" class="no${bets.side === "no" ? " on" : ""}">${esc(t.betNo)}</button>
+        </div></div>
+      <div class="field"><div class="field-l">${esc(t.betAmount)}</div>
+        <div class="chips" id="betAmt">${(info.amounts ?? [1, 5, 10]).map((a) => `<button type="button" data-amt="${a}" class="${a === bets.amount ? "on" : ""}">${a} USDC</button>`).join("")}</div></div>
+      <p class="spon-live bet-live side-${bets.side}">${esc(t.betPreview(bets.side, money(bets.amount), x1(betPreview(info, bets.side, bets.amount))))}</p>
+      ${selfNo ? `<div class="errbox">${esc(t.betSelf)}</div>` : ""}
+      <div class="spon-btns">
+        <button class="btn primary" id="betBtn" type="button" ${bets.busy || selfNo ? "disabled" : ""}>${bets.busy ? `<span class="spin"></span> ${esc(bets.msg)}` : esc(t.betBtn)}</button>
+        <button class="btn link" id="betFaucet" type="button" ${bets.busy ? "disabled" : ""}>${esc(t.sponFaucet)}</button>
+      </div>
+      <p class="hint">${esc(t.betTwo)}</p>
+      ${bets.err && !selfNo ? `<div class="errbox">${esc(bets.err)}</div>` : ""}
+      ${bets.ok ? `<div class="note ok">${esc(bets.ok)}</div>` : ""}
+    </div>` : "";
+  box.innerHTML = `
+    <div class="spon-head">
+      <div><div class="kicker">${esc(t.betKicker)}</div><h2>${esc(t.betTitle)}</h2></div>
+      <p class="hint">${info.open ? esc(t.betLead) + " " : ""}<b class="bet-toy">${esc(t.betToy)}</b></p>
+    </div>
+    <div class="bet-pool">
+      <div class="bet-bar" role="img" aria-label="${esc(`${t.yes} ${money(info.yes)} USDC · ${t.no} ${money(info.no)} USDC`)}">
+        <i class="yes" style="width:${yPct}%"></i><i class="no" style="width:${100 - yPct}%"></i>
+      </div>
+      <div class="bet-legend">
+        <span class="yes"><b>${esc(t.yes)} ${money(info.yes)} USDC</b>${esc(pays("yes"))}</span>
+        <span class="no"><b>${esc(t.no)} ${money(info.no)} USDC</b>${esc(pays("no"))}</span>
+      </div>
+      ${result}
+      ${info.open && info.closesAt ? `<p class="hint">${esc(t.betCloses(whenFull(info.closesAt)))}</p>` : !m ? `<p class="hint">${esc(t.betClosed)}</p>` : ""}
+    </div>
+    <div class="spon-grid${info.open ? "" : " closed"}">
+      ${form}
+      <div class="spon-list">
+        <div class="field-l">${esc(t.betList)}</div>
+        ${list.length ? `<p class="spon-total">${esc(t.betTotal(list.length, money(info.yes), money(info.no)))}</p><ul class="bet-list">${list.map((b) => betItem(b, list)).join("")}</ul>` : `<p class="hint">${esc(t.betNone)}</p>`}
+      </div>
+    </div>`;
+  $("betSide")?.addEventListener("click", (e) => { const b = e.target.closest("[data-side]"); if (b) { bets.side = b.dataset.side; bets.err = ""; drawBets(); } });
+  $("betAmt")?.addEventListener("click", (e) => { const b = e.target.closest("[data-amt]"); if (b) { bets.amount = Number(b.dataset.amt); drawBets(); } });
+  $("betBtn")?.addEventListener("click", placeBet);
+  $("betFaucet")?.addEventListener("click", async () => { await faucet(); bets.ok = spon.ok; bets.err = spon.err; spon.ok = spon.err = ""; drawSpon(); drawBets(); });
+}
+
+const betStep = (msg) => { bets.msg = msg; drawBets(); };
+async function placeBet() {
+  if (bets.busy) return;
+  bets.busy = true; bets.err = ""; bets.ok = "";
+  const side = bets.side, amount = bets.amount;
+  try {
+    betStep(t.sponConnect);
+    const v = await wallet();
+    if (side === "no" && spon.me === bets.info?.runner) throw new Error(t.betSelf);
+    const have = await usdcOf(spon.me, bets.info?.usdc?.issuer);
+    if (have < amount) throw new Error(t.betLow(money(have), amount));
+    betStep(t.betSign1);
+    const dep = await api("/api/bets", { challengeId: ID, bettor: spon.me, side, amount });
+    const { contractId } = await api("/api/tw/send", { signedXdr: await sign(v, dep.unsignedTransaction) });
+    betStep(t.betSign2);
+    const f = await api("/api/bets/fund", { contractId, bettor: spon.me });
+    await api("/api/tw/send", { signedXdr: await sign(v, f.unsignedTransaction) });
+    betStep(t.betSaving);
+    await api("/api/bets/confirm", { contractId });
+    bets.ok = t.betDone(sideWord(side), money(amount));
+    bets.info = await api(`/api/bets?challenge=${ID}`).catch(() => bets.info);
+  } catch (e) { bets.err = t.betFailed + e.message; }
+  bets.busy = false;
+  drawBets();
+}
+
 // ---------- language ----------
 document.documentElement.lang = LANG;
 for (const el of document.querySelectorAll("[data-t]")) el.textContent = t[el.dataset.t];
@@ -441,12 +607,14 @@ async function load() {
   return j;
 }
 async function refresh() {
-  try { last = await load(); draw(last); loadSpon(); }
+  try { last = await load(); draw(last); loadSpon(); loadBets(); }
   catch (e) { if (!last) e.notFound ? message(t.notFound, t.notFoundText(ID)) : message(t.error.replace(/: $/, ""), e.message); }
 }
 if (!Number.isInteger(ID) || ID <= 0) message(t.notFound, t.notFoundText("?"));
 else {
-  if (last) { draw(last); loadSpon(); } else await refresh();
+  if (last) { draw(last); loadSpon(); loadBets(); } else await refresh();
   // keep a live challenge fresh while the page is open
   setInterval(() => { if (document.visibilityState === "visible" && last && !settled(last)) refresh(); }, 60_000);
+  // bets settle on their own schedule (the judge loop): keep the panel fresh until the market is done
+  setInterval(() => { if (document.visibilityState === "visible" && bets.info?.tracked && !bets.info.market?.done && !bets.busy) loadBets(); }, 30_000);
 }

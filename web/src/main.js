@@ -419,6 +419,7 @@ function card(c) {
     ${mine && isLatestSettled(c) ? repeatActs(c) : ""}
     ${canResolve ? `<div class="acts"><button class="btn primary" data-resolve="${c.id}">${t("Send the stake to {to}", { to })}</button></div>` : ""}
     <div class="spon-line" data-spon="${c.id}" hidden></div>
+    <div class="spon-line" data-bets="${c.id}" hidden></div>
     <div class="links"><span>#${c.id}</span><a href="/c/${c.id}" target="_blank" rel="noopener">${t("Share ↗")}</a><a href="${EXPERT}/contract/${c.escrow}" target="_blank" rel="noopener">Escrow ↗</a><a href="${EXPERT}/contract/${REGISTRY}" target="_blank" rel="noopener">${t("Run registry ↗")}</a></div>
   </article>`;
 }
@@ -490,6 +491,7 @@ async function refresh() {
     list.innerHTML = rows.map(card).join("");
     stravaNew();
     sponsorLines();
+    betLines();
     witnessInbox();
     streakBadge();
   } catch (e) {
@@ -510,6 +512,22 @@ async function sponsorLines() {
       el.hidden = false;
     }
   } catch { /* sponsors are a nice-to-have on the card */ }
+}
+
+/** "Bets: 12 USDC on YES · 5 on NO" on cards that friends bet on (one request for all cards; see server/backers.mjs). */
+async function betLines() {
+  const ids = rows.filter((c) => !c.event && !c.error).map((c) => c.id);
+  if (!ids.length) return;
+  try {
+    const sums = await api(`/api/bets?challenges=${ids.join(",")}`);
+    for (const [id, s] of Object.entries(sums)) {
+      const el = document.querySelector(`[data-bets="${id}"]`);
+      if (!el) continue;
+      const vars = { y: money(s.yes), n: money(s.no), w: s.winner === "yes" ? t("YES") : t("NO") };
+      el.innerHTML = `<a href="/c/${id}" target="_blank" rel="noopener">${t(s.winner ? "Bets: {w} won · {y} USDC on YES · {n} on NO" : "Bets: {y} USDC on YES · {n} on NO", vars)}</a>`;
+      el.hidden = false;
+    }
+  } catch { /* bets are a nice-to-have on the card */ }
 }
 
 async function resolve(id, btn) {

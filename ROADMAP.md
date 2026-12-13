@@ -54,7 +54,7 @@ Status of every idea on the list (Dec 12, 2026). ✅ live · 🛠 being built ·
 | 21 | Passkeys (Face ID, no extension) | 💡 |
 | 22 | Lighter proving key for phones | 💡 |
 | 23 | Mobile app with Apple Health / Google Fit | 💡 |
-| 24 | WhatsApp / Telegram bot | ✅ Telegram: [@RunOrPayChileBot](https://t.me/RunOrPayChileBot), link from the app, `/estado` `/pasaporte` `/eventos`, notifications (runs, goals, 48 h / 12 h reminders, witness, sponsors, duels, events, stamps). WhatsApp 💡 |
+| 24 | WhatsApp / Telegram bot | ✅ Telegram: [@RunOrPayChileBot](https://t.me/RunOrPayChileBot), link from the app, `/estado` `/pasaporte` `/eventos`, notifications (runs, goals, 48 h / 12 h reminders, witness, sponsors, YES bets, duels, events, stamps). WhatsApp 💡 |
 | 25 | Yield on stakes (Blend) | 💡 |
 | 26 | Mainnet with real USDC | 💡 |
 
@@ -66,5 +66,5 @@ Status of every idea on the list (Dec 12, 2026). ✅ live · 🛠 being built ·
 | 28 | Health insurance discounts with private proof of activity | ✅ page and flow on existing pieces ("≥ 40 km this month" as a challenge), marked as exploring; pilots pending |
 | 29 | Municipalities donate per km run by residents | ✅ page ("Santiago Corre") and flows on existing pieces (public events, sponsor per km, stamps); pilots pending |
 | 30 | Ranking | ✅ public ranking by km proven (week / month / all, per event): `/r` and the landing's "Ranking" tab, short addresses only. A private ZK rank (prove you are in the top 10% without revealing your km) stays 💡 |
-| 31 | People back a runner and share the win | 💡 |
+| 31 | People back a runner and share the win | ✅ "¿Cumplirá?" on `/c/<id>`: YES/NO bets between friends (testnet, play money), one Trustless Work escrow per bet, betting closes at half the window (or 24 h before the deadline), winners get their bet back plus a pro-rata share of the losing side, settled by the judge; card line and Telegram notice |
 | 32 | Same engine for bike, swim, steps, gym | ✅ bike and walk/hike (pace limit per sport, Strava types per sport). Swim, steps, gym 💡 |

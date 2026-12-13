@@ -174,3 +174,15 @@ test("notifications: no replay on the first look, then each new fact once", asyn
   const mine = Object.keys(bot.store.sent).map((k) => k.split("|")[1]).filter((k) => /:7(:|$)|CX/.test(k)).sort();
   assert.deepEqual(mine, ["met:7", "r48:7", "run:7:1", "run:7:2", "run:7:3", "spon:CX"]); // run:7:1 is the first look's baseline
 });
+
+test("someone backs the runner (YES bets only, not the runner's own)", () => {
+  const st = {
+    challenges: [ch({ t_end: NOW + 3 * 86400 })],
+    bets: { 7: [{ contractId: "CBETY", side: "yes", amount: 3, bettor: B }, { contractId: "CBETN", side: "no", amount: 2, bettor: B }, { contractId: "CBETA", side: "yes", amount: 1, bettor: A }] },
+  };
+  const prev = { ch: { 7: { runs: 1, proven_m: 4000 } } };
+  const l = facts(A, st, prev, NOW, "es", URL_);
+  assert.deepEqual(keys(l).filter((k) => k.startsWith("bet:")), ["bet:CBETY"]);
+  assert.match(l.find((f) => f.key === "bet:CBETY").text, /GBBB…BBBB apostó 3 USDC a que cumples #7\./);
+  assert.match(facts(A, st, prev, NOW, "en", URL_).find((f) => f.key === "bet:CBETY").text, /bet 3 USDC that you make it on #7/);
+});
