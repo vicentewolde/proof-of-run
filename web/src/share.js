@@ -19,6 +19,8 @@ const T = {
   es: {
     testnet: "Testnet", foot: "Run or Pay · Build Your Bridge · solo testnet", source: "Código ↗", other: "EN", otherLang: "en",
     challenge: "Desafío", by: "antes del", runner: "Corredor", witness: "Testigo",
+    phTitle: "Fotos de la carrera", phWhat: "¿Qué es esto? Fotos que el corredor agregó como evidencia extra. La hora de cada foto (EXIF) se compara con la ventana del desafío; la ubicación GPS se borró antes de subirla.",
+    phIn: "Dentro de la ventana", phOut: "Fuera de la ventana", phNoTime: "Sin hora en la foto", phTz: "hora local del teléfono", phGps: "GPS borrado", phSha: "sha256 del original",
     st_released: "Meta cumplida · depósito devuelto", st_resolved_cause: "No cumplida · depósito donado", st_resolved_pool: "No cumplida · depósito al fondo",
     st_disputed: "No cumplida · esperando al testigo", st_met: "Meta cumplida · liberando", st_passed: "Plazo vencido", st_running: "En curso",
     proven: "km probados", of: "de", stake: "En juego", runs: "Carreras", time: "Tiempo", ifMissed: "Si no cumple",
@@ -119,6 +121,8 @@ const T = {
   en: {
     testnet: "Testnet", foot: "Run or Pay · Build Your Bridge · testnet only", source: "Source ↗", other: "ES", otherLang: "es",
     challenge: "Challenge", by: "by", runner: "Runner", witness: "Witness",
+    phTitle: "Run photos", phWhat: "What is this? Photos the runner added as extra evidence. Each photo's time (EXIF) is compared with the challenge window; the GPS location was removed before upload.",
+    phIn: "Inside the window", phOut: "Outside the window", phNoTime: "No time in the photo", phTz: "phone's local time", phGps: "GPS removed", phSha: "sha256 of the original",
     st_released: "Met · stake returned", st_resolved_cause: "Missed · stake donated", st_resolved_pool: "Missed · stake to the pool",
     st_disputed: "Missed · waiting for witness", st_met: "Goal met · releasing", st_passed: "Deadline passed", st_running: "Running",
     proven: "km proven", of: "of", stake: "At stake", runs: "Runs", time: "Time", ifMissed: "If missed",
@@ -339,13 +343,34 @@ function draw(c) {
         <ol class="sh-steps">${t.how.map((x) => `<li>${esc(x)}</li>`).join("")}</ol>
       </aside>`}
     </div>
+    <section class="sh-spon sh-photos" id="photos" hidden></section>
     <section class="sh-spon sh-bets" id="bets" aria-live="polite"></section>
     <section class="sh-spon" id="spon" aria-live="polite"></section>
     ${actions()}`;
   wire();
   drawBets();
   drawSpon();
+  drawPhotos();
   fillNames($("main"));
+}
+
+// ---------- photos the runner attached (GET /api/photos?challenge=…, server/media.js; added from the passport) ----------
+let photos = null;
+async function loadPhotos() {
+  try { const r = await fetch(`/api/photos?challenge=${ID}`); if (r.ok) photos = (await r.json()).photos; } catch { /* no strip */ }
+  drawPhotos();
+}
+function drawPhotos() {
+  const box = $("photos");
+  if (!box || !photos?.length) return;
+  const when = (s) => new Date(s * 1000).toLocaleString(LOCALE, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }).replace(/\./g, "");
+  box.hidden = false;
+  box.innerHTML = `<div class="kicker">${esc(t.phTitle)}</div><p class="hint">${esc(t.phWhat)}</p>
+    <div class="sh-strip">${photos.map((p) => `<figure>
+      <a href="${esc(p.url)}" target="_blank" rel="noopener"><img src="${esc(p.url)}" alt="" loading="lazy"></a>
+      <figcaption>${p.takenAt == null ? `<span class="tag">${esc(t.phNoTime)}</span>` : `<span class="tag ${p.inWindow ? "ok" : "bad"}">${esc(p.inWindow ? t.phIn : t.phOut)}</span><span class="hint">${esc(when(p.takenAt))}${p.tzKnown ? "" : ` (${esc(t.phTz)})`}</span>`}
+        ${p.hadGps ? `<span class="hint">${esc(t.phGps)}</span>` : ""}<span class="hint mono" title="${esc(t.phSha)}: ${esc(p.originalSha256)}">${esc(p.originalSha256.slice(0, 12))}…</span></figcaption>
+    </figure>`).join("")}</div>`;
 }
 
 function actions(withCopy = true) {
@@ -827,6 +852,7 @@ async function refresh() {
 if (!Number.isInteger(ID) || ID <= 0) message(t.notFound, t.notFoundText("?"));
 else {
   if (last) { draw(last); loadSpon(); loadBets(); } else await refresh();
+  loadPhotos();
   // keep a live challenge fresh while the page is open
   setInterval(() => { if (document.visibilityState === "visible" && last && !settled(last)) refresh(); }, 60_000);
   // bets settle on their own schedule (the judge loop): keep the panel fresh until the market is done

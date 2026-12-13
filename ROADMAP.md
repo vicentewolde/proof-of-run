@@ -17,6 +17,7 @@ Status of every idea on the list (Dec 12, 2026). ✅ live · 🛠 being built ·
 | — | Finisher certificate in the style of Verning | ✅ |
 | — | Events: races and social runs, invite link, sign-up, attendance stamp | ✅ |
 | — | Runner passport (`/p/<address>`) with all stamps | ✅ |
+| — | Runner profile on the passport: photo, Strava history import (summary, no GPS), official race results checked against the organizer's page, organizer attestation, anchored on Stellar (stamp kind 5), run photos with EXIF time check | ✅ |
 
 ## Betting mechanics
 

@@ -207,3 +207,11 @@
   body { background: var(--bg) !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .sh-grid.has-cert { grid-template-columns: 1fr; max-width: 640px; margin: 0 auto; }
 }
+
+/* photos the runner attached to the challenge (share.js drawPhotos) */
+.sh-photos { display: grid; gap: 8px; }
+.sh-strip { display: flex; gap: 10px; overflow-x: auto; padding-bottom: 6px; scroll-snap-type: x mandatory; }
+.sh-strip figure { flex: 0 0 auto; width: 170px; margin: 0; display: grid; gap: 5px; scroll-snap-align: start; }
+.sh-strip img { width: 170px; height: 170px; object-fit: cover; border-radius: 2px; border: 1px solid var(--line); display: block; }
+.sh-strip figcaption { display: grid; gap: 3px; font-size: .74rem; }
+.sh-strip .tag { justify-self: start; white-space: normal; }

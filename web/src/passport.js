@@ -10,6 +10,7 @@ import { challengeTag } from "./goals.js";
 import * as W from "./wallet.js";
 import { claim, fillNames, forget, NAME_RULE, nameOf, who } from "./names.js";
 import { shareSheet } from "./social.js";
+import { createRunner } from "./passport-runner.js";
 registerSW();
 
 const EXPERT = "https://stellar.expert/explorer/testnet";
@@ -22,7 +23,7 @@ const T = {
     motto: "Tu esfuerzo es eterno", account: "Ver cuenta ↗",
     km: "km probados", met: "metas cumplidas", stamps: "sellos", events: "eventos", wonBack: "USDC recuperados", streak: "metas seguidas", donated: "USDC donados", toPool: "USDC al pozo",
     stampsTitle: "Sellos", stampsHint: "Cada sello es una meta probada en Stellar con conocimiento cero. La ruta nunca se reveló.",
-    finisher: "Finisher", event: "Evento", organizer: "Organizador", bounty: "Recompensa", onchain: "On-chain · NFT", verified: "Verificado · ZK",
+    finisher: "Finisher", event: "Evento", organizer: "Organizador", bounty: "Recompensa", result: "Resultado oficial", onchain: "On-chain · NFT", verified: "Verificado · ZK",
     ring: "Run or Pay · prueba ZK",
     running: "En curso", progress: (a, b) => `${a} de ${b} km`, slot: "Próximo sello", page: "Pág.",
     goal: "meta", challenge: "Desafío",
@@ -35,7 +36,7 @@ const T = {
     notFound: "Cuenta no válida", notFoundText: "Este link no tiene una cuenta de Stellar (G…).", error: "No se pudo cargar el pasaporte", contract: "Contrato de sellos ↗",
     nameTitle: "Elige tu nombre", nameChange: "Cambiar tu nombre", nameHint: (h) => `Así te ven en tus desafíos, apuestas y patrocinios, en vez de tu cuenta G…. Minúsculas, números, punto, guion o guion bajo; de 3 a 20. También sirve para recibir pagos en Stellar: nombre*${h}.`,
     nameSave: "Guardar con mi wallet", nameSaving: "Firma en tu wallet para probar que la cuenta es tuya…", nameSaved: (n) => `Listo: ahora eres ${n}.`, nameBad: "De 3 a 20: a–z, 0–9, punto, guion o guion bajo (empieza y termina con letra o número).", nameFail: "No se pudo guardar: ",
-    nameMine: "¿Es tu pasaporte? Conecta tu wallet para elegir tu nombre", nameOther: "Tu wallet conectada es otra cuenta: abre tu propio pasaporte para elegir tu nombre.",
+    nameMine: "¿Es tu pasaporte? Conecta tu wallet para editar tu perfil (nombre, foto, historial, resultados)", nameOther: "Tu wallet conectada es otra cuenta: abre tu propio pasaporte para editar tu perfil.",
     betsTitle: "Mis apuestas", betsTitleOther: "Apuestas", betsHint: "Cada apuesta de «¿Cumplirá?» de esta cuenta: el pozo de cada lado, lo que ganaría si el desafío terminara ahora, y lo que pagó al cerrarse.",
     betsWhere: "¿Dónde está la plata? Cada apuesta es un escrow de Trustless Work (un contrato en Stellar) a nombre de quien apostó: no aparece en el saldo de la wallet mientras está abierta. Al liquidarse, el juez la devuelve sola a la cuenta (con lo ganado). El link «Escrow» la muestra en Stellar Expert.",
     yes: "SÍ", no: "NO", bs_open: "Apuestas abiertas", bs_closed: "Cerradas · esperando el final", bs_settling: "Liquidando", bs_won: "Ganada", bs_lost: "Perdida", bs_refund: "Devuelta",
@@ -50,7 +51,7 @@ const T = {
     motto: "Your effort is forever", account: "See account ↗",
     km: "km proven", met: "goals met", stamps: "stamps", events: "events", wonBack: "USDC won back", streak: "goals in a row", donated: "USDC donated", toPool: "USDC to the pool",
     stampsTitle: "Stamps", stampsHint: "Each stamp is a goal proven on Stellar with zero knowledge. The route was never revealed.",
-    finisher: "Finisher", event: "Event", organizer: "Organizer", bounty: "Bounty", onchain: "On-chain · NFT", verified: "Verified · ZK",
+    finisher: "Finisher", event: "Event", organizer: "Organizer", bounty: "Bounty", result: "Official result", onchain: "On-chain · NFT", verified: "Verified · ZK",
     ring: "Run or Pay · ZK proof",
     running: "Running", progress: (a, b) => `${a} of ${b} km`, slot: "Next stamp", page: "P.",
     goal: "goal", challenge: "Challenge",
@@ -63,7 +64,7 @@ const T = {
     notFound: "Not a valid account", notFoundText: "This link has no Stellar account (G…) in it.", error: "Could not load the passport", contract: "Stamps contract ↗",
     nameTitle: "Choose your name", nameChange: "Change your name", nameHint: (h) => `This is how people see you on your challenges, bets and pledges, instead of your G… account. Lowercase letters, digits, dot, hyphen or underscore; 3 to 20. It also works to get paid on Stellar: name*${h}.`,
     nameSave: "Save with my wallet", nameSaving: "Sign in your wallet to prove the account is yours…", nameSaved: (n) => `Done: you are now ${n}.`, nameBad: "3 to 20: a–z, 0–9, dot, hyphen or underscore (start and end with a letter or digit).", nameFail: "Could not save: ",
-    nameMine: "Is this your passport? Connect your wallet to choose your name", nameOther: "Your connected wallet is another account: open your own passport to choose your name.",
+    nameMine: "Is this your passport? Connect your wallet to edit your profile (name, photo, history, results)", nameOther: "Your connected wallet is another account: open your own passport to edit your profile.",
     betsTitle: "My bets", betsTitleOther: "Bets", betsHint: "Every “Will they make it?” bet of this account: each side's pool, what it would get if the challenge ended now, and what it paid once settled.",
     betsWhere: "Where is the money? Each bet is a Trustless Work escrow (a contract on Stellar) in the bettor's name: it does not show in the wallet balance while it is open. When it settles, the judge sends it back to the account on its own (with any winnings). The “Escrow” link shows it on Stellar Expert.",
     yes: "YES", no: "NO", bs_open: "Betting open", bs_closed: "Closed · waiting for the end", bs_settling: "Settling", bs_won: "Won", bs_lost: "Lost", bs_refund: "Refunded",
@@ -138,7 +139,7 @@ function roundStamp(s, id) {
 }
 
 function rectStamp(s) {
-  const org = s.kind === "organizer", kindLabel = org ? t.organizer : s.kind === "bounty" ? t.bounty : t.event;
+  const org = s.kind === "organizer", kindLabel = org ? t.organizer : s.kind === "bounty" ? t.bounty : s.kind === "result" ? t.result : t.event;
   const title = clip(String(s.title ?? "").toUpperCase(), 22), big = clip(title, 16);
   const foot = [stampDate(s.date), s.place && !org ? clip(String(s.place).toUpperCase(), 14) : ""].filter(Boolean).join(" · ");
   return `<svg viewBox="0 0 240 170" class="pstamp-svg" role="img" aria-label="${esc(`${kindLabel} ${s.title ?? ""}`)}">
@@ -182,6 +183,8 @@ const emptySlot = () => `<div class="pstamp pslot" aria-hidden="true"><span clas
 
 // ---------- page ----------
 let passport = boot.passport ?? null;
+// photo, official results, best marks, Strava history, run photos (passport-runner.js, data from /api/runner)
+const runner = createRunner({ address: ADDRESS, lang: LANG });
 
 function mrz(p) {
   const pad = (s) => (s + "<".repeat(44)).slice(0, 44);
@@ -284,7 +287,10 @@ function actions(withCopy = true) {
 let drawnPer = 0;
 function draw(p) {
   drawnPer = innerWidth >= 900 ? 4 : innerWidth >= 560 ? 3 : 2;
-  $("main").innerHTML = `${FILTERS}${cover(p)}<div id="nameBox"></div>${stats(p)}${book(p)}${log(p)}<div id="betsBox"></div>${actions()}`;
+  const r = runner.slots;
+  $("main").innerHTML = `${FILTERS}${r.head}<div id="nameBox"></div>${r.org}${stats(p)}${r.results}${r.prs}${cover(p)}${book(p)}${r.hist}${log(p)}${r.photos}<div id="betsBox"></div>${actions()}`;
+  runner.setPassport(p);
+  runner.draw();
   wire();
   drawName();
   drawMyBets();
@@ -332,7 +338,7 @@ function drawName() {
   if (!nameUi.me) {
     box.innerHTML = `<p class="pp-name-ask"><button class="btn link" id="nameConnect" type="button">${esc(t.nameMine)}</button></p>`;
     $("nameConnect").addEventListener("click", async () => {
-      try { nameUi.me = await W.connect(undefined, { mode: W.remembered() ? "auto" : "signin" }); nameUi.err = ""; } catch (e) { nameUi.err = e.message; }
+      try { nameUi.me = await W.connect(undefined, { mode: W.remembered() ? "auto" : "signin" }); nameUi.err = ""; runner.setViewer(nameUi.me); } catch (e) { nameUi.err = e.message; }
       nameUi.cur = await nameOf(ADDRESS);
       drawName();
     });
@@ -426,7 +432,8 @@ if (!VALID) message(t.notFound, t.notFoundText);
 else {
   if (passport) draw(passport); else refresh();
   loadMyBets();
-  W.restore().then((a) => { if (a) { nameUi.me = a; nameOf(ADDRESS).then((n) => { nameUi.cur = n; drawName(); drawMyBets(); }); } }).catch(() => {});
+  runner.load();
+  W.restore().then((a) => { if (a) { nameUi.me = a; runner.setViewer(a); nameOf(ADDRESS).then((n) => { nameUi.cur = n; drawName(); drawMyBets(); }); } }).catch(() => {});
   // the empty slots fill whole rows, so redraw when the number of columns changes
   addEventListener("resize", () => { const per = innerWidth >= 900 ? 4 : innerWidth >= 560 ? 3 : 2; if (passport && per !== drawnPer) draw(passport); });
   setInterval(() => { if (document.visibilityState === "visible" && passport?.totals?.running) refresh(); }, 60_000);

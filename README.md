@@ -379,6 +379,32 @@ both signatures, the time bounds and that the nonce was not used before. Names: 
 
 Stored in `DATA_DIR/names.json`. Tests: `node --test server/names.test.mjs`.
 
+## Runner profile: photo, Strava history, official results, run photos
+
+The passport `/p/<address>` is also the runner's profile (`web/src/passport-runner.js`, `server/runner.mjs`). Only the
+account's own wallet can write: the first write signs a challenge (the names one, never submitted) and gets a 30-minute
+session (`server/owner.mjs`).
+
+- **Profile photo**: picked, cropped square and resized to 512 px in the browser, stored by the server.
+- **Strava history** ("Importar mi historial de Strava"): the browser pages through every past activity (200 per
+  request, counting requests against Strava's 100 per 15 minutes; it waits and resumes, even after closing the tab) and
+  sends a summary only: date, sport, distance, moving time, elevation, race flag, and best efforts for up to 40 races.
+  No GPS, no polylines. Shown as km per year, totals, races and PRs, labelled "Importado de Strava (no probado con ZK)".
+- **Official results** ("registros oficiales"): race, date, distance, chip time, bib and the organizer's results URL. The
+  server fetches the page behind an SSRF guard (`server/safe-fetch.mjs`: http/https on 80/443, every DNS answer public,
+  connects to the checked IP, 3 redirects, 8 s, 3 MB), keeps its sha256 and fetch time, and looks for the runner's name
+  and time on the same row (`server/match.mjs`). Status: verified automatically, link saved and pending (many results
+  sites are JavaScript apps), or verified by an organizer. Known organizers are listed in `DATA_DIR/organizers.json`
+  (seeded with a demo organizer, testnet key `rop-organizador-demo`); one confirms or rejects by signing a challenge
+  whose nonce names the result and its commitment. Once verified, the judge anchors the commitment (sha256 of a
+  canonical JSON of race, date, distance, time, bib, URL, page hash, fetch time, owner) in a memo-hash transaction and
+  mints a soulbound stamp of kind 5 whose `ref_id` is the commitment's first 48 bits. Each result has a proof link
+  `/p/<address>#r-<id>` with what was checked, when, how, and the on-chain anchor.
+- **Run photos**: on a challenge with a proven run (≤ 12, ≤ 1.5 MB each). EXIF is read in the browser (time taken,
+  whether GPS was there) and compared with the challenge window; the image is re-encoded through a canvas and the server
+  strips any metadata segment again, so no coordinates are published; the sha256 of the original is kept.
+  `GET /api/photos?challenge=<id>` feeds the strip on `/c/<id>`.
+
 ## Sharing
 
 `web/src/social.js` `shareSheet({ url, title, text, story })`: WhatsApp, Telegram, X, Facebook, LinkedIn, copy link,

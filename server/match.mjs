@@ -90,7 +90,9 @@ export function checkPage(rawText, { name, time }) {
     const near = times.find((x) => Math.abs(x.at - p) <= 400);
     if (near) { together = true; nameAt = p; timeAt = near.at; break; }
   }
-  const snippet = together ? text.slice(Math.max(0, Math.min(nameAt, timeAt) - 40), Math.max(nameAt, timeAt) + 60).trim() : null;
+  // a short quote of the row: from just before the first of the two to just after the second (≤ 240 characters)
+  const from = together ? Math.max(0, Math.min(nameAt, timeAt) - 30) : 0;
+  const snippet = together ? text.slice(from, Math.min(Math.max(nameAt, timeAt) + 40, from + 240)).trim() : null;
   return { nameFound: names.length > 0, timeFound: times.length > 0, together, verified: together, nameAt, timeAt, snippet };
 }
 
