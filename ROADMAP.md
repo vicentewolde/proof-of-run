@@ -1,6 +1,6 @@
 # Run or Pay · roadmap
 
-Status of every idea on the list (Dec 12, 2026). ✅ live · 🛠 being built · ⏳ next · 💡 later.
+Status of every idea on the list (Dec 13, 2026). ✅ live · 🛠 being built · ⏳ next · 💡 later.
 
 ## Before the hackathon video (Dec 16)
 
@@ -8,7 +8,7 @@ Status of every idea on the list (Dec 12, 2026). ✅ live · 🛠 being built ·
 |---|---|---|
 | 1 | Spanish and English (ES/EN switch) | ✅ |
 | 2 | Public challenge page to share (`/c/<id>`) with link previews | ✅ |
-| 3 | Contract refuses runs that overlap in time | ✅ on testnet v2, switch pending: the run's span in minutes is a public signal of `run_v2.circom`; registry v2 `CCSYOBW7…XSTOM` keeps the spans per challenge and refuses an overlap (error #6). See README "v2" and MIGRATION.md |
+| 3 | Contract refuses runs that overlap in time | ✅ live (registry v2): the run's span in minutes is a public signal of `run_v2.circom`; registry v2 `CB4FTAS7…6MNM` keeps the spans per challenge and refuses an overlap (error #6). The app warns before proving. Challenges opened before the switch stay on v1 |
 | 4 | Notify the witness when a challenge is missed | ✅ in-app inbox: banner "1 challenge to settle as a witness" jumps to the card; witness-only cards tagged |
 | 5 | Countdown and reminders ("2 days and 6 km left") | ✅ km left and km per day on each card (amber in the last 24 h); .ics with deadline, evening before and halfway |
 | 6 | Finisher badge on chain | ✅ soulbound stamps contract `CDN35M6Y…NCDM`, minted by the judge |
@@ -43,17 +43,17 @@ Status of every idea on the list (Dec 12, 2026). ✅ live · 🛠 being built ·
 
 | # | Idea | Status |
 |---|---|---|
-| 17 | Heart rate inside the proof | ✅ on testnet v2, switch pending: optional `min_hr` per challenge; the circuit checks the average heart rate of the used points, so a file without heart rate cannot meet it |
+| 17 | Heart rate inside the proof | ✅ live (registry v2): optional "Pulso mínimo" per challenge (off by default); the circuit checks the average heart rate of the used points, so a file without heart rate cannot meet it; the floor is part of the escrow's terms |
 | 18 | Signed watch data (Garmin, Apple) | 💡 |
 | 19 | No judge or witness: the contract settles by itself | 💡 |
-| 20 | Multi-party trusted setup ceremony | ✅ ceremony running on testnet for the v2 key: public page `/ceremonia`, anyone adds a phase-2 contribution from the browser (Web Worker), one at a time with a queue; the server verifies the whole chain (snarkjs zkey verify) before accepting it. Final beacon (a testnet ledger hash) and the switch to the ceremony key pending |
+| 20 | Multi-party trusted setup ceremony | ✅ running on testnet for the v2 key, restarted on the 256-point circuit (Dec 13): phase 1 is PSE's Perpetual Powers of Tau, phase 2 at `/ceremonia`, anyone contributes from the browser (Web Worker, ~15 s with the 45 MB key), the server verifies the whole chain. The app proves with contribution #0 until the close: `node server/ceremony-close.mjs all` applies a future testnet ledger's hash as the beacon, deploys registry v2 with the final key and switches new challenges to it (one command, MIGRATION.md). Close pending |
 
 ## Product
 
 | # | Idea | Status |
 |---|---|---|
 | 21 | Passkeys (Face ID, no extension) | ✅ partial: passkey-derived testnet account via WebAuthn PRF (`web/src/wallet.js`): "Entrar con passkey (Face ID / huella)" creates or signs in, HKDF of the PRF output → ed25519 seed kept only in memory, a normal G account funded with test USDC; every page (app, challenge, event, duel, bounty, ranking) signs through it. Smart wallets with Passkey Kit for mainnet 💡 |
-| 22 | Lighter proving key for phones | ✅ on testnet v2, switch pending: 28,299 constraints vs 77,017, key 22.3 MB vs 79.6 MB, a 10 km proof in ~2.2 s vs ~9.6 s in Node. v2 also counts whole decimetres per segment instead of whole metres (the sample 10 km run: 10,156 m vs 10,074 m in v1) |
+| 22 | Lighter proving key for phones | ✅ live (registry v2): 56,415 constraints vs 77,017, key 44.6 MB vs 79.6 MB, a 10 km proof in ~4.1 s vs ~9.6 s in Node (6.0 s vs 10.2 s in headless Chrome), same 256 points; v2 counts whole decimetres per segment (the sample 10 km run: 10,179 m vs 10,074 m in v1). An earlier 128-point v2 (22 MB) under-counted tight zig-zags and was dropped |
 | 23 | Mobile app with Apple Health / Google Fit | ✅ partial: installable PWA ("Instalar app", manifest and icons, iOS home-screen meta) with an offline shell (service worker: cached pages and hashed assets, a "Sin conexión" fallback, `/api` never cached), Web Share for challenge, event and duel links, phone polish at 360–390 px. A wallet on the phone itself: the passkey wallet (#21); Apple Health / Google Fit 💡 |
 | 24 | WhatsApp / Telegram bot | ✅ Telegram: [@RunOrPayChileBot](https://t.me/RunOrPayChileBot), link from the app, `/estado` `/pasaporte` `/eventos`, notifications (runs, goals, 48 h / 12 h reminders, witness, sponsors, YES bets, duels, events, stamps). WhatsApp 💡 |
 | — | Mi agenda: everything you are in, with dates, what is next and .ics; "Próximo" strip; a top bar to the passport on every page | ✅ |

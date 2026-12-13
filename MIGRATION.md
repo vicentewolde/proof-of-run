@@ -1,82 +1,75 @@
-# Switching the app from registry v1 to v2
+# Switching the app from registry v1 to v2 (done)
 
-Registry v2 (`contracts/contracts/run-registry-v2`, circuit `circuits/run_v2.circom`) is deployed on testnet at
-`CCSYOBW75U6TJZWBXNEZRVXCPBHJNW3KS2LPV4ONSQBHBFQTLU3XSTOM`, next to v1 (`CDEX6HMZ35POWVDAQH6IDALPEFQNIEPCPOI3FWCMS4JM5WV5GTVKY2UI`).
-The app, the server and the judge still use v1. What v2 adds and the measurements are in the README ("v2 (ready,
-not switched)").
+**Status (Dec 13): switched.** New challenges open in registry v2 and are proven with `circuits/run_v2.circom`;
+challenges opened before the switch stay in v1 and keep proving with `run.circom` until they are settled. Both
+registries are read everywhere (app, judge, bounties, events, duels, pools, sponsors, bets, stamps, tickets,
+Telegram, the public pages and the ranking).
 
-The first v2 instance (`CDUBP77QSDU5YH2UEZSPF5PBESAUUKWITICW3KSSWVOYUTLCQG4ITQ36`) was for the earlier v2 circuit that
-counted whole metres per segment; it only holds e2e challenges and is superseded. The circuit now counts whole
-decimetres per segment (the public `meters` and `goal_m` are still metres, so the contract code is unchanged); its key
-and verifying key are new, hence the new instance, deployed by `corre-juez` with
+| | Registry | Circuit | App ids |
+| --- | --- | --- | --- |
+| v1 | `CDEX6HMZ35POWVDAQH6IDALPEFQNIEPCPOI3FWCMS4JM5WV5GTVKY2UI` | `run.circom`, 256 points, whole metres | as on chain: 1, 2, … 33 |
+| v2 | `CB4FTAS7YDNDCQADSDWQCF2MXYPDFHJF47BDUT2C7LIKHMQS4BBA6MNM` | `run_v2.circom`, 256 points, decimetres, run span, optional heart-rate floor; key = the ceremony's contribution #0 | 1000000 + id on chain: 1000001, 1000002, … |
+| v2 final (after the ceremony closes) | deployed by `server/ceremony-close.mjs deploy` | same circuit, the ceremony's final key | 2000000 + id on chain |
+
+Earlier v2 instances (`CDUBP77Q…ITQ36`, whole-metre circuit; `CCSYOBW7…XSTOM`, 128-point decimetre circuit) only hold
+e2e challenges and are not read by the app.
+
+## The id scheme
+
+Every registry numbers its challenges 1, 2, 3… on chain, so ids collide across registries. The app gives each
+registry a range (`web/src/contracts.js`): **app id = base + id on chain**, base 0 for v1 (so v1 ids, e.g. #11, do
+not change), 1000000 for v2, 2000000 for the v2 instance with the final key. `/c/<id>`, `server/data`, stamps
+(`refId`), tickets (`RUN1000005`), Telegram and every API use the app id; `registryOf(id)` and `chainId(id)` give the
+contract and the id on chain. Only the contract calls and the proof (the circuit's `challenge` input) use the id on
+chain. `web/src/registry.js` does the routing: `readChallenge`, `readSpans` and `submitTx` take an app id, `openTx`
+opens in the CURRENT registry, and `send` returns the app id for an `open`.
+
+## What was done (the steps this file listed)
+
+1. **Proving key.** v2 went back to 256 points (128 under-counted tight zig-zags), recompiled (56,415 constraints),
+   phase 1 is now PSE's Perpetual Powers of Tau (`ppot_0080_17.ptau`), phase 2 the single-party contribution that is
+   the ceremony's #0 (`run_v2.zkey`, 44.6 MB, sha256 `1eadd700…`). Registry v2 was deployed with its verifying key
+   (`contracts/vk_v2.json`, tx `768b577e…`). The ceremony restarted on the new circuit with that key as #0. The
+   final key (beacon) is a separate, single command: see "Closing the ceremony" below.
+2. **Registry constants**: `web/src/contracts.js` (`REGISTRIES`, `CURRENT`); `REGISTRY` is the current one,
+   `REGISTRY_V1` stays for v1. Error #6 ("this run overlaps in time with a run already counted") is in `REGISTRY_ERRORS`.
+3. **Server**: serves `/zk/run.*` (v1) and `/zk/<key>/run.wasm`, `/zk/<key>/run.zkey?v=<sha>` (each v2 registry's own
+   key); `GET /api/config` lists the registries and their prover files; `POST /api/runs` checks `startMin`/`endMin`
+   for v2 and that the proof's challenge is the id on chain; `GET /api/spans?id=` lists a v2 challenge's counted spans.
+4. **Browser prover** (`web/src/main.js`): picks the circuit and key from the challenge's registry, warns before
+   proving when the file has no / too low heart rate or overlaps a counted run; Cache Storage `run-or-pay-zk-v2`
+   for v2 keys (one per registry key, a stale one is dropped), served by the service worker.
+5. **Opening a challenge**: "Pulso mínimo (opcional)" under Advanced in the form, off by default; `openTx` sends `min_hr`.
+6. **Escrow terms and the judge**: the engagementId carries `-h<min_hr>` when the floor is on
+   (`rop-<goal>-<start>-<end>-<vmax10>-h140-<nonce>`); the server and `escrow/judge.mjs` refuse a challenge whose
+   floor differs from the stake's.
+7. **Re-prove**: nothing migrated on chain. A run proven for v1 is proven again to count in a v2 challenge.
+8. Tested: `witness-test-v2.mjs`, `cargo test -p run-registry-v2` (7), `escrow` `node --test` (6), `server/e2e-v2.mjs`
+   on the new contract, `server/flow.mjs met` (v2: a 15 km goal, the same run refused #3, another file of the same
+   hours refused #6, a second run meets it, the judge releases) and `server/flow.mjs v1`, all with a fresh friendbot
+   account; headless Chrome proving v2 and v1 challenges and the heart-rate and overlap warnings.
+
+## Closing the ceremony and switching to the final key (one command)
 
 ```bash
-cd contracts && stellar contract build --package run-registry-v2
-node -e 'import("../circuits/encode.mjs").then(({encodeVk})=>console.log(JSON.stringify(encodeVk(require("../circuits/build_v2/vkey.json")))))' > /tmp/vk.json
-stellar contract deploy --wasm target/wasm32v1-none/release/run_registry_v2.wasm --source-account corre-juez \
-  --network testnet -- --vk-file-path /tmp/vk.json
+node server/ceremony-close.mjs status              # the chain so far
+node server/ceremony-close.mjs all --ahead 60      # announces a FUTURE testnet ledger (~5 min ahead), waits for it,
+                                                   # applies its hash as the beacon, checks the final key, deploys
+                                                   # registry v2 with it, adds "v2f" to web/src/contracts.js as
+                                                   # CURRENT and rebuilds the web app
+systemctl --user restart run-or-pay
+git add web/src/contracts.js circuits/build_v2/vkey_final.json contracts/vk_v2_final.json && git commit
 ```
 
-## What changes in the interface
-
-| | v1 | v2 |
-| --- | --- | --- |
-| `open` | `(runner, goal_m, t_start, t_end, vmax10, escrow)` | `(runner, goal_m, t_start, t_end, vmax10, min_hr, escrow)`; `min_hr` 0..255, 0 = no floor |
-| `submit` | `(id, commit, meters, proof)` | `(id, commit, meters, start_min, end_min, proof)` |
-| `Challenge` | ... | adds `min_hr` |
-| new | | `spans(id)`: the `[start_min, end_min)` of every counted run; `Error::Overlaps` = 6 |
-| Circuit input | `circuitInput` (`circuits/gpx.mjs`), 256 points, whole metres per segment | `circuitInputV2` (`circuits/gpx_v2.mjs`), 128 points, whole decimetres per segment (public meters stay metres), `minHr`, heart rate per point |
-| Public signals | `encodePublic` (7) | `encodePublicV2` (10): commit, meters, startMin, endMin, goal, tStart, tEnd, vmax10, minHr, challenge |
-| Prover files | `build/run_js/run.wasm`, `build/run.zkey` (79.6 MB) | `build_v2/run_v2_js/run_v2.wasm`, `build_v2/run_v2.zkey` (22.3 MB) |
-| Client | `web/src/registry.js` | `web/src/registry-v2.js` (`openTxV2`, `submitTxV2`, `readChallengeV2`, `readSpansV2`, `explainV2`) |
-
-A proof for one registry never verifies in the other (different keys, different public signals).
-
-## Steps
-
-1. **Proving key: the ceremony's final key.** The single-party `circuits/build_v2/run_v2.zkey` (sha256
-   `7ba02fbdb13d45d12c2262a544e9ff9047da051c4bf7d484557b8b305c7b66ad`) is only the ceremony's starting point (#0).
-   Close the ceremony (`POST /api/ceremony/beacon` with a testnet ledger closed after the last contribution, README
-   "Ceremony"), check it with `node circuits/ceremony-check-final.mjs final.zkey final_vkey.json`, then:
-   - copy `DATA_DIR/ceremony/final.zkey` to `circuits/build_v2/run_v2.zkey` and `final.vkey.json` to
-     `circuits/build_v2/vkey.json`. Commit the vkey; publish the zkey as a release asset next to `run.zkey` with the
-     sha256 that `/api/ceremony` reports, and add its download to "Run it yourself" (it is not in git, like v1's).
-   - **Deploy registry v2 again.** Its verifying key is passed to the constructor (`__constructor(env, vk)`) and
-     stored with no way to change it, so the deployed `CCSYOBW7…XSTOM` only accepts proofs from the single-party key.
-     Regenerate the test fixtures from the new key (`node circuits/fixture-rs-v2.mjs`), run
-     `cargo test -p run-registry-v2`, deploy a new instance with the new vk (`encodeVk(vkey.json)`) and use **its**
-     id as the v2 id in the steps below; update the README's v2 table. The old v2 instance only holds the e2e
-     challenges and can stay as it is.
-   - Rerun `node server/e2e-v2.mjs` against the new contract.
-2. **Registry constant.** In `web/src/registry.js` set `REGISTRY` to the v2 id and give `openTx` / `submitTx` the v2
-   arguments (or re-export them from `registry-v2.js`), add `6: "this run overlaps in time with a run already
-   counted"` to `REGISTRY_ERRORS`. Every module that imports `REGISTRY` (`server/server.mjs`, `duels.mjs`,
-   `bounties.mjs`, `events.mjs`, `pool.mjs`, `sponsors.mjs`, `stamps.mjs`, `passport.mjs`, the web pages) then reads v2.
-   Keep the v1 id as `REGISTRY_V1` for challenges opened before the switch (below).
-3. **Server.** `server/server.mjs` serves the prover files: point `/zk/run.wasm` and `/zk/run.zkey` at the v2 files
-   (or add `/zk/run_v2.*` and keep the v1 routes for old challenges). In `POST /api/runs` accept and check
-   `pub.startMin` / `pub.endMin` (integers, `endMin > startMin`) and pass them to `submitTx`.
-4. **Browser prover.** `web/src/main.js` calls `circuitInput(pts, { goal, tStart, tEnd, vmax10, challenge })`: switch
-   to `circuitInputV2(pts, { ..., minHr: c.min_hr })` and `encodePublicV2`. Rename the Cache Storage entry
-   (`run-or-pay-zk-v1` -> `-v2`) so phones do not keep the old 80 MB key. Before proving, the app can already tell
-   the runner "this file has no heart rate" (`averageHr(pts) < c.min_hr`) or "overlaps a run you already counted"
-   (`spanMinutes(pts)` against `readSpansV2(id)`), instead of letting the proof or the contract fail.
-5. **Opening a challenge.** The form gets an optional "minimum average heart rate" (0 = off); `openTx` sends `min_hr`.
-6. **Escrow terms and the judge.** The terms written into the escrow's `engagementId` and compared by
-   `escrow/judge.mjs` (`goal_m`, `t_start`, `t_end`, `vmax10`) must also include `min_hr`, or a runner could point a
-   challenge without the floor at a stake that promised one. The judge's met check (`c.met`) is unchanged.
-7. **Re-prove.** Nothing to migrate on chain: v2 starts with no challenges. Runs already counted in v1 stay in v1.
-   A run proven for v1 must be proven again (new wasm and key) to count in a v2 challenge.
-8. Run `node circuits/witness-test-v2.mjs`, `cargo test -p run-registry-v2`, `node server/e2e-v2.mjs` and the app's
-   own flow (`server/flow.mjs`, `escrow/e2e.mjs`) against v2 before deploying the switch.
+`beacon` and `deploy` also run on their own. The final key is copied to `circuits/build_v2/run_v2_final.zkey` (not in
+git; publish it as a release asset with its sha256). Challenges opened in the #0 instance before the switch keep
+proving with `run_v2.zkey` against it, the same way v1 challenges keep v1.
 
 ## What happens to v1 challenges
 
 They keep working against v1: the v1 contract is not changed or paused, its challenges, counted runs, `met` flags and
-stamps stay where they are, and the judge settles their escrows by reading v1. During the transition the server
-needs to know which registry a challenge lives in (store `registry` next to each challenge in `server/data`, default
-v1 for the existing ones) and route reads, proofs (`run.wasm` / `run.zkey`) and submissions accordingly. Once the
-last v1 challenge is settled, the v1 routes and the 80 MB key can go.
+stamps stay where they are, the judge settles their escrows by reading v1, and they prove with `run.circom` and the
+80 MB `run.zkey`. Once the last v1 challenge is settled, the v1 routes and the 80 MB key can go.
 
 ## Why not upgrade v1 in place
 

@@ -30,12 +30,12 @@ Run or Pay removes both:
 
 | Piece | Status |
 | --- | --- |
-| ZK circuit (`circuits/run.circom`) | Done: 77,017 constraints, 256 GPS points, Groth16 over BN254 |
+| ZK circuit (`circuits/run_v2.circom`) | Done: 56,415 constraints, 256 GPS points, whole decimetres, the run's span (no overlapping runs) and an optional heart-rate floor, Groth16 over BN254. v1 (`run.circom`, 77,017 constraints, whole metres) stays for challenges opened before Dec 13 |
 | GPX to circuit input (`circuits/gpx.mjs`) | Done, no dependencies, same code in Node and the browser |
 | Soroban run registry (`contracts/contracts/run-registry`) | Done, 4 tests, deployed to testnet |
 | On-chain verification of a real 10.07 km run | Done ([contract on testnet](https://lab.stellar.org/r/testnet/contract/CDEX6HMZ35POWVDAQH6IDALPEFQNIEPCPOI3FWCMS4JM5WV5GTVKY2UI)) |
 | Trustless Work escrow + judge (`escrow/`) | Done: both endings run end to end on testnet (`node e2e.mjs`), 5 judge tests |
-| Web app (`web/`) + server (`server/`) | Done: create a challenge in three wallet signatures, test USDC, prove a GPX in the browser (~10 s on a laptop), judge every 30 s; both endings run through the API (`server/flow.mjs`) |
+| Web app (`web/`) + server (`server/`) | Done: create a challenge in three wallet signatures, test USDC, prove a GPX in the browser (~6 s on a laptop; 10 s for a v1 challenge), judge every 30 s; both endings run through the API (`server/flow.mjs`) |
 | Strava | Pick a run from Strava; the browser reads it straight from Strava, the server only swaps the OAuth code. New runs show up on each challenge. (Needs `STRAVA_CLIENT_ID` / `STRAVA_CLIENT_SECRET` in `.env`.) |
 | Sponsors per km (`server/sponsors.mjs`) | Done: pledge USDC per km to a cause from the challenge page; the judge pays the cause and returns the rest (see below) |
 | Back a runner (`server/backers.mjs`) | Done: "¿Cumplirá?", a YES/NO market between friends on the challenge page, one escrow per bet, winners split the losing side pro rata (see below) |
@@ -46,11 +46,12 @@ Run or Pay removes both:
 | Brand bounties (`server/bounties.mjs`) | Done: "Lucky Run Store pays 5 USDC to each of the first 10 runners who prove 21.1 km", one escrow per bounty, paid in order of completion by the judge (see below) |
 | Ranking (`server/ranking.mjs`) | Done: public ranking by km proven at `/r` and in the landing's "Ranking" tab (see below) |
 | Telegram bot (`server/telegram.mjs`) | Done: [@RunOrPayChileBot](https://t.me/RunOrPayChileBot) links to your wallet from the app; `/estado`, `/pasaporte`, `/eventos`, and notifications for runs, goals, deadlines, sponsors, duels, events and stamps (see below) |
-| Installable app (PWA) | Done: "Instalar app" on Android / desktop Chrome (the browser's install prompt) and a "Compartir → Agregar a pantalla de inicio" hint on iPhone; manifest and icons in `web/public/`. The service worker (`web/public/sw.js`) keeps hashed `/assets/*` cache-first and pages stale-while-revalidate, serves a "Sin conexión" page when offline, never caches `/api/*` or wallet / Stellar traffic, and reuses the proving key the app already keeps in Cache Storage (`run-or-pay-zk-v1`, never stored twice). Share buttons use the phone's share sheet (Web Share API) and copy elsewhere. Proving and signing still need the network and a wallet: on a phone that means passkeys (#21) |
+| Installable app (PWA) | Done: "Instalar app" on Android / desktop Chrome (the browser's install prompt) and a "Compartir → Agregar a pantalla de inicio" hint on iPhone; manifest and icons in `web/public/`. The service worker (`web/public/sw.js`) keeps hashed `/assets/*` cache-first and pages stale-while-revalidate, serves a "Sin conexión" page when offline, never caches `/api/*` or wallet / Stellar traffic, and reuses the proving keys the app already keeps in Cache Storage (`run-or-pay-zk-v2` for v2 keys, by `?v=<sha>`; `run-or-pay-zk-v1` for v1's; never stored twice). Share buttons use the phone's share sheet (Web Share API) and copy elsewhere. Proving and signing still need the network and a wallet: on a phone that means passkeys (#21) |
 | Passkey wallet (`web/src/wallet.js`) | Done for testnet: "Entrar con passkey (Face ID / huella)", no extension, so the app works on phones; a normal G account whose key is derived from the passkey with WebAuthn PRF (see below). Varial stays the default where it is installed. Smart wallets (Passkey Kit) for real money: later |
 
-Testnet run registry: `CDEX6HMZ35POWVDAQH6IDALPEFQNIEPCPOI3FWCMS4JM5WV5GTVKY2UI` (v2, deployed but not switched on:
-`CCSYOBW75U6TJZWBXNEZRVXCPBHJNW3KS2LPV4ONSQBHBFQTLU3XSTOM`, see [v2](#v2-ready-not-switched))
+Testnet run registries: new challenges open in **v2** `CB4FTAS7YDNDCQADSDWQCF2MXYPDFHJF47BDUT2C7LIKHMQS4BBA6MNM`
+(app ids 1000001…, see [v2](#v2-live-since-dec-13)); challenges opened before Dec 13 stay in **v1**
+`CDEX6HMZ35POWVDAQH6IDALPEFQNIEPCPOI3FWCMS4JM5WV5GTVKY2UI` (ids as on chain, e.g. #11).
 
 ## How the proof works
 
@@ -95,31 +96,35 @@ a registry challenge whose terms differ, so a runner cannot point an easier chal
 
 - The proof shows what the file says, not that the file is genuine. The pace limit and a human witness (a friend or
   the club, who resolves disputes) are the mitigations.
-- The trusted setup (`run.zkey`) is a single-party hackathon setup on top of a local powers-of-tau. The v2 key has an
-  open multi-party ceremony running ([Ceremony](#ceremony-open-trusted-setup-for-the-v2-key)), not switched on yet;
-  its phase 1 (the powers of tau) is still the local one, not a public ceremony like the Perpetual Powers of Tau.
+- The v2 key the app proves with today is the ceremony's contribution #0, a single-party setup on top of the public
+  Perpetual Powers of Tau. The open multi-party ceremony ([Ceremony](#ceremony-open-trusted-setup-for-the-v2-key))
+  takes contributions; when it closes (a future testnet ledger hash as the beacon) registry v2 is redeployed with the
+  final key and new challenges move to it. v1's `run.zkey` is a single-party setup on a local powers of tau.
 - The witness is trusted to resolve a failed challenge to the agreed cause or pool. In a club pool the server holds
   that role (the pool resolver key) and splits missed stakes only among runners the registry marks met.
-- The live registry (v1) refuses the same file twice, but not two different files that cover the same hours. Registry
-  v2 (below, deployed but not switched on yet) refuses overlapping runs per challenge.
+- Registry v2 refuses overlapping runs per challenge; v1 (challenges opened before Dec 13) refuses the same file
+  twice, but not two different files that cover the same hours.
 - Testnet only.
 
-## v2 (ready, not switched)
+## v2 (live since Dec 13)
 
-A second circuit and registry, deployed to testnet **next to** v1. The app still uses v1; switching is a few
-constants plus the new proving key (see [MIGRATION.md](MIGRATION.md)). v1 challenges keep working against v1.
+A second circuit and registry, deployed to testnet **next to** v1. New challenges open in v2; challenges opened
+before the switch stay in v1 and keep proving with v1's circuit and key until they are settled (the app reads both;
+how is in [MIGRATION.md](MIGRATION.md)).
 
-| | v1 (live) | v2 (ready) |
+| | v1 (challenges opened before Dec 13) | v2 (new challenges) |
 | --- | --- | --- |
 | Circuit | `circuits/run.circom` | `circuits/run_v2.circom` |
-| GPS points | 256 | 128 |
+| GPS points | 256 | 256 |
 | Distance per segment | whole metres | whole decimetres (the public total and goal stay in metres) |
-| Constraints (circom `--O2`) | 77,017 (75,741 wires) | 28,299 (27,658 wires) |
-| Proving key | `run.zkey` 79.6 MB | `run_v2.zkey` 22.3 MB (`circuits/build_v2/`, local, not in git) |
-| Proving the sample 10 km run, Node (16 threads) | 9.3 to 10.0 s | 2.2 to 2.3 s |
-| Same, headless Chrome (16 threads) | 9.5 to 9.7 s + 0.4 s to load the key | 2.4 s + 0.13 s to load the key (measured with the earlier whole-metre v2, same Node time) |
+| Constraints (circom `--O2`) | 77,017 (75,741 wires) | 56,415 (55,134 wires) |
+| Powers of tau (phase 1) | local, single party (`pot17_final.ptau`) | PSE's [Perpetual Powers of Tau](https://github.com/privacy-scaling-explorations/perpetualpowersoftau), `ppot_0080_17.ptau` |
+| Proving key | `run.zkey` 79.6 MB | `run_v2.zkey` 44.6 MB (`circuits/build_v2/`, local, not in git) |
+| Proving the sample 10 km run, Node (16 threads) | 9.3 to 10.0 s | 4.1 to 4.3 s (the zig-zag run below: 4.0 s) |
+| Same, headless Chrome (16 threads), from the app's prove dialog | 10.2 s | 5.5 to 6.0 s |
 | Public signals | commit, meters, goal, window, pace limit, challenge | the same plus the run's span in minutes and the heart-rate floor |
-| Registry on testnet | `CDEX6HMZ…KY2UI` | [`CCSYOBW75U6TJZWBXNEZRVXCPBHJNW3KS2LPV4ONSQBHBFQTLU3XSTOM`](https://lab.stellar.org/r/testnet/contract/CCSYOBW75U6TJZWBXNEZRVXCPBHJNW3KS2LPV4ONSQBHBFQTLU3XSTOM) |
+| Registry on testnet | `CDEX6HMZ…KY2UI` | [`CB4FTAS7YDNDCQADSDWQCF2MXYPDFHJF47BDUT2C7LIKHMQS4BBA6MNM`](https://lab.stellar.org/r/testnet/contract/CB4FTAS7YDNDCQADSDWQCF2MXYPDFHJF47BDUT2C7LIKHMQS4BBA6MNM) |
+| Challenge ids in the app | as on chain (#11) | 1000000 + the id on chain (#1000005) |
 
 What v2 adds:
 
@@ -128,69 +133,87 @@ What v2 adds:
   and last points it actually used (`t = 60·min + r`, `0 ≤ r < 60`, minutes range checked). The registry keeps the
   accepted spans per challenge (`spans(id)`) and refuses a run whose span overlaps one of them (`Error::Overlaps`,
   #6): two different files of the same hours no longer count twice. Only minutes leak, not seconds. Runs closer
-  than a minute apart share a minute and the second is refused.
-- **Heart-rate floor (#17).** A challenge may set `min_hr` (bpm, 0 = off). The circuit sums the heart rate of the
-  used points (0 when the GPX has none) and requires `hrSum ≥ minHr · n`, which is exactly "average rounded down
-  ≥ minHr" without a division. A car ride exported without heart rate cannot be proven against a floor. Like the
-  rest of the file, the heart rate is what the GPX says: it raises the bar for a casual cheat, not for someone who
-  edits the file.
-- **Lighter key (#22).** 128 points instead of 256 (the bound "meters ≤ pace limit × time" and "≤ straight line"
-  do not depend on N; fewer points only under-count curves). Instead of a 24-bit check on every coordinate, only each
-  used segment's `dx`, `dy` is checked to be within ±104 km, which bounds the squares the same way with smaller
-  comparators. The commitment packs a point into one field element (`x + 2²⁸·y + 2⁵⁶·t`), 15 points per Poseidon
-  instead of 5. Result: about a third of the constraints and a quarter of the key.
+  than a minute apart share a minute and the second is refused. The app reads the spans (`GET /api/spans?id=`) and
+  says so before proving.
+- **Heart-rate floor (#17).** A challenge may set `min_hr` (bpm, 0 = off): "Pulso mínimo (opcional)" under Advanced
+  in the form, off by default. The circuit sums the heart rate of the used points (0 when the GPX has none) and
+  requires `hrSum ≥ minHr · n`, which is exactly "average rounded down ≥ minHr" without a division. A car ride
+  exported without heart rate cannot be proven against a floor (the app says so before proving). The floor is part
+  of the escrow's terms (`…-h140-<nonce>`), so a challenge without it cannot point at a stake that promised one. Like
+  the rest of the file, the heart rate is what the GPX says: it raises the bar for a casual cheat, not for someone
+  who edits the file.
+- **Lighter key (#22).** Instead of a 24-bit check on every coordinate, only each used segment's `dx`, `dy` is
+  checked to be within ±104 km, which bounds the squares the same way with smaller comparators. The commitment packs
+  a point into one field element (`x + 2²⁸·y + 2⁵⁶·t`), 15 points per Poseidon instead of 5. Same 256 points as v1,
+  73% of the constraints and 56% of the key. (An earlier v2 used 128 points for a 22 MB key; it under-counted tight
+  bends, see below, so v2 went back to 256.)
 - **Decimetres.** v1 counts each segment in whole metres (`d² ≤ dx² + dy²` on coordinates rounded to metres), so
   every segment loses ~0.5 m to rounding down: a real 10.06 km Strava run proved only 9.88 km in v1. v2 projects the
   points to decimetres and claims whole decimetres per segment (`d² ≤ dx² + dy²`, `d ≤ vmax10 · dt`, exact because
   `vmax10` is already decimetres per second), so the loss per segment is ~5 cm. The public total stays in metres,
   `total = ⌊total dm / 10⌋` through a range-checked quotient and remainder (never rounded up), so the contract, the
-  server and the goal are unchanged. Provable distance (`circuitInput` / `circuitInputV2`, same files):
+  server and the goal are unchanged. Provable distance of the same files (`node circuits/compare-points.mjs`):
 
-  | Run (GPS distance) | v1, 256 pts, metres | earlier v2, 128 pts, metres | v2, 128 pts, decimetres |
+  | Run (GPS distance) | v1, 256 pts, metres | earlier v2, 128 pts, decimetres | **v2, 256 pts, decimetres** |
   | --- | --- | --- | --- |
-  | `circuits/sample-10k.gpx`, six laps of a park (10,200 m) | 10,074 m (−1.24%) | 10,106 m (−0.92%) | **10,156 m (−0.43%)** |
-  | synthetic 10 km, gentle curves (amplitude 15 m every 400 m, 10,016 m) | 9,927 m (−0.89%) | 9,944 m (−0.72%) | **9,994 m (−0.22%)** |
-  | synthetic 10 km, tight zig-zag (amplitude 40 m every 200 m, 10,020 m) | 9,692 m (−3.27%) | 9,289 m (−7.30%) | 9,332 m (−6.87%) |
-  | synthetic 10 km, straight (10,032 m) | 10,032 m | 10,032 m | 10,032 m |
+  | `circuits/sample-10k.gpx`, six laps of a park (10,200 m) | 10,074 m (−1.24%) | 10,156 m (−0.43%) | **10,179 m (−0.21%)** |
+  | 10 km north with gentle curves (sine, 15 m every 400 m; 10,137 m) | 10,050 m (−0.86%) | 10,114 m (−0.23%) | **10,122 m (−0.15%)** |
+  | 10 km north in a tight zig-zag (sine, 40 m every 200 m; 13,207 m) | 12,790 m (−3.16%) | 12,000 m (−9.14%) | **12,862 m (−2.61%)** |
+  | 10 km straight (10,000 m) | 10,000 m | 10,000 m | 10,000 m |
 
-  What is left is the chord of each segment against a curved path: with 128 points a segment of a 10 km run is
-  ~80 m, so very tight bends (the zig-zag) still lose more than with v1's 256 points.
+  What is left is the chord of each segment against a curved path: with 256 points a segment of a 10 km run is
+  ~40 m, so very tight bends still lose a little (with 128 points, ~80 m segments, the zig-zag lost 9%).
 
-Trusted setup, the same single-party way as v1 (now the starting point of the open [ceremony](#ceremony-open-trusted-setup-for-the-v2-key), #20): phase 2 on top of v1's local
-powers of tau (`pot17_final.ptau`, 2^17), one contribution with 64 random bytes that were never stored
-(`circuits/setup-v2.mjs`), checked with `snarkjs zkey verify` ("ZKey Ok!"). `run_v2.zkey` sha256
-`7ba02fbdb13d45d12c2262a544e9ff9047da051c4bf7d484557b8b305c7b66ad` (`run_v2.r1cs` sha256
-`34fda79e1df155925a76ce6c318576d58da710ab44d4e380d220b282336c3ee2`).
+Trusted setup: phase 1 is the public Perpetual Powers of Tau (PSE, 80 contributions), prepared for 2^17 points
+(`ppot_0080_17.ptau`, 144 MB, sha256 `f807e065fde53f72f4bf4d57140fab85b26daa6cc95bdfec7cce93622b3a367c`). The
+Hermez `powersOfTau28_hez_final_17.ptau` links that snarkjs lists now answer 403, and PSE publishes no hash for the
+prepared files, so its sha256 is recorded here and `snarkjs powersoftau verify` re-checks its whole chain. Phase 2:
+one contribution with 64 random bytes that were never stored (`circuits/setup-v2.mjs`), which is the starting point
+(#0) of the open [ceremony](#ceremony-open-trusted-setup-for-the-v2-key), #20. `run_v2.zkey` sha256
+`1eadd700f0323b82f21c66f03c4ec01e53d06c11aa762d109aaaa76e70726345` (`run_v2.r1cs` sha256
+`41105fe1821d22ed4faef177e48e2eeaa27842025db61f298f4a3ac9febef657`); the deployed registry v2 has its verifying key.
 
 ```bash
 cd circuits
 circom run_v2.circom --r1cs --wasm --sym --O2 -o build_v2
-ln -s ../build/pot17_final.ptau build_v2/pot17_final.ptau
-npx snarkjs groth16 setup build_v2/run_v2.r1cs build_v2/pot17_final.ptau build_v2/run_v2_0.zkey
+curl -o build_v2/ppot_0080_17.ptau https://pse-trusted-setup-ppot.s3.eu-central-1.amazonaws.com/pot28_0080/ppot_0080_17.ptau
+sha256sum build_v2/ppot_0080_17.ptau   # f807e065…3a367c
+npx snarkjs groth16 setup build_v2/run_v2.r1cs build_v2/ppot_0080_17.ptau build_v2/run_v2_0.zkey
 node setup-v2.mjs                      # contribution + build_v2/vkey.json
 node witness-test-v2.mjs               # honest run, hr floor, car file, tampered inputs (no key needed)
+node compare-points.mjs                # the provable-distance table above
 node fixture-rs-v2.mjs                 # real proofs -> contracts/contracts/run-registry-v2/src/fixture.rs
 cd ../contracts && cargo test -p run-registry-v2     # 7 tests, real proofs
 cd .. && node server/e2e-v2.mjs        # testnet: two runs accepted, an overlap and a no-HR file refused
+node server/flow.mjs met               # through the app's API (server running): v2 challenge, #3 and #6 refused, met, released
+node server/flow.mjs v1                # the same on registry v1, as for a challenge opened before the switch
 ```
 
-End to end on testnet (`server/e2e-v2.mjs`, runner `run-corredor`, registry deployed by `corre-juez`):
+End to end on testnet against `CB4FTAS7…6MNM` (`server/e2e-v2.mjs`, runner `run-corredor`, registry deployed by
+`corre-juez`):
 
 | Step | Result | Transaction |
 | --- | --- | --- |
-| Deploy registry v2 (decimetre circuit's verifying key) | ok | [`e927c8c6…`](https://stellar.expert/explorer/testnet/tx/e927c8c672565fd6994fd23f125d877d7b3eabb8488734135d63ec5a9aba51a9) |
-| Open challenge 1 (40 km, no floor) | ok | [`5e1e152f…`](https://stellar.expert/explorer/testnet/tx/5e1e152ff9f03b76334711ca543e722518c47716e2b8295dde89c885f0865cea) |
-| Run A, 2,993 m, 08:00 | accepted | [`8a64ff16…`](https://stellar.expert/explorer/testnet/tx/8a64ff16aca8b181720ddcd1d42623488e2bc2b4e01680ba0615c6b2dedc96d8) |
-| Run B, 2,493 m, 18:00 | accepted | [`b9f4acb7…`](https://stellar.expert/explorer/testnet/tx/b9f4acb7ab0bf0c3bfcc840cd52536fcc10a92b49a241cbe734c621d7480ead2) |
-| Run C, another file, 08:10 (overlaps A) | refused, `Error(Contract, #6)` | [`d87fac8f…`](https://stellar.expert/explorer/testnet/tx/d87fac8f978f400e1884df4fd1cc73778b868a123aa67c449043e59c77ea8dbb) |
-| Open challenge 2 (floor 140 bpm) | ok | [`421a379a…`](https://stellar.expert/explorer/testnet/tx/421a379a1a4f687bd2ba1fa401bb73535c9468afd1437d4cf2dfd3cccfb98774) |
-| A file without heart rate | cannot be proven with the floor; its proof without the floor is refused, `Error(Contract, #4)` | [`f1e6ef7b…`](https://stellar.expert/explorer/testnet/tx/f1e6ef7b5776423fcbd6c50bf18471e1203043793898904f873beaffdd9ca551) |
-| A run with heart rate (average 143 bpm) | accepted | [`b9211985…`](https://stellar.expert/explorer/testnet/tx/b9211985c04f3839cd0a997e025f3b7fe394877321171f9bd7d9d06b02f86085) |
+| Deploy registry v2 (256-point circuit, contribution #0's verifying key) | ok | [`768b577e…`](https://stellar.expert/explorer/testnet/tx/768b577ec3c10a32597fa67746b870f2cf4d2c074a516437dc0d356a114bfa6e) |
+| Open challenge 2 (40 km, no floor) | ok | [`cf2c0110…`](https://stellar.expert/explorer/testnet/tx/cf2c0110952575b8f130d178cc97bf08345c8166b67f4936b044f9f22f711aec) |
+| Run A, 2,990 m, 08:00 | accepted | [`eca6b623…`](https://stellar.expert/explorer/testnet/tx/eca6b623ef47276a3ee0e1898bedf27060c24a6b3974adca3c77633a88aa59c1) |
+| Run B, 2,492 m, 18:00 | accepted | [`2d195172…`](https://stellar.expert/explorer/testnet/tx/2d195172846d85dbf1dfaaf114c0190055fa38274c902fc476dd27728ed18588) |
+| Run C, another file, 08:10 (overlaps A) | refused, `Error(Contract, #6)` | [`f6d4f9fb…`](https://stellar.expert/explorer/testnet/tx/f6d4f9fb9d9dd596340e2e48f38f00c2eee678006071a5a5158d67519e092915) |
+| Open challenge 3 (floor 140 bpm) | ok | [`34e3ba80…`](https://stellar.expert/explorer/testnet/tx/34e3ba8022955a11a40f94495c32b1b940f310c52aadf33c0cc2b81258fb6854) |
+| A file without heart rate | cannot be proven with the floor; its proof without the floor is refused, `Error(Contract, #4)` | [`ae4b3159…`](https://stellar.expert/explorer/testnet/tx/ae4b3159637118856c9add87d2ab944d8d3b750d5091d6eb07e32425882a21ef) |
+| A run with heart rate (average 143 bpm) | accepted | [`502d9134…`](https://stellar.expert/explorer/testnet/tx/502d91347a16a34fa52599e618f0dbe7980f873cd9543dcf9439506086ed9ebf) |
 
-(The same files proved 2,945 m and 2,449 m with the earlier whole-metre v2.)
+Through the app's API (`server/flow.mjs met` on a test server, a fresh friendbot account with test USDC): challenge
+#1000006, 15 km, 5 USDC staked; the sample run, 10,179 m, accepted ([`9b7a5408…`](https://stellar.expert/explorer/testnet/tx/9b7a54087e4ca476c384aa16e6ec8cb05b6c779bf29b56d084c93c8c4bb5f3e9));
+the same run again refused (#3); the same run without its first 5 s, a new file of the same hours, refused (#6,
+overlaps); a 6 km run the next morning meets the goal ([`099a43ee…`](https://stellar.expert/explorer/testnet/tx/099a43ee9eace61cf6852429564b32af6ba2456483362aa92dd483aefb496abc))
+and the judge releases the escrow. `flow.mjs v1` did the same on v1 (#32, 10,074 m, released). In headless Chrome the
+app proved the sample run for a v2 challenge (6.0 s), a v2 challenge with a 140 bpm floor (5.5 s) and a v1 challenge
+(10.2 s), and refused before proving a file without heart rate on the floor challenge and a second file of the same
+hours.
 
-The refused submissions are sent on purpose with a hand-built footprint (simulation would stop them first), so the
-refusal is a failed transaction anyone can look up.
+The refused submissions in `e2e-v2.mjs` are sent on purpose with a hand-built footprint (simulation would stop them
+first), so the refusal is a failed transaction anyone can look up.
 
 ## Ceremony: open trusted setup for the v2 key
 
@@ -202,31 +225,49 @@ A contribution (`web/ceremony.html`, `web/src/ceremony.js`, `web/src/ceremony-wo
 
 1. "Aportar mi aleatoriedad" takes a **turn** (`POST /api/ceremony/lock`): one person at a time, 10 minutes; everyone
    else waits in a queue and sees their position.
-2. The browser downloads the latest key (`GET /api/ceremony/latest.zkey`, ~22 MB, progress bar).
+2. The browser downloads the latest key (`GET /api/ceremony/latest.zkey`, ~45 MB, progress bar).
 3. Entropy: 64 bytes of `crypto.getRandomValues`, the timing and position of mouse/touch/keyboard events and an
    optional phrase, hashed together (SHA-512); snarkjs mixes in its own random bytes too. Nothing is stored.
-4. `snarkjs.zKey.contribute(prev, next, name, entropy)` runs in a **Web Worker**, in memory (~5 s in Chrome).
-5. The new key is uploaded (`POST /api/ceremony/contribute`, raw body ≤ 30 MB, header `X-Ceremony-Token`), and the page
+4. `snarkjs.zKey.contribute(prev, next, name, entropy)` runs in a **Web Worker**, in memory (~10 s in Chrome with the 256-point key).
+5. The new key is uploaded (`POST /api/ceremony/contribute`, raw body ≤ 64 MB, header `X-Ceremony-Token`), and the page
    shows the contribution hash: "guarda este hash: con él puedes comprobar que tu aporte está en la clave final".
 
 The server's check (`server/ceremony.mjs`, run in a child process, `server/ceremony-check.mjs`, so the server stays
 responsive): `snarkjs zkey verify` of the **whole chain** from the zero-contribution key (rebuilt once from
-`run_v2.r1cs` and `pot17_final.ptau`, ~70 s on first start) against the circuit and the powers of tau, and that the
+`run_v2.r1cs` and `ppot_0080_17.ptau`, ~90 s on first start) against the circuit and the powers of tau, and that the
 upload is **the latest key plus exactly one new contribution** (same transcripts for every earlier one). Random bytes,
-an older key or a beacon are refused (HTTP 422) and the turn ends. About 2 s per check.
+an older key or a beacon are refused (HTTP 422) and the turn ends. About 4 s per check.
 
 `DATA_DIR/ceremony/` keeps `0000.zkey` (the single-party v2 key, the starting point), `0001.zkey`, … and
 `ceremony.json` (index, name ≤ 40 chars, contribution hash, time, verification result, sha256). Every key is public at
 `/api/ceremony/zkey/<n>`, so anyone can repeat the check. `ceremony.json` also records the sha256 of the
-`run_v2.r1cs` the chain is for: when the circuit changes (as it did for decimetres), the server moves the old
+`run_v2.r1cs` the chain is for: when the circuit changes (as it did for decimetres, and again on Dec 13 for 256
+points), the server moves the old
 directory to `DATA_DIR/ceremony-stale-<time>/` on start and begins a new chain from the new `run_v2.zkey`, so no
 contribution to an old circuit's key can end up in the final key.
 
-**Closing it.** The admin (`Authorization: Bearer $CEREMONY_ADMIN`, from `.env`) calls `POST /api/ceremony/beacon`
-with `{"ledger": <sequence>}`: the server reads that Stellar **testnet ledger's hash** from Horizon, requires the ledger
-to have closed **after** the last contribution (nobody could know it while contributing), applies it as a snarkjs
-beacon (2^10 iterations), verifies the result and exports the final verification key (`/api/ceremony/final.zkey`,
-`/api/ceremony/vkey.json`). After that the ceremony takes no more contributions.
+Until the ceremony closes, the app proves v2 challenges with contribution #0 (`run_v2.zkey`), whose verifying key
+is the one registry v2 `CB4FTAS7…6MNM` was deployed with: a later contribution changes the key's `delta`, so only
+the final key is worth a new deploy.
+
+**Closing it: one command.** `node server/ceremony-close.mjs all` (on the server's machine, reads `CEREMONY_ADMIN`
+from `.env`):
+
+1. picks a **future** Stellar testnet ledger (the latest + 60, ~5 min ahead; `--ahead N` or `--ledger N`) and prints
+   it, so it can be announced before anyone can know its hash, then waits for it to close;
+2. calls `POST /api/ceremony/beacon` with `{"ledger": <sequence>}`: the server reads that ledger's hash from Horizon,
+   requires it to have closed **after** the last contribution, applies it as a snarkjs beacon (2^10 iterations),
+   verifies the whole chain and exports the final verification key (`/api/ceremony/final.zkey`,
+   `/api/ceremony/vkey.json`). After that the ceremony takes no more contributions;
+3. checks the final key on its own (`circuits/ceremony-check-final.mjs`: zkey verify from the r1cs and the ptau, a
+   real proof that the final vkey accepts and the #0 vkey refuses), copies it to `circuits/build_v2/run_v2_final.zkey`
+   and `vkey_final.json`, deploys a new registry v2 with that verifying key (`corre-juez`), adds it to
+   `web/src/contracts.js` as `v2f` (app ids 2000001…) and makes it the one new challenges open in, and rebuilds the
+   web app. Restart the server and commit `web/src/contracts.js`, `circuits/build_v2/vkey_final.json` and
+   `contracts/vk_v2_final.json`.
+
+`status`, `beacon` and `deploy` also run one at a time. Challenges opened in the #0 instance keep proving with
+`run_v2.zkey` there, as v1 challenges keep v1.
 
 Check a final key yourself (full verification from the r1cs printing every contribution hash and the beacon, then a
 real proof checked with the final vkey):
@@ -239,13 +280,16 @@ curl -o final_vkey.json https://<host>/api/ceremony/vkey.json
 node ceremony-check-final.mjs final.zkey final_vkey.json
 ```
 
-Tested end to end on a test server with headless Chrome: two contributions through the page (1280 px and a 390 px
+Tested end to end with the earlier 128-point key on a test server with headless Chrome: two contributions through the page (1280 px and a 390 px
 phone viewport, ~8 s each from the click to "in the chain": download 0.2 s, contribution ~5 s, upload and server check
 ~2.5 s), random bytes refused, an older key refused, the queue, then the beacon from testnet ledger 6219785 (8 s) and a
 10 km proof made with the final key that verifies with the final vkey (and not with the single-party one).
 
-Switching the app to a ceremony key means deploying registry v2 again with the new verifying key: see
-[MIGRATION.md](MIGRATION.md).
+With the 256-point key (Dec 13, test server, headless Chrome): a contribution through the page took 15.5 s from the
+click to "in the chain" (contribution 10.3 s in the Web Worker, server check 3.9 s), and `ceremony-close.mjs all
+--ahead 6` on that test chain applied the beacon from testnet ledger 6234114, passed the independent check (ZKey Ok,
+full verification 92 s; proof 4.5 s; the final vkey accepts it and the #0 vkey refuses it) and deployed a registry
+with the final key (a throwaway test instance; the live ceremony is still open).
 
 ## Goal types and sports
 
@@ -692,7 +736,11 @@ cd circuits && npm install
 curl -L -o build/run.zkey https://github.com/vicentewolde/run-or-pay/releases/download/v0.1-testnet/run.zkey
 sha256sum build/run.zkey   # 640de9a9166677320dfcc8b47a00a372a7b5b345d21f20db8d4aff6ecab3a0f2
 
-# 3. prove the sample 10 km run (about 10 s)
+# 2b. the v2 proving key (45 MB, what new challenges use): build it as in "v2" above, or take the one a server
+#     serves: curl -o build_v2/run_v2.zkey https://<host>/zk/v2/run.zkey   (sha256 1eadd700…26345)
+
+# 3. prove the sample 10 km run: v2 (about 4 s), v1 (about 10 s)
+node prove-v2.mjs sample-10k.gpx 1
 node prove-node.mjs sample-10k.gpx 1
 
 # 4. contract tests (they verify a real proof)
@@ -712,7 +760,7 @@ cd ../escrow && npm install && node --test && node e2e.mjs
 
 ```
 circuits/   run.circom (v1) and run_v2.circom, GPX parsing, proving and encoding for Soroban, sample run
-contracts/  Soroban workspace: run-registry (v1, live), run-registry-v2 (ready), stamps
+contracts/  Soroban workspace: run-registry (v1, challenges before Dec 13), run-registry-v2 (new challenges), stamps
 escrow/     Trustless Work escrow client, the judge, end-to-end script
 web/        the app (Vite, Varial or passkey wallet, snarkjs in the browser)
 server/     API that keeps the Trustless Work key, pays proof fees and runs the judge (and settles sponsors), AI coach, agent API + MCP
