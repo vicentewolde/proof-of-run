@@ -83,7 +83,23 @@ async function body(req) {
 }
 
 /** The state of one stored challenge, for the app: chain, escrow, and what the judge thinks. */
-async function view(id) {
+// view() reads the chain and the escrow (~0.3 s each): keep each result briefly, and read many at once.
+const viewCache = new Map(); // id -> { at, p }
+function view(id, maxAge = 4_000) {
+  const hit = viewCache.get(String(id));
+  if (hit && Date.now() - hit.at < maxAge) return hit.p;
+  const p = viewFresh(id);
+  viewCache.set(String(id), { at: Date.now(), p });
+  p.catch(() => viewCache.delete(String(id)));
+  return p;
+}
+async function mapLimit(items, n, fn) {
+  const out = new Array(items.length);
+  let i = 0;
+  await Promise.all(Array.from({ length: Math.min(n, items.length) }, async () => { while (i < items.length) { const k = i++; out[k] = await fn(items[k]); } }));
+  return out;
+}
+async function viewFresh(id) {
   const meta = db.challenges[id];
   const c = await readChallenge(id, judgeKey().publicKey());
   // an event challenge ("event:<id>") has no stake and no Trustless Work escrow: its judge is the event check-in.
@@ -158,8 +174,7 @@ const api = {
   "GET /api/challenges": async (_b, q) => {
     const who = q.get("address");
     const ids = Object.keys(db.challenges);
-    const out = [];
-    for (const id of ids.sort((a, b) => b - a).slice(0, 30)) out.push(await view(id).catch((e) => ({ id: Number(id), error: e.message })));
+    const out = await mapLimit(ids.sort((a, b) => b - a).slice(0, 30), 8, (id) => view(id).catch((e) => ({ id: Number(id), error: e.message })));
     return out.filter((x) => !who || x.runner === who || x.witness === who);
   },
 
