@@ -2,7 +2,7 @@
 
 **Put money on your running goal. Prove every run with zero knowledge. Your route never leaves your phone.**
 
-**Live demo (testnet):** https://dell-t3600.taila131c0.ts.net:10000/ · needs [Varial](https://varialwallet.com) (formerly Freighter) on Testnet; the app gives you test USDC.
+**Live demo (testnet):** https://dell-t3600.taila131c0.ts.net:10000/ · sign in with a passkey (Face ID / fingerprint, works on phones) or [Varial](https://varialwallet.com) (formerly Freighter) on Testnet; the app gives you test USDC.
 
 Built for the [Build Your Bridge hackathon](https://demo.stellarpassport.xyz/hackathons/build-your-bridge-hackathon)
 (Stellar Chile, Stellar Türkiye, Rise In). Everything runs on Stellar **testnet**.
@@ -47,7 +47,7 @@ Run or Pay removes both:
 | Ranking (`server/ranking.mjs`) | Done: public ranking by km proven at `/r` and in the landing's "Ranking" tab (see below) |
 | Telegram bot (`server/telegram.mjs`) | Done: [@RunOrPayChileBot](https://t.me/RunOrPayChileBot) links to your wallet from the app; `/estado`, `/pasaporte`, `/eventos`, and notifications for runs, goals, deadlines, sponsors, duels, events and stamps (see below) |
 | Installable app (PWA) | Done: "Instalar app" on Android / desktop Chrome (the browser's install prompt) and a "Compartir → Agregar a pantalla de inicio" hint on iPhone; manifest and icons in `web/public/`. The service worker (`web/public/sw.js`) keeps hashed `/assets/*` cache-first and pages stale-while-revalidate, serves a "Sin conexión" page when offline, never caches `/api/*` or wallet / Stellar traffic, and reuses the proving key the app already keeps in Cache Storage (`run-or-pay-zk-v1`, never stored twice). Share buttons use the phone's share sheet (Web Share API) and copy elsewhere. Proving and signing still need the network and a wallet: on a phone that means passkeys (#21) |
-| Passkey onboarding | Not yet: Varial (formerly Freighter) for now |
+| Passkey wallet (`web/src/wallet.js`) | Done for testnet: "Entrar con passkey (Face ID / huella)", no extension, so the app works on phones; a normal G account whose key is derived from the passkey with WebAuthn PRF (see below). Varial stays the default where it is installed. Smart wallets (Passkey Kit) for real money: later |
 
 Testnet run registry: `CDEX6HMZ35POWVDAQH6IDALPEFQNIEPCPOI3FWCMS4JM5WV5GTVKY2UI` (v2, deployed but not switched on:
 `CDUBP77QSDU5YH2UEZSPF5PBESAUUKWITICW3KSSWVOYUTLCQG4ITQ36`, see [v2](#v2-ready-not-switched))
@@ -501,12 +501,44 @@ cause or matched stakes; the company sees totals, never routes), health insurers
 stamps per event) and AI agents, all on pieces that exist today, with what is missing said plainly. No pilots yet;
 prices are placeholders. Linked from the landing's "How it works" and footer.
 
+## Passkey wallet
+
+Every page signs through one small module, `web/src/wallet.js`: `available()`, `connect()` → G address, `network()`,
+`sign(xdr)` → signed XDR, and `kind` (`"varial"` or `"passkey"`). The app, the challenge page (sponsors, bets), the
+event, duel and bounty pages and the ranking all go through it, so every flow works with either wallet.
+
+**Entrar con passkey (Face ID / huella)** sits next to **Conectar Varial** in the landing and in "Try it"; on a phone
+or any browser without Varial it is the main button. No extension and no smart contract: the passkey only derives the
+key of a normal Stellar account, so the escrows, the registry and Trustless Work see an ordinary G address.
+
+- **Create**: `navigator.credentials.create` with rp "Run or Pay" (id = the site's hostname), a random user handle,
+  a discoverable credential (`residentKey: "required"`), `userVerification: "required"` and the PRF extension with a
+  fixed 32-byte app salt, `SHA-256("run-or-pay/stellar/v1")`. If the authenticator does not return the PRF output at
+  creation, the app asks the same passkey once more with `credentials.get`.
+- **Derive**: HKDF-SHA256 of the 32-byte PRF output (salt = the app salt, info `"stellar-ed25519"`) → a 32-byte seed →
+  `Keypair.fromRawEd25519Seed`. Same passkey, same salt → same address, on every visit.
+- **Fund**: a new account gets friendbot XLM, a USDC trustline and test USDC (50 XLM swapped on the testnet DEX), all
+  signed with the derived key right after the one passkey prompt.
+- **Sign in**: `credentials.get` with an empty `allowCredentials` (any passkey of this site) and the same salt.
+- **Where the key lives**: the seed only in memory (a module variable), never in localStorage. localStorage keeps
+  `{ credentialId, address }` to show "Signed in as GD2M…" after a reload; the first signature after that asks for
+  the passkey again (Face ID) and re-derives the key. "Salir" forgets the account in this browser; the passkey stays.
+- **Honest limits** (also said in the app): testnet only. The key is derived from your passkey on this device and is
+  never stored; delete the passkey and the account is gone. Signatures after the unlock do not prompt again until a
+  reload. A passkey synced through iCloud Keychain or Google Password Manager should give the same account on your other
+  devices (the PRF secret travels with the passkey; not tested across devices yet). For real money the plan is smart wallets (Passkey Kit), where
+  the passkey signs each transaction itself and can be rotated.
+- **Browser support**: needs WebAuthn PRF: Chrome / Edge 116+ on Android, Windows, macOS and ChromeOS (Google
+  Password Manager passkeys), Safari 18+ on iOS / macOS 15 (iCloud Keychain). Firefox and older devices may not
+  return PRF: the app detects it (`PublicKeyCredential.getClientCapabilities()` → `extension:prf`, or a missing PRF
+  result) and says to use Varial instead. Needs a secure context (https, or localhost).
+
 ## Stellar tools used
 
 - **ZK on Soroban**: Groth16 verification with `env.crypto().bn254()` (`g1_msm`, `g1_add`, `pairing_check`).
 - **Trustless Work**: single-release escrow; the judge service approves and releases only when the registry says
   met, and the dispute resolver sends the stake to the cause or pool after the deadline.
-- Wallet: Varial (formerly Freighter) today; Passkey Kit smart wallets are the next step.
+- Wallet: Varial (formerly Freighter), or a passkey-derived testnet account (WebAuthn PRF, below); Passkey Kit smart wallets are the step for mainnet.
 
 ## Run it yourself
 
@@ -543,7 +575,7 @@ cd ../escrow && npm install && node --test && node e2e.mjs
 circuits/   run.circom (v1) and run_v2.circom, GPX parsing, proving and encoding for Soroban, sample run
 contracts/  Soroban workspace: run-registry (v1, live), run-registry-v2 (ready), stamps
 escrow/     Trustless Work escrow client, the judge, end-to-end script
-web/        the app (Vite, Varial wallet, snarkjs in the browser)
+web/        the app (Vite, Varial or passkey wallet, snarkjs in the browser)
 server/     API that keeps the Trustless Work key, pays proof fees and runs the judge (and settles sponsors), AI coach, agent API + MCP
 server/     API that keeps the Trustless Work key, pays proof fees and runs the judge (and settles sponsors, bets, duels, pools and bounties), ranking, AI coach
 SPEC.md     plan and decisions (Spanish)

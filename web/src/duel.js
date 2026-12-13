@@ -4,7 +4,7 @@
 import "./style.css";
 import "./share.css";
 import "./duel.css";
-import { getAddress, isAllowed, isConnected, requestAccess, getNetwork, signTransaction } from "@stellar/varial-sdk";
+import * as W from "./wallet.js";
 import { NETWORK, explain, openTx, send, server } from "./registry.js";
 import { registerSW, shareLink } from "./pwa.js";
 registerSW();
@@ -78,6 +78,8 @@ const T = {
 const q = new URLSearchParams(location.search);
 const LANG = ["es", "en"].includes(q.get("lang")) ? q.get("lang") : (() => { try { const s = localStorage.getItem("rop-lang"); if (s === "es" || s === "en") return s; } catch { /* fine */ } return /^es\b/i.test(navigator.language ?? "") ? "es" : "en"; })();
 const t = T[LANG];
+// a passkey wallet: "Accept with Varial" → "… your passkey"
+W.preferred().then((k) => { W.relabelAll(t, k); if (d && !ui.busy) draw(); });
 const LOCALE = LANG === "es" ? "es-CL" : "en-US";
 
 // ---------- data ----------
@@ -228,21 +230,9 @@ async function api(path, body) {
   if (!r.ok) throw Object.assign(new Error(j.error ?? `HTTP ${r.status}`), { status: r.status });
   return j;
 }
-async function wallet() {
-  let c;
-  try { c = await isConnected(); } catch { c = { isConnected: false }; }
-  if (!c.isConnected) throw new Error(t.noWallet);
-  const a = await requestAccess();
-  if (a.error) throw new Error(a.error.message ?? t.declined);
-  const n = await getNetwork();
-  if (n.networkPassphrase !== NETWORK) throw new Error(t.wrongNet);
-  return a.address;
-}
-async function sign(xdr) {
-  const r = await signTransaction(xdr, { networkPassphrase: NETWORK, address: me });
-  if (r.error) throw new Error(/reject|declin|denied/i.test(r.error.message ?? "") ? t.declined : r.error.message ?? t.declined);
-  return r.signedTxXdr;
-}
+/** Varial or a passkey (web/src/wallet.js); a new passkey account comes funded with test USDC. */
+const wallet = () => W.connect(undefined, { usdc: d?.usdc, onStep: (m) => say(m) });
+const sign = (xdr) => W.sign(xdr);
 async function usdc() {
   const r = await fetch(`${HORIZON}/accounts/${me}`);
   if (!r.ok) return 0;
@@ -326,10 +316,7 @@ else {
   if (d) draw(); else await refresh();
   // a wallet that already allowed this site: show "you're in" without a click
   try {
-    if (d && (await isConnected()).isConnected && (await isAllowed()).isAllowed) {
-      const a = await getAddress();
-      if (!a.error && a.address) { me = a.address; if (!ui.busy) draw(); }
-    }
+    if (d && (me = await W.restore()) && !ui.busy) draw();
   } catch { /* not connected yet */ }
   setInterval(() => { if (document.visibilityState === "visible" && d && !d.settled && !ui.busy) refresh(); }, 30_000);
 }

@@ -3,7 +3,7 @@
 import "./style.css";
 import { registerSW } from "./pwa.js";
 import "./share.css";
-import { getAddress, isAllowed, isConnected } from "@stellar/varial-sdk";
+import { restore } from "./wallet.js";
 import { lang } from "./i18n.js";
 import { fetchRanking, periodTabs, rankTable, rt } from "./ranking-view.js";
 registerSW();
@@ -42,7 +42,5 @@ $("main").addEventListener("click", (e) => {
   const u = new URLSearchParams(location.search); u.set("period", period); history.replaceState(null, "", `?${u}`);
   draw();
 });
-try {
-  if ((await isConnected()).isConnected && (await isAllowed()).isAllowed) { const a = await getAddress(); if (!a.error && a.address) me = a.address; }
-} catch { /* no wallet: nobody is marked */ }
+me = await restore().catch(() => null); // Varial or a remembered passkey; no wallet: nobody is marked
 draw();

@@ -6,8 +6,8 @@
 import "./style.css";
 import "./share.css";
 import "./event.css";
-import { getAddress, isAllowed, isConnected, requestAccess, getNetwork, signTransaction } from "@stellar/varial-sdk";
-import { NETWORK, explain, openTx, send, server } from "./registry.js";
+import * as W from "./wallet.js";
+import { explain, openTx, send, server } from "./registry.js";
 import { registerSW, shareLink } from "./pwa.js";
 registerSW();
 
@@ -105,6 +105,8 @@ const T = {
 const q = new URLSearchParams(location.search);
 const LANG = ["es", "en"].includes(q.get("lang")) ? q.get("lang") : /^es\b/i.test(navigator.language ?? "") ? "es" : "en";
 const t = T[LANG];
+// a passkey wallet: "Join with Varial" → "Join with your passkey"
+W.preferred().then((k) => { W.relabelAll(t, k); if (ev && !busy && !boot.locked) draw(); });
 const LOCALE = LANG === "es" ? "es-CL" : "en-US";
 
 // ---------- data ----------
@@ -274,23 +276,11 @@ async function api(path, body) {
   if (!r.ok) throw Object.assign(new Error(j.error ?? `HTTP ${r.status}`), { status: r.status });
   return j;
 }
-async function wallet() {
-  let c;
-  try { c = await isConnected(); } catch { c = { isConnected: false }; }
-  if (!c.isConnected) throw new Error(t.noWallet);
-  const a = await requestAccess();
-  if (a.error) throw new Error(a.error.message ?? t.declined);
-  const n = await getNetwork();
-  if (n.networkPassphrase !== NETWORK) throw new Error(t.wrongNet);
-  return a.address;
-}
+/** Varial or a passkey (web/src/wallet.js); a new passkey account is funded on testnet, with test USDC for a pool. */
+const wallet = () => W.connect(undefined, { usdc: ev?.pool?.asset, onStep: step });
 function step(text) { msg = text; draw(); }
 function mark(k, state) { steps = { ...(steps ?? {}), [k]: state }; draw(); }
-async function signXdr(x) {
-  const r = await signTransaction(x, { networkPassphrase: NETWORK, address: me });
-  if (r.error) throw new Error(/reject|declin|denied/i.test(r.error.message ?? "") ? t.declined : r.error.message ?? t.declined);
-  return r.signedTxXdr;
-}
+const signXdr = (x) => W.sign(x);
 /** USDC on the runner's classic account (0 without a trustline). */
 async function usdcOf(address) {
   const r = await fetch(`https://horizon-testnet.stellar.org/accounts/${address}`);
@@ -373,10 +363,7 @@ else {
   if (ev) draw(); else await refresh();
   // a wallet that already allowed this site: show "you're in" or the stamp without a click
   try {
-    if (ev && (await isConnected()).isConnected && (await isAllowed()).isAllowed) {
-      const a = await getAddress();
-      if (!a.error && a.address) { me = a.address; draw(); }
-    }
+    if (ev && (me = await W.restore())) draw();
   } catch { /* not connected yet */ }
   setInterval(() => { if (document.visibilityState === "visible" && ev && !busy) refresh(); }, 30_000);
 }

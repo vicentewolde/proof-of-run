@@ -9,8 +9,8 @@ import { registerSW } from "./pwa.js";
 import "./share.css";
 import "./event.css";
 import "./bounty.css";
-import { getAddress, isAllowed, isConnected, requestAccess, getNetwork, signTransaction } from "@stellar/varial-sdk";
-import { NETWORK, explain, openTx, send, server } from "./registry.js";
+import * as W from "./wallet.js";
+import { explain, openTx, send, server } from "./registry.js";
 registerSW();
 
 const EXPERT = "https://stellar.expert/explorer/testnet";
@@ -121,21 +121,9 @@ async function api(path, body) {
   if (!r.ok) throw Object.assign(new Error(j.error ?? `HTTP ${r.status}`), { status: r.status });
   return j;
 }
-async function wallet() {
-  let c;
-  try { c = await isConnected(); } catch { c = { isConnected: false }; }
-  if (!c.isConnected) throw new Error(t.noWallet);
-  const a = await requestAccess();
-  if (a.error) throw new Error(a.error.message ?? t.declined);
-  const n = await getNetwork();
-  if (n.networkPassphrase !== NETWORK) throw new Error(t.wrongNet);
-  return a.address;
-}
-async function signXdr(x) {
-  const r = await signTransaction(x, { networkPassphrase: NETWORK, address: me });
-  if (r.error) throw new Error(/reject|declin|denied/i.test(r.error.message ?? "") ? t.declined : r.error.message ?? t.declined);
-  return r.signedTxXdr;
-}
+/** Varial or a passkey (web/src/wallet.js); a new passkey account is funded on testnet (with a USDC trustline here). */
+const wallet = () => W.connect(undefined, { usdc: b?.asset });
+const signXdr = (x) => W.sign(x);
 async function hasUsdc(address, asset) {
   const r = await fetch(`https://horizon-testnet.stellar.org/accounts/${address}`).catch(() => null);
   if (!r?.ok) return false;
@@ -434,14 +422,7 @@ const lb = $("langBtn");
 if (lb) { const u = new URLSearchParams(location.search); u.set("lang", t.otherLang); lb.href = `?${u}`; lb.textContent = t.other; lb.setAttribute("aria-label", t.otherLang === "en" ? "English" : "Español"); }
 
 // ---------- load ----------
-async function whoAmI() {
-  try {
-    if ((await isConnected()).isConnected && (await isAllowed()).isAllowed) {
-      const a = await getAddress();
-      if (!a.error && a.address) me = a.address;
-    }
-  } catch { /* not connected yet */ }
-}
+async function whoAmI() { me = (await W.restore()) ?? me; }
 async function refresh() {
   try { b = await api(`/api/bounty?id=${ID}`); if (!busy) drawBounty(); }
   catch (e) {
@@ -450,6 +431,8 @@ async function refresh() {
     else message(t.error.replace(/: $/, ""), e.message);
   }
 }
+// a passkey wallet: "Join with Varial" → "Join with your passkey"
+W.preferred().then((k) => { W.relabelAll(t, k); if (busy) return; if (IS_NEW) drawNew(); else if (b) drawBounty(); });
 if (IS_NEW) {
   defaults();
   drawNew();

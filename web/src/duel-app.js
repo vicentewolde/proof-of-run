@@ -5,6 +5,7 @@ import "./duel.css";
 import { t, locale } from "./i18n.js";
 import { shareLabel, shareLink } from "./pwa.js";
 import { openTx, send } from "./registry.js";
+import { relabel } from "./wallet.js";
 
 const $ = (id) => document.getElementById(id);
 const EXPERT = "https://stellar.expert/explorer/testnet";
@@ -55,7 +56,7 @@ export async function createDuel({ me, api, sign, terms, amount, cause, usdc, to
   if (!(terms.t_end > now() + 300)) return toast(t("Pick a deadline in the future."), "bad");
   const step = (name, state) => { const li = $("fSteps").querySelector(`[data-s=${name}]`); if (li) li.className = state; };
   $("fTitle").textContent = t("Duel: {km} km by {date}", { km: km(terms.goal_m), date: day(terms.t_end) });
-  $("fSub").textContent = t("Approve each step in Varial. Your {n} USDC goes into a Trustless Work escrow, not to Run or Pay.", { n: money(amount) });
+  $("fSub").textContent = relabel(t("Approve each step in Varial. Your {n} USDC goes into a Trustless Work escrow, not to Run or Pay.", { n: money(amount) }));
   $("fSteps").querySelectorAll("li").forEach((li) => (li.className = ""));
   $("fDone").hidden = true; $("fClose").hidden = true;
   $("flow").showModal();
