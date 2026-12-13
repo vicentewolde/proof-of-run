@@ -7,13 +7,16 @@ import { carCheat, CHEAT_SECONDS, HONEST_SECONDS, honestRun, pacedRun, pacedSeco
 import { isOutdoorActivity, streamsToPoints } from "../../circuits/strava.mjs";
 import { NETWORK, REGISTRY, explain, openTx, send } from "./registry.js";
 import { lang, locale, setLang, t, translatePage } from "./i18n.js";
-import { formatPace, suggestChallenges, summarizeHistory } from "./coach.js";
+import { openCoach, setupCoach } from "./coach-ui.js";
+import { forgetActivities, renderActivities, renderProfile } from "./profile.js";
+import "./home.css";
 import { streak } from "./streak.js";
 import { createDuel, duelCard, duelMode, duelSummary, loadDuels, setupDuelForm } from "./duel-app.js";
 import { bountyCard, bountyStatus } from "./bounty-app.js";
 import { setupBoardRanking } from "./ranking-view.js";
-import { challengeTag, sportName, sportOf } from "./goals.js";
-import { formGoal, formProblem, formSport, formTerms, formTitle, goalSummary, resetGoalForm, setupGoalForm } from "./goal-form.js";
+import { challengeTag, sportName, sportOf, ymd } from "./goals.js";
+import { formGoal, formProblem, formSport, formTerms, formTitle, formType, goalSummary, resetGoalForm, setupGoalForm } from "./goal-form.js";
+import { addressOf, attachPicker, hydrateNames, lookupName, openContacts, setAddress, who } from "./contacts.js";
 import { registerSW, setupInstall, shareLabel, shareLink } from "./pwa.js";
 
 const $ = (id) => document.getElementById(id);
@@ -88,11 +91,12 @@ async function loadBoard() {
     $("recent").innerHTML = recent.map((c) => {
       const [label, cls] = status(c), pct = Math.min(100, (100 * c.proven_m) / c.goal_m);
       return `<article class="ch mini is-${cls}">
-        <div class="head"><div><div class="goal">${km(c.goal_m)}<small>km</small></div><div class="sub">${short(c.runner)} · ${c.event ? esc(c.event.name ?? t("Event")) : c.bounty ? esc(c.bounty.name ?? "") : `${money(c.amount ?? 0)} USDC`} · ${t("by {date}", { date: day(c.t_end) })}</div></div><span class="tag ${cls}">${label}</span></div>
+        <div class="head"><div><div class="goal">${km(c.goal_m)}<small>km</small></div><div class="sub">${who(c.runner)} · ${c.event ? esc(c.event.name ?? t("Event")) : c.bounty ? esc(c.bounty.name ?? "") : `${money(c.amount ?? 0)} USDC`} · ${t("by {date}", { date: day(c.t_end) })}</div></div><span class="tag ${cls}">${label}</span></div>
         <div class="lane"><i style="width:${pct}%"></i></div>
         <div class="links"><span>${t(c.runs === 1 ? "{p} of {g} km in 1 run" : "{p} of {g} km in {r} runs", { p: km(c.proven_m), g: km(c.goal_m), r: c.runs })}</span>${c.event ? `<span>${t("Event")}</span>` : c.bounty ? `<a href="/b/${c.bounty.id}">${esc(c.bounty.name ?? "")} ↗</a>` : `<a href="${EXPERT}/contract/${c.escrow}" target="_blank" rel="noopener">Escrow ↗</a>`}</div>
       </article>`;
     }).join("");
+    hydrateNames($("recent"));
   } catch { /* the board is a nice-to-have */ }
 }
 
@@ -100,6 +104,7 @@ async function loadBoard() {
 /** Connect with Varial or a passkey (`k`), or the wallet this browser prefers. A passkey without one remembered
  * here asks first: create a new passkey wallet, or sign in with an existing one. */
 async function connect(k) {
+  if (!(await needConfig())) return;
   k = typeof k === "string" ? k : await W.preferred();
   if (k === "passkey" && (await W.passkeySupport()) === false) return toast(noPrfText(), "bad", 0);
   if (k === "passkey" && !W.remembered()) return $("pkDialog").showModal();
@@ -109,6 +114,7 @@ const noPrfText = () => (lang === "es"
   ? "Este navegador o teléfono no puede derivar una llave de la passkey (no tiene WebAuthn PRF). Usa Varial, o prueba Chrome / Safari 18+ en un teléfono reciente."
   : "This browser or phone can't derive a key from a passkey (no WebAuthn PRF). Use Varial, or try Chrome / Safari 18+ on a recent phone.");
 async function connectWith(k, mode) {
+  if (!(await needConfig())) return;
   const busy = [...document.querySelectorAll(`[data-connect="${k}"], #pkCreate, #pkSignin`)];
   busy.forEach((b) => (b.disabled = true));
   try {
@@ -130,15 +136,36 @@ async function enter() {
   $("addr").title = `${me} (click to copy)`;
   $("passLink").href = `/p/${me}`;
   $("walletKind").textContent = W.kind === "passkey" ? "Passkey" : "Varial";
-  $("signOut").hidden = W.kind !== "passkey";
+  $("signOut").hidden = false;
   $("faucetBox").querySelector("p").textContent = wl($("faucetBox").querySelector("p").textContent);
   window.scrollTo({ top: 0 });
+  lookupName(me).then((n) => { if (n) $("whoAddr").textContent = n; });
   renderStrava();
   renderTelegram();
+  homeOn = true;
+  renderHome(); // in parallel with the challenges (the activities' "counted for" lines update when they arrive)
   await Promise.all([balance(), refresh()]);
   let after = null;
   try { after = sessionStorage.getItem("rop-after-strava"); sessionStorage.removeItem("rop-after-strava"); } catch { /* fine */ }
   if (after && stravaGet()?.access_token && rows.some((r) => r.id === Number(after))) stravaPicker(Number(after));
+}
+
+// ---------- the home: runner profile and recent activities (profile.js) ----------
+let homeOn = false;
+const homeCtx = () => ({ me, api, cfg, stravaFetch, stravaGet, provenGet, rows: () => rows, inWindow, prove: proveActivity });
+function renderHome(fresh = false) {
+  if (fresh) forgetActivities();
+  renderProfile(homeCtx(), { fresh }).catch(() => {});
+  renderActivities(homeCtx(), { force: fresh }).catch(() => {});
+}
+/** "Prove →" on a recent activity: its streams from Strava, then the usual proof dialog. */
+async function proveActivity(id, a, btn) {
+  if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spin"></span>'; }
+  try {
+    const streams = await stravaFetch(`/activities/${a.id}/streams?keys=latlng,time,heartrate&key_by_type=true`);
+    await proveDialog(id, streamsToPoints(a, streams), t("Strava: {name}", { name: a.name }), () => { markProven(id, a.id); renderActivities(homeCtx()); });
+  } catch (err) { toast(err.message, "bad"); }
+  finally { if (btn?.isConnected) { btn.disabled = false; btn.textContent = t("Prove →"); } }
 }
 
 /** Phones and browsers without Varial: the passkey is the main button. */
@@ -202,23 +229,43 @@ function chipGroup(id, attr, onPick) {
     updateSummary();
   });
 }
-function setDays(n) {
-  const d = new Date(); d.setDate(d.getDate() + Number(n));
-  $("deadline").value = d.toISOString().slice(0, 10);
+// The window: a start date (today, or a later day to schedule it, e.g. next week) and an end date, both local.
+// Starting today means "from now": runs before the challenge exists never count. A later day starts at 00:00.
+const todayYmd = () => ymd(new Date());
+const addDays = (s, n) => { const d = new Date(`${s}T12:00:00`); d.setDate(d.getDate() + Number(n)); return ymd(d); };
+const startYmd = () => (!duelMode() && $("startDate").value > todayYmd() ? $("startDate").value : todayYmd());
+function setDays(n) { $("deadline").value = addDays(startYmd(), n); }
+/** "This week" (0): from now to Sunday. "Next week" (1): Monday 00:00 to Sunday 23:59. */
+function setWeek(off) {
+  const d = new Date(), mon = new Date(d);
+  mon.setDate(d.getDate() - ((d.getDay() + 6) % 7) + 7 * off);
+  const sun = new Date(mon); sun.setDate(mon.getDate() + 6);
+  $("startDate").value = off ? ymd(mon) : todayYmd();
+  $("deadline").value = ymd(sun);
+}
+function windowStart() {
+  const s = startYmd();
+  return s > todayYmd() ? Math.floor(Date.parse(`${s}T00:00:00`) / 1000) : Math.floor(now()) - 60;
 }
 function terms() {
   const end = new Date($("deadline").value + "T23:59:59");
   // a time trial or an early-bird slot reshapes the window (goal-form.js)
-  return formTerms({ goal_m: Math.round(goalKm * 1000), t_start: Math.floor(now()) - 60, t_end: Math.floor(end.getTime() / 1000), vmax10: Number($("pace").value) });
+  return formTerms({ goal_m: Math.round(goalKm * 1000), t_start: windowStart(), t_end: Math.floor(end.getTime() / 1000), vmax10: Number($("pace").value) });
 }
+const kmProblem = () => (!(goalKm >= 1 && goalKm <= 1000) ? t("Type a distance between 1 and 1000 km.") : null);
+const stakeProblem = (amount) => (!(amount > 0) ? t("Choose a stake.") : cfg && amount > cfg.maxStake ? t("The stake can be up to {max} USDC.", { max: money(cfg.maxStake) }) : null);
 function updateSummary() {
   const terms_ = terms(), amount = Number($("amount").value) || 0;
-  const valid = Number.isFinite(terms_.t_end) && terms_.t_end > now();
-  let html = valid
-    ? t("You stake <b>{amount} USDC</b> to run <b>{km} km</b> by <b>{date}</b> ({left}). Miss it and it goes to <b>{dest}</b>.", { amount: money(amount), km: km(terms_.goal_m), date: day(terms_.t_end), left: left(terms_.t_end), dest: esc(destName()) })
-    : t("Pick a deadline in the future.");
-  const special = !duelMode() && goalSummary({ amount, terms: terms_, dest: esc(destName()), money, day, left });
+  const valid = Number.isFinite(terms_.t_end) && terms_.t_end > now() && terms_.t_end - terms_.t_start >= 600;
+  const later = valid && terms_.t_start > now() && formType() === "distance" && !duelMode();
+  let html = !valid ? t("Pick an end date on or after the start date, in the future.")
+    : later ? t("You stake <b>{amount} USDC</b> to run <b>{km} km</b> between <b>{from}</b> and <b>{to}</b> ({n} days). Runs before {from} do not count. Miss it and it goes to <b>{dest}</b>.", { amount: money(amount), km: km(terms_.goal_m), from: day(terms_.t_start), to: day(terms_.t_end), n: Math.round((terms_.t_end - terms_.t_start) / DAY), dest: esc(destName()) })
+    : t("You stake <b>{amount} USDC</b> to run <b>{km} km</b> by <b>{date}</b> ({left}). Miss it and it goes to <b>{dest}</b>.", { amount: money(amount), km: km(terms_.goal_m), date: day(terms_.t_end), left: left(terms_.t_end), dest: esc(destName()) });
+  const special = !duelMode() && !later && goalSummary({ amount, terms: terms_, dest: esc(destName()), money, day, left });
   if (special && (valid || special.includes('class="warn"'))) html = special;
+  const problem = kmProblem() ?? stakeProblem(amount);
+  if (problem) html = `<span class="warn">${esc(problem)}</span>`;
+  whenHint(terms_, valid);
   const duel = duelMode() && duelSummary({ amount, terms: terms_, valid, causeName: $("cause").selectedOptions[0]?.textContent ?? t("the cause") });
   if (duel) html = duel.html;
   if (valid && !duel) html += `<span class="tip">${t("Tip: the proof counts about 1–2% less than your GPS (each stretch is rounded down to whole metres). Aim for {km} km.", { km: km(safeMeters(terms_.goal_m), 1) })}</span>`;
@@ -226,17 +273,50 @@ function updateSummary() {
   $("summary").innerHTML = html;
   $("go").textContent = duel ? duel.go : amount ? t("Stake {n} USDC and start", { n: money(amount) }) : t("Stake and start");
 }
+/** Under the dates: exactly which runs count. */
+function whenHint(terms_, valid) {
+  const el = $("whenHint");
+  if (!el) return;
+  const from = Math.max(terms_.t_start, Math.floor(now()));
+  el.textContent = valid && formType() === "distance" && !duelMode()
+    ? t("Runs between {from} and {to} count ({n} days).", { from: when(from), to: when(terms_.t_end), n: Math.max(1, Math.round((terms_.t_end - from) / DAY)) })
+    : "";
+}
 function setupForm() {
-  chipGroup("km", "data-km", (v) => (goalKm = Number(v)));
-  chipGroup("days", "data-days", setDays);
+  chipGroup("km", "data-km", (v) => { goalKm = Number(v); $("kmCustom").value = ""; });
+  chipGroup("days", "data-days", (v) => { setDays(v); $("weekChips").querySelectorAll("button").forEach((x) => x.classList.remove("on")); });
+  chipGroup("weekChips", "data-week", (v) => { setWeek(Number(v)); $("days").querySelectorAll("button").forEach((x) => x.classList.remove("on")); });
   chipGroup("stake", "data-usdc", (v) => ($("amount").value = v));
+  $("startDate").value = todayYmd();
   setDays(7);
-  $("deadline").min = new Date().toISOString().slice(0, 10);
-  $("deadline").addEventListener("input", () => { $("days").querySelectorAll("button").forEach((x) => x.classList.remove("on")); updateSummary(); });
+  $("startDate").min = $("deadline").min = todayYmd();
+  $("deadline").addEventListener("input", () => { ["days", "weekChips"].forEach((id) => $(id).querySelectorAll("button").forEach((x) => x.classList.remove("on"))); updateSummary(); });
+  $("startDate").addEventListener("input", () => {
+    $("weekChips").querySelectorAll("button").forEach((x) => x.classList.remove("on"));
+    const on = $("days").querySelector("button.on");
+    if (on) setDays(on.dataset.days); else if ($("deadline").value < startYmd()) $("deadline").value = startYmd();
+    $("deadline").min = startYmd();
+    updateSummary();
+  });
+  $("kmCustom").addEventListener("input", () => {
+    if ($("kmCustom").value !== "") { goalKm = Math.round(Number($("kmCustom").value) * 10) / 10; $("km").querySelectorAll("button").forEach((x) => x.classList.remove("on")); }
+    else if (!$("km").querySelector("button.on")) pickGoal(Number($("km").querySelector("button")?.dataset.km ?? 10));
+    updateSummary();
+  });
+  if (cfg.maxStake) $("amount").max = cfg.maxStake;
+  $("stakeHint").textContent = t("Any amount from 1 up to {max} USDC (test money).", { max: money(cfg.maxStake ?? 1000) });
+  document.querySelectorAll("input[name=mode]").forEach((r) => r.addEventListener("change", () => {
+    const duel = duelMode();
+    $("startWrap").hidden = duel; $("weekChips").hidden = duel;
+    updateSummary();
+  }));
   $("amount").addEventListener("input", () => { $("stake").querySelectorAll("button").forEach((x) => x.classList.toggle("on", x.dataset.usdc === $("amount").value)); updateSummary(); });
   $("cause").innerHTML = cfg.causes.map((c) => `<option value="${c.address}">${esc(t(c.name))}</option>`).join("");
   $("cause").addEventListener("change", updateSummary);
-  $("witness").placeholder = short(cfg.witness) + t(" (Run or Pay test witness)");
+  $("witness").placeholder = t("Empty: {addr} (Run or Pay test witness)", { addr: short(cfg.witness) });
+  attachPicker($("witness"), { kinds: ["friend", "club"], onChange: updateSummary });
+  attachPicker($("pool"), { kinds: ["club", "friend"], onChange: updateSummary });
+  document.querySelectorAll("[data-contacts]").forEach((b) => b.addEventListener("click", openContacts));
   document.querySelectorAll("input[name=dest]").forEach((r) => r.addEventListener("change", () => {
     const pool = document.querySelector("input[name=dest]:checked").value === "pool";
     $("pool").hidden = !pool; $("cause").hidden = pool;
@@ -252,109 +332,38 @@ function setupForm() {
 function showCreate(on) {
   $("create").hidden = !on;
   $("newBtn").hidden = on;
-  if (on) { $("create").scrollIntoView({ behavior: "smooth", block: "start" }); loadCoach(); }
+  if (on) $("create").scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
-/** Coach v0: three goals from the runner's last 8 weeks on Strava, computed in this browser. Without Strava the box
- * still offers the AI coach (beginner goals + the runner's note). */
-let coachLoaded = false;
-let coach = { sum: null, options: [] };
-const COACH_TYPES = { run: "Run", easy: "Easy", long: "Long", rest: "Rest" };
-async function loadCoach() {
-  const box = $("coachBox");
-  if (coachLoaded) return;
-  coachLoaded = true;
-  box.hidden = false;
-  box.onclick = coachClick;
-  box.onkeydown = (e) => { if (e.key === "Enter" && e.target.id === "coachNote") { e.preventDefault(); askCoach(); } };
-  const strava = cfg?.strava && stravaGet()?.access_token;
-  if (!strava) {
-    coach = { sum: null, options: suggestChallenges(null, lang).options };
-    box.innerHTML = `<div class="coach-head"><span class="label">${t("Coach")}</span><span class="hint">${t("Connect Strava for goals from your history")}</span></div>${coachAiBlock(false)}`;
-    return;
-  }
-  box.innerHTML = `<div class="coach-head"><span class="label">${t("Coach")}</span><span class="hint">${t("Reading your last 8 weeks on Strava…")}</span></div>`;
-  try {
-    const nowSec = Math.floor(now());
-    const acts = await stravaFetch(`/athlete/activities?after=${nowSec - 56 * 86400}&per_page=100`);
-    const sum = summarizeHistory(acts, nowSec);
-    const { read, caution, options } = suggestChallenges(sum, lang);
-    coach = { sum, options };
-    box.innerHTML = `<div class="coach-head"><span class="label">${t("Coach")}</span><span class="hint">${t("From your Strava, computed in this browser")}</span></div>
-      <p class="coach-read">${esc(read)}${sum.typicalPaceSecPerKm ? ` · ${esc(formatPace(sum.typicalPaceSecPerKm))}` : ""}</p>
-      ${caution ? `<p class="coach-caution">${esc(caution)}</p>` : ""}
-      <div class="coach-opts">${options.map((o) => `<button type="button" class="coach-opt" data-coach="${o.key}" title="${esc(o.why)}">
-        <span class="label">${esc(o.title.split(":")[0])}</span><b>${km(o.km * 1000)}<small>km</small></b><span>${t("{d} days · {s} USDC", { d: o.days, s: o.stakeUsdc })}</span></button>`).join("")}</div>
-      <p class="hint coach-why" id="coachWhy"></p>${coachAiBlock(true)}`;
-  } catch (e) {
-    box.innerHTML = `<p class="hint">${t("The coach could not read Strava: ")}${esc(e.message)}</p>`;
-    coachLoaded = false;
-  }
-}
-/** The AI coach: an optional note, the button, the privacy line and the place for the plan. */
-function coachAiBlock(strava) {
-  return `<div class="coach-ai">
-    <input id="coachNote" maxlength="200" autocomplete="off" placeholder="${esc(t("Optional: a word for the coach (e.g. coming back from an injury)"))}" aria-label="${esc(t("Note for the AI coach"))}">
-    <button type="button" class="btn dark sm coach-ai-btn" id="coachAiBtn" data-ai="1">✦ ${t("Ask the AI coach for a plan")}</button>
-    <p class="coach-privacy">${strava ? t("Claude only gets your weekly totals, never your route.") : t("Without Strava, Claude plans from your note and goal alone. It never sees your route.")}</p>
-    <div id="coachPlan" aria-live="polite"></div>
-  </div>`;
-}
-function coachClick(e) {
-  if (e.target.closest("[data-ai]")) return askCoach();
-  const b = e.target.closest("[data-coach]");
-  if (!b) return;
-  const o = coach.options.find((x) => x.key === b.dataset.coach);
-  if (!o) return;
-  $("coachBox").querySelectorAll(".coach-opt").forEach((x) => x.classList.toggle("on", x.dataset.coach === o.key));
-  if ($("coachWhy")) $("coachWhy").textContent = o.why;
+// ---------- the coach (coach-ui.js): its own section, reached from the app nav or from the form ----------
+/** A coach goal → the New challenge form (distance, days from the form's start, stake). */
+function useCoachGoal(o) {
+  resetGoalForm("run");
   pickGoal(o.km);
+  $("weekChips").querySelectorAll("button").forEach((x) => x.classList.remove("on"));
   setDays(o.days);
   $("days").querySelectorAll("button").forEach((x) => x.classList.toggle("on", x.dataset.days === String(o.days)));
   $("amount").value = o.stakeUsdc;
   $("stake").querySelectorAll("button").forEach((x) => x.classList.toggle("on", x.dataset.usdc === String(o.stakeUsdc)));
+  showCreate(true);
   updateSummary();
+  toast(t("Goal set in the form: {km} km in {d} days. Check it and stake.", { km: km(o.km * 1000), d: o.days }), "ok", 4000);
 }
-async function askCoach() {
-  const btn = $("coachAiBtn"), out = $("coachPlan");
-  const chip = Number($("days").querySelector("button.on")?.dataset.days);
-  const body = {
-    summary: coach.sum, lang, note: $("coachNote").value.trim().slice(0, 200) || undefined,
-    options: coach.options.map((o) => ({ key: o.key, km: o.km, days: o.days })),
-    goal: chip ? { km: goalKm, days: chip } : undefined,
-  };
-  btn.disabled = true;
-  out.innerHTML = `<p class="coach-loading"><span class="spin"></span>${t("The AI coach is reading your numbers…")}</p>`;
-  try {
-    const { plan } = await api("/api/coach/plan", body);
-    const o = coach.options.find((x) => x.key === plan.pick);
-    const total = plan.days.reduce((s, d) => s + d.km, 0);
-    out.innerHTML = `<div class="plan">
-      <p class="coach-read">${esc(plan.read)}</p>
-      <div class="plan-pick"><button type="button" class="coach-opt on" data-coach="${o.key}">
-        <span class="label">✦ ${t("AI coach pick")} · ${esc(o.title.split(":")[0])}</span><b>${km(o.km * 1000)}<small>km</small></b><span>${t("{d} days · {s} USDC", { d: o.days, s: o.stakeUsdc })} · ${t("tap to use")}</span></button>
-        <p class="plan-why">${esc(plan.why)}</p></div>
-      <table class="plan-days"><thead><tr><th>${t("Day")}</th><th>${t("Type")}</th><th>km</th><th>${t("Pace")}</th><th>${t("Note")}</th></tr></thead><tbody>
-        ${plan.days.map((d) => `<tr class="${d.type}"><td>${d.day}</td><td><span class="ptag ${d.type}">${t(COACH_TYPES[d.type])}</span>${d.note ? `<small class="pnote">${esc(d.note)}</small>` : ""}</td><td>${d.km ? km(d.km * 1000) : "–"}</td><td>${esc(d.pace || "–")}</td><td>${esc(d.note)}</td></tr>`).join("")}
-      </tbody><tfoot><tr><td></td><td>${t("Total")}</td><td>${km(total * 1000)}</td><td colspan="2"></td></tr></tfoot></table>
-      ${plan.tips.length ? `<ul class="plan-tips">${plan.tips.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
-      <p class="coach-privacy">${t("Plan by Claude (Anthropic). A guide, not medical advice: listen to your body.")}</p>
-    </div>`;
-    btn.innerHTML = `✦ ${t("Ask again")}`;
-  } catch (e) {
-    out.innerHTML = `<p class="coach-caution">${esc(t(e.message))}</p>`;
-  } finally { btn.disabled = false; }
+/** The distance goal in the open form, for a plan that aims at it; null when the form is closed or not a distance goal. */
+function formGoalForCoach() {
+  if ($("create").hidden || formType() !== "distance" || duelMode() || kmProblem()) return null;
+  const tr = terms();
+  if (!(tr.t_end > now())) return null;
+  const start = startYmd(), end = $("deadline").value;
+  const days = Math.round((Date.parse(`${end}T12:00:00`) - Date.parse(`${start}T12:00:00`)) / 864e5) + 1;
+  return { km: goalKm, start, end, days };
 }
-/** Select a distance chip, adding one for a distance the chips do not have. */
+
+/** Select a distance chip, or type the distance in "Other distance" when no chip has it. */
 function pickGoal(kmValue) {
   goalKm = kmValue;
-  let chip = $("km").querySelector(`button[data-km="${kmValue}"]`);
-  if (!chip) {
-    $("km").querySelector("button.custom-km")?.remove();
-    chip = document.createElement("button");
-    chip.type = "button"; chip.className = "custom-km"; chip.dataset.km = String(kmValue); chip.textContent = `${km(kmValue * 1000)} km`;
-    $("km").append(chip);
-  }
+  const chip = $("km").querySelector(`button[data-km="${kmValue}"]`);
+  $("kmCustom").value = chip ? "" : String(kmValue);
   $("km").querySelectorAll("button").forEach((x) => x.classList.toggle("on", x === chip));
 }
 
@@ -365,16 +374,20 @@ function step(list, name, state) {
 
 async function create() {
   const amount = Number($("amount").value);
+  if (duelMode() && kmProblem()) return toast(kmProblem(), "bad");
   if (duelMode()) return createDuel({ me, api, sign, terms: terms(), amount, cause: $("cause").value, usdc, toast, explain, done: async () => { showCreate(false); await Promise.all([balance(), refresh()]); } });
   const kind = document.querySelector("input[name=dest]:checked").value;
-  const destination = { kind, address: kind === "pool" ? $("pool").value.trim() : $("cause").value };
+  let poolAddr = "", witness = "";
+  try { poolAddr = kind === "pool" ? await addressOf($("pool")) : ""; } catch (e) { return toast(e.message, "bad"); }
+  try { witness = await addressOf($("witness")); } catch (e) { return toast(t("Witness: ") + e.message, "bad"); }
+  const destination = { kind, address: kind === "pool" ? poolAddr : $("cause").value };
   const terms_ = terms();
-  if (!(amount > 0)) return toast(t("Choose a stake."), "bad");
+  if (kmProblem() ?? stakeProblem(amount)) return toast(kmProblem() ?? stakeProblem(amount), "bad");
   if (usdc == null || usdc < amount) return toast(t("You need {n} USDC on testnet. Use \"Get test USDC\" first.", { n: amount }), "bad");
-  if (!(terms_.t_end > terms_.t_start)) return toast(t("Pick a deadline in the future."), "bad");
+  if (!(terms_.t_end >= terms_.t_start + 600 && terms_.t_end > now())) return toast(t("Pick an end date on or after the start date, in the future."), "bad");
   if (formProblem(terms_)) return toast(formProblem(terms_), "bad");
   const sport = formSport(), goal = formGoal();
-  if (kind === "pool" && !/^G[A-Z2-7]{55}$/.test(destination.address)) return toast(t("Paste the club pool's Stellar address (starts with G)."), "bad");
+  if (kind === "pool" && !/^G[A-Z2-7]{55}$/.test(destination.address)) return toast(t("Pick the club pool from your contacts, or paste its Stellar address (starts with G)."), "bad");
 
   const dlg = $("flow");
   $("fTitle").textContent = formTitle(terms_, t("{km} km by {date}", { km: km(terms_.goal_m), date: day(terms_.t_end) }));
@@ -385,7 +398,7 @@ async function create() {
   let cur = "escrow";
   try {
     step("fSteps", "escrow", "now");
-    const dep = await api("/api/escrow", { runner: me, terms: terms_, amount, witness: $("witness").value.trim() || undefined, destination, sport, goal });
+    const dep = await api("/api/escrow", { runner: me, terms: terms_, amount, witness: witness || undefined, destination, sport, goal });
     const created = await api("/api/tw/send", { signedXdr: await sign(dep.unsignedTransaction) });
     const escrow = created.contractId;
     if (!escrow) throw new Error("Trustless Work did not return the escrow address");
@@ -418,7 +431,9 @@ function card(c) {
   const [label, cls] = status(c);
   const pct = Math.min(100, (100 * c.proven_m) / c.goal_m);
   const mine = c.runner === me, witness = c.witness === me;
-  const canRun = mine && !c.met && !c.flags?.disputed && now() <= c.t_end;
+  const upcoming = now() < c.t_start;
+  // a challenge scheduled for later (e.g. next week) takes runs only once its window opens
+  const canRun = mine && !c.met && !c.flags?.disputed && now() <= c.t_end && !upcoming;
   const canResolve = witness && c.flags?.disputed && !c.flags?.resolved;
   const to = c.destination?.kind === "pool" ? t("the club pool") : t("the cause");
   let note = "";
@@ -426,7 +441,8 @@ function card(c) {
   else if (c.met) note = `<div class="note ok">${t("Goal met. The judge releases your stake within a minute.")}</div>`;
   else if (c.flags?.resolved) note = `<div class="note">${t("The deadline passed. The stake went to {to}.", { to })}</div>`;
   else if (c.flags?.disputed) note = `<div class="note">${t("The deadline passed short of the goal. The witness sends the stake to {to}.", { to })}</div>`;
-  const running = !c.met && !c.flags?.disputed && !c.flags?.released && !c.flags?.resolved && now() <= c.t_end;
+  else if (upcoming) note = `<div class="note">${t("Starts {when}. Only runs from then until {end} count; come back then to prove them.", { when: when(c.t_start), end: when(c.t_end) })}</div>`;
+  const running = !c.met && !c.flags?.disputed && !c.flags?.released && !c.flags?.resolved && now() <= c.t_end && !upcoming;
   return `<article class="ch is-${cls}${witness && !mine ? " is-witness" : ""}" data-card="${c.id}">
     ${witness && !mine ? witnessTag(c) : ""}
     <div class="head"><div><div class="goal">${km(c.goal_m)}<small>km</small></div><div class="sub">${c.t_end - c.t_start < DAY ? `${day(c.t_start)} ${hm(c.t_start)}–${hm(c.t_end)}` : t("by {date}", { date: day(c.t_end) })} · ${c.flags?.released || c.flags?.resolved ? t("settled") : now() < c.t_start ? t("starts {when}", { when: when(c.t_start) }) : now() <= c.t_end ? left(c.t_end) : t("ended")}</div>${challengeTag(c, lang) ? `<div class="kind">${esc(challengeTag(c, lang))}</div>` : ""}</div><span class="tag ${cls}">${label}</span></div>
@@ -445,7 +461,8 @@ function card(c) {
     ${canResolve ? `<div class="acts"><button class="btn primary" data-resolve="${c.id}">${t("Send the stake to {to}", { to })}</button></div>` : ""}
     <div class="spon-line" data-spon="${c.id}" hidden></div>
     <div class="spon-line" data-bets="${c.id}" hidden></div>
-    <div class="links"><span>#${c.id}</span><button type="button" class="btn link" data-share="/c/${c.id}">${shareLabel(t)}</button><a href="/c/${c.id}" target="_blank" rel="noopener">${t("Public page ↗")}</a><a href="${EXPERT}/contract/${c.escrow}" target="_blank" rel="noopener">Escrow ↗</a><a href="${EXPERT}/contract/${REGISTRY}" target="_blank" rel="noopener">${t("Run registry ↗")}</a></div>
+    <div class="pub-acts"><a class="btn sm dark" href="/c/${c.id}" target="_blank" rel="noopener">${t("Public page")} ↗</a><button type="button" class="btn sm ghost" data-share="/c/${c.id}">${shareLabel(t)}</button><span class="hint">${t("Friends can follow, sponsor or bet on it there.")}</span></div>
+    <div class="links"><span>#${c.id}</span><a href="${EXPERT}/contract/${c.escrow}" target="_blank" rel="noopener">Escrow ↗</a><a href="${EXPERT}/contract/${REGISTRY}" target="_blank" rel="noopener">${t("Run registry ↗")}</a></div>
   </article>`;
 }
 
@@ -519,6 +536,8 @@ async function refresh() {
     betLines();
     witnessInbox();
     streakBadge();
+    hydrateNames($("list"));
+    if (homeOn) renderActivities(homeCtx()).catch(() => {});
   } catch (e) {
     list.innerHTML = `<div class="errbox">${t("Could not load your challenges: ")}${esc(e.message)}</div>`;
   }
@@ -667,7 +686,7 @@ function downloadIcs(c) {
 }
 
 /** On cards where this wallet is only the witness. */
-const witnessTag = (c) => `<div class="wtag"><span>${t("You are the witness")}</span><span>${t("runner {addr}", { addr: short(c.runner) })}</span></div>`;
+const witnessTag = (c) => `<div class="wtag"><span>${t("You are the witness")}</span><span>${t("runner {addr}", { addr: who(c.runner) })}</span></div>`;
 /** The banner at the top of the app: missed challenges waiting for this wallet, as witness, to settle them. */
 function witnessInbox() {
   const box = $("inbox");
@@ -693,7 +712,8 @@ function repeatChallenge(c) {
   if (!c) return;
   resetGoalForm(sportOf(c));
   pickGoal(c.goal_m / 1000);
-  setDays(7);
+  $("startDate").value = todayYmd(); setDays(7);
+  $("weekChips").querySelectorAll("button").forEach((x) => x.classList.remove("on"));
   $("days").querySelectorAll("button").forEach((x) => x.classList.toggle("on", x.dataset.days === "7"));
   if (c.amount != null) {
     $("amount").value = Number(c.amount);
@@ -702,9 +722,9 @@ function repeatChallenge(c) {
   const kind = c.destination?.kind === "pool" ? "pool" : "cause";
   const radio = document.querySelector(`input[name=dest][value=${kind}]`);
   radio.checked = true; radio.dispatchEvent(new Event("change"));
-  if (kind === "pool") $("pool").value = c.destination.address;
+  if (kind === "pool") setAddress($("pool"), c.destination.address);
   else if ([...$("cause").options].some((o) => o.value === c.destination?.address)) $("cause").value = c.destination.address;
-  $("witness").value = c.witness && c.witness !== cfg.witness ? c.witness : "";
+  setAddress($("witness"), c.witness && c.witness !== cfg.witness ? c.witness : "");
   if (c.vmax10) {
     if (![...$("pace").options].some((o) => o.value === String(c.vmax10))) $("pace").append(new Option(`${(c.vmax10 / 10).toLocaleString(locale, { minimumFractionDigits: 1 })} m/s`, String(c.vmax10)));
     $("pace").value = String(c.vmax10);
@@ -1083,6 +1103,46 @@ async function loadEvents(render = true) {
 }
 
 // ---------- boot ----------
+/** /api/config, retried with backoff while the server is (re)starting. The buttons work from the first paint: a click
+ * before the config arrives asks for it once more and says so instead of doing nothing. */
+let cfgWait = null, cfgTry = 0, cfgReady = null, cfgResolve = null;
+function loadConfig() {
+  return (cfgWait ??= new Promise((resolve) => {
+    cfgResolve = resolve;
+    const attempt = async () => {
+      if (cfg) return resolve(cfg);
+      cfgTry++;
+      try {
+        cfg = await api("/api/config");
+        $("srvBanner").hidden = true;
+        resolve(cfg);
+      } catch {
+        const wait = Math.min(15, 2 ** Math.min(cfgTry - 1, 4));
+        serverDown(wait);
+        setTimeout(attempt, wait * 1000);
+      }
+    };
+    attempt();
+  }));
+}
+function serverDown(wait) {
+  const b = $("srvBanner");
+  b.hidden = false;
+  b.innerHTML = `<span class="spin"></span><p>${t("The Run or Pay server is restarting or unreachable. Retrying in {s} s…", { s: wait })}</p><button type="button" class="btn sm dark" id="srvRetry">${t("Retry now")}</button>`;
+  $("srvRetry").onclick = () => { b.querySelector("p").textContent = t("Connecting…"); retryConfig(); };
+}
+/** One immediate try (on a click), on top of the backoff loop. */
+async function retryConfig() {
+  if (cfg) return cfg;
+  try { cfg = await api("/api/config"); $("srvBanner").hidden = true; cfgResolve?.(cfg); return cfg; } catch { return null; }
+}
+/** Wait for the config at a click: ready → go on; not yet → one more try, else a clear message. */
+async function needConfig() {
+  if (cfg) { await cfgReady; return true; }
+  if (await retryConfig()) { await cfgReady; return true; }
+  toast(t("The server is not answering yet, so this button cannot work right now. It retries by itself: try again in a few seconds."), "bad", 8000);
+  return false;
+}
 async function boot() {
   translatePage();
   registerSW();
@@ -1090,22 +1150,31 @@ async function boot() {
   $("langBtn")?.addEventListener("click", () => setLang(lang === "es" ? "en" : "es"));
   if ($("langBtn")) $("langBtn").textContent = lang === "es" ? "EN" : "ES";
   loadBoard();
-  cfg = await api("/api/config").catch(() => null);
-  if (!cfg) return toast(t("The Run or Pay server is not reachable right now."), "bad", 0);
-  setupForm();
+  // every button is wired right away, before /api/config answers (it may be restarting)
   document.querySelectorAll("[data-connect]").forEach((b) => b.addEventListener("click", () => connect(b.dataset.connect)));
   $("connect").addEventListener("click", () => connect());
   $("pkCreate").addEventListener("click", () => connectWith("passkey", "create"));
   $("pkSignin").addEventListener("click", () => connectWith("passkey", "signin"));
   $("pkX").addEventListener("click", () => $("pkDialog").close());
-  $("signOut").addEventListener("click", (e) => { e.stopPropagation(); W.signOut(); toast(t("Signed out. The passkey stays on this device: sign in with it again any time."), "ok"); setTimeout(() => location.reload(), 1200); });
+  $("signOut").addEventListener("click", (e) => { e.stopPropagation(); signOutHere(); });
   walletButtons();
   $("who").addEventListener("click", () => { $("app").scrollIntoView({ behavior: "smooth" }); });
   $("addr").addEventListener("click", async () => {
     try { await navigator.clipboard.writeText(me); toast(t("Address copied."), "ok", 2000); } catch { toast(me, "", 8000); }
   });
   $("faucet").addEventListener("click", faucet);
-  $("refresh").addEventListener("click", () => { refresh(); balance(); });
+  $("refresh").addEventListener("click", () => { refresh(); balance(); if (homeOn) renderHome(true); });
+  // the app nav: jump to a section, open the coach or the address book
+  $("appNav").addEventListener("click", (e) => {
+    const b = e.target.closest("button[data-nav]");
+    if (!b) return;
+    const to = b.dataset.nav;
+    if (to === "coach") return openCoach();
+    if (to === "contacts") return openContacts();
+    $(to)?.scrollIntoView({ behavior: "smooth", block: "start" });
+  });
+  document.querySelectorAll("[data-open-coach]").forEach((b) => b.addEventListener("click", openCoach));
+  setupCoach({ cfg: () => cfg, api, stravaFetch, stravaGet, useGoal: useCoachGoal, formGoal: formGoalForCoach });
   $("pClose").addEventListener("click", () => $("prove").close());
   $("pX").addEventListener("click", () => $("prove").close());
   $("fClose").addEventListener("click", () => $("flow").close());
@@ -1138,7 +1207,20 @@ async function boot() {
   else if (back?.access_token && !back.seen) { stravaSet({ ...back, seen: true }); toast(t("Strava connected{name}.", { name: back.athlete?.name ? (lang === "es" ? ` como ${back.athlete.name}` : ` as ${back.athlete.name}`) : "" }), "ok"); }
   // keep "Met · releasing" cards moving while the page is open
   setInterval(() => { if (me && rows.some((c) => c.met && !c.flags?.released && !c.event?.stamped)) { refresh(); balance(); } }, 20_000);
+  // the parts that need the server's config wait for it (retried with backoff), then the session is restored
+  cfgReady = loadConfig().then(() => setupForm());
+  await cfgReady;
   // already signed in here (Varial allowed this site, or a remembered passkey: it is asked for again at the first signature)
-  if ((me = await W.restore())) await enter();
+  if (!me && (me = await W.restore())) await enter();
+}
+/** "Switch wallet / Sign out": forgets this browser's wallet choice (Varial or passkey), so the next load starts as a
+ * visitor without a wallet. Varial is not restored again until someone connects it here. */
+function signOutHere() {
+  const was = W.kind;
+  W.signOut();
+  toast(was === "passkey"
+    ? t("Signed out. The passkey stays on this device: sign in with it again any time.")
+    : t("Varial is disconnected in this browser. Connect it again any time, or try the passkey wallet as someone without a wallet."), "ok");
+  setTimeout(() => location.reload(), 1400);
 }
 boot();

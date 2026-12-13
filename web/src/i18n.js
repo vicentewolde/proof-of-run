@@ -1,5 +1,7 @@
 // Spanish / English. Spanish by default for Spanish-speaking browsers; the EN/ES switch remembers the choice.
 // Static text in index.html is translated by matching its English text; dynamic text goes through t().
+// The home's profile, activities, contacts, coach calendar and the create form's dates live in i18n-home.js.
+import { HOME } from "./i18n-home.js";
 
 const pick = () => {
   try { const q = new URLSearchParams(location.search).get("lang"); if (q === "es" || q === "en") return q; } catch { /* fine */ }
@@ -543,7 +545,7 @@ const DYN = {
 };
 
 export function t(key, vars = {}) {
-  let s = lang === "es" ? DYN[key] ?? STATIC[key] ?? key : key;
+  let s = lang === "es" ? DYN[key] ?? HOME[key] ?? STATIC[key] ?? key : key;
   for (const [k, v] of Object.entries(vars)) s = s.split(`{${k}}`).join(String(v));
   return s;
 }
@@ -558,12 +560,14 @@ export function translatePage(root = document.body) {
   while ((n = w.nextNode())) nodes.push(n);
   for (const node of nodes) {
     const raw = node.nodeValue, key = raw.replace(/\s+/g, " ").trim();
-    if (key && STATIC[key]) node.nodeValue = raw.replace(raw.trim(), STATIC[key]);
+    const es = STATIC[key] ?? HOME[key];
+    if (key && es) node.nodeValue = raw.replace(raw.trim(), es);
   }
   root.querySelectorAll("[placeholder],[aria-label],[title]").forEach((e) => {
     for (const a of ["placeholder", "aria-label", "title"]) {
       const v = e.getAttribute(a);
-      if (v && STATIC["@" + v]) e.setAttribute(a, STATIC["@" + v]);
+      const es = v && (STATIC["@" + v] ?? HOME["@" + v]);
+      if (es) e.setAttribute(a, es);
     }
   });
 }

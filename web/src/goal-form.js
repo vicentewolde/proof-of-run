@@ -123,12 +123,8 @@ function sync() {
   $("ttField").hidden = ty !== "tt";
   $("earlyField").hidden = ty !== "early";
   $("deadlineField").hidden = ty !== "distance";
-  $("gtypeHint").textContent = {
-    distance: t("Cover the distance in as many outings as you like before the deadline."),
-    tt: t("The distance inside a clock that starts when you sign: proving it proves your pace."),
-    early: t("The distance between {from} and {to} on the day you pick.", { from: EARLY.from, to: EARLY.to }),
-  }[ty];
-  $("coachBox").hidden = sport !== "run" || !$("coachBox").innerHTML; // the coach plans runs only
+  // one line per goal type, the chosen one highlighted
+  $("gtypeHelp").querySelectorAll("li").forEach((li) => li.classList.toggle("on", li.dataset.g === ty));
   if (ty === "tt") renderTt();
   hooks.onChange();
 }
@@ -146,6 +142,7 @@ export function setupGoalForm(h) {
   }));
   document.querySelectorAll("input[name=mode]").forEach((r) => r.addEventListener("change", () => { renderKm(); sync(); }));
   $("km").addEventListener("click", (e) => { if (e.target.closest("button[data-km]") && formType() === "tt") { renderTt(); hooks.onChange(); } });
+  $("kmCustom").addEventListener("input", () => { if (formType() === "tt") { renderTt(); hooks.onChange(); } });
   $("ttChips").addEventListener("click", (e) => {
     const b = e.target.closest("button[data-tt]");
     if (!b) return;
