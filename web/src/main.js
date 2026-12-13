@@ -927,6 +927,8 @@ async function proveDialog(id, gpxText, source, onProven) {
     <p class="privacy">${t("Read on this device. Only the proof and a commitment are sent; the route stays here.")}</p>`;
   if (!inWindow) { $("pResult").innerHTML = `<div class="errbox">${t("This run is outside the challenge window ({from} to {to}). Only runs after you created the challenge count.", { from: day(c.t_start), to: day(c.t_end) })}</div>`; return; }
   if (provable < MIN_RUN_M) { $("pResult").innerHTML = `<div class="errbox">${t("A run must prove at least 1 km.")}</div>`; return; }
+  // a "single run" bounty: a shorter run would only add up (the server refuses it too, see server/bounties.mjs)
+  if (c.bounty?.mode === "single" && provable < c.goal_m) { $("pResult").innerHTML = `<div class="errbox">${t("This bounty counts one run of {km} km; this one proves {p} km. Upload the whole run.", { km: km(c.goal_m), p: km(provable, 2) })}</div>`; return; }
   go.hidden = false;
   go.textContent = t("Prove {km} km", { km: km(provable, 2) });
   go.onclick = async (e) => {

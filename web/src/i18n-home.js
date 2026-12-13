@@ -69,6 +69,10 @@ export const HOME = {
   "Run or Pay: {title} starts": "Run or Pay: empieza {title}",
   "Run or Pay: {title} is due": "Run or Pay: vence {title}",
 
+  // a "single run" bounty in the proof dialog
+  "This bounty counts one run of {km} km; this one proves {p} km. Upload the whole run.":
+    "Esta recompensa cuenta una sola carrera de {km} km; esta prueba {p} km. Sube la carrera completa.",
+
   // the New event form's map (place-map.js)
   "Where on the map (optional)": "Dónde en el mapa (opcional)",
 

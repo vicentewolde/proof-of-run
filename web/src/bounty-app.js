@@ -25,6 +25,7 @@ const T = {
     tagPaid: "Cobrado", tagIn: (p) => `#${p} · en cupo`, tagLate: "Sin cupo", tagOn: "En curso", tagOver: "Cerrada", tagFull: "Cupos llenos",
     mode: { total: "Total en el periodo", single: "En una sola carrera", tt: (s) => `Contrarreloj · bajo ${fmtDur(s)}` },
     singleNote: "Cuenta una sola carrera con toda la distancia: sube solo la carrera completa.",
+    notSingle: "Llegaste a la distancia sumando carreras: esta recompensa pide una sola carrera, así que no cuenta.",
     listOffer: (max, kmS) => `a los primeros ${max} · ${kmS} km`, until: (d) => `hasta el ${d}`, slotsLeft: (n) => `${n} cupos libres`,
   },
   en: {
@@ -39,6 +40,7 @@ const T = {
     tagPaid: "Paid", tagIn: (p) => `#${p} · in a slot`, tagLate: "No slot", tagOn: "Running", tagOver: "Closed", tagFull: "Slots full",
     mode: { total: "Total in the period", single: "In a single run", tt: (s) => `Time trial · under ${fmtDur(s)}` },
     singleNote: "One run with the whole distance counts: upload only the full run.",
+    notSingle: "You reached the distance by adding runs: this bounty asks for a single run, so it does not count.",
     listOffer: (max, kmS) => `to the first ${max} · ${kmS} km`, until: (d) => `until ${d}`, slotsLeft: (n) => `${n} slots left`,
   },
 };
@@ -74,7 +76,8 @@ export function bountyCard(c, { me, runActs }) {
   const pct = Math.min(100, (100 * c.proven_m) / c.goal_m);
   const canRun = c.runner === me && !c.met && now() <= c.t_end;
   let note;
-  if (b.paid > 0) note = `<div class="note ok">${esc(bt.paid(money(b.paid)))}</div>`;
+  if (b.notSingle) note = `<div class="note">${esc(bt.notSingle)}</div>`;
+  else if (b.paid > 0) note = `<div class="note ok">${esc(bt.paid(money(b.paid)))}</div>`;
   else if (b.paid === 0 && b.place) note = `<div class="note">${esc(bt.late)}</div>`;
   else if (b.place) note = `<div class="note ok">${esc(bt.place(b.place, b.max))}</div>`;
   else if (now() > c.t_end) note = `<div class="note">${esc(bt.over)}</div>`;

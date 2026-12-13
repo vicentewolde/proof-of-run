@@ -17,7 +17,7 @@ import { sponsorRoutes } from "./sponsors.mjs";
 import { duelRoutes } from "./duels.mjs";
 import { backerRoutes } from "./backers.mjs";
 import { coachRoutes } from "./coach-ai.mjs";
-import { bountyFor, bountyRoutes, sawRun } from "./bounties.mjs";
+import { bountyFor, bountyRoutes, runProblem, sawRun } from "./bounties.mjs";
 import { rankingRoutes } from "./ranking.mjs";
 import { startTelegram } from "./telegram.mjs";
 import { agentRoutes } from "./agent.mjs";
@@ -209,12 +209,14 @@ const api = {
     need(Number.isInteger(id) && pub && proof, "id, public and proof required");
     need(/^[0-9a-f]{64}$/.test(pub.commit) && Number.isInteger(pub.meters) && ["a", "b", "c"].every((k) => /^[0-9a-f]+$/.test(proof[k] ?? "")), "malformed proof");
     need(pub.challenge === id, "this proof was made for another challenge");
+    const single = runProblem(id, pub.meters); // a "single run" bounty: a shorter run would only add up
+    need(!single, single);
     const kp = judgeKey();
     const tx = await submitTx(kp.publicKey(), id, pub, proof);
     tx.sign(kp);
     const r = await send(tx.toXDR());
     judgeSoon(id);
-    sawRun(id, r.value); // the order brand bounties pay in
+    sawRun(id, r.value, pub.meters); // the order brand bounties pay in, and each run's metres ("single run")
     recent = null;
     return { hash: r.hash, challenge: r.value };
   },
