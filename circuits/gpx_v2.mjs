@@ -1,9 +1,9 @@
-// GPX -> the private input of run_v2.circom (v2: 128 points, heart rate, the run's span in minutes, decimetres).
+// GPX -> the private input of run_v2.circom (v2: 256 points, heart rate, the run's span in minutes, decimetres).
 // Runs in the browser and in Node (no dependencies). The route stays wherever this runs.
 import { downsample, parseGpx, summarize } from "./gpx.mjs";
 
 export { parseGpx, summarize };
-export const N_V2 = 128;
+export const N_V2 = 256;
 const R = 6371008.8; // mean Earth radius, meters
 const OFFSET = 1 << 27; // keeps projected decimetres positive (x, y < 2^28 so a point packs into x + 2^28 y + 2^56 t)
 const D_MAX = (1 << 20) - 1; // the circuit's per-segment limit, decimetres (Num2Bits(20))

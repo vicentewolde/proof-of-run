@@ -12,9 +12,10 @@ include "node_modules/circomlib/circuits/poseidon.circom";
 //  - #17 an optional heart-rate floor: minHr (public, 0 = off). The circuit sums hr over the used points (0 when the
 //        file has none) and requires hrSum >= minHr * n, which is exactly floor(hrSum / n) >= minHr: the average,
 //        rounded down, reaches the floor. A car ride exported without a heart rate cannot meet it.
-//  - #22 a lighter key: N = 128 points instead of 256; coordinates are no longer range checked per point (only each
-//        used segment's dx, dy, which bounds the squares just as well); and the commitment packs one point per field
-//        element (x + 2^28 y + 2^56 t), 15 points per Poseidon(16) instead of 5.
+//  - #22 a lighter key with the same N = 256 points as v1: coordinates are no longer range checked per point (only
+//        each used segment's dx, dy, which bounds the squares just as well), and the commitment packs one point per
+//        field element (x + 2^28 y + 2^56 t), 15 points per Poseidon(16) instead of 5: 56,415 constraints vs 77,017.
+//        (An earlier v2 used 128 points; it under-counted tight zig-zag routes, so it went back to 256.)
 //  - decimetres: coordinates and per-segment distances are whole decimetres, not metres, so flooring each segment
 //        loses ~5 cm instead of ~50 cm (a real 10.06 km run proved 9.88 km with whole metres). The public interface
 //        stays in metres: goal is metres and total = floor(total decimetres / 10), a constrained quotient.
@@ -97,7 +98,7 @@ template RunProofV2(N) {
         hrSum += hrUsed[i];
     }
     component mb = Num2Bits(8); mb.in <== minHr;
-    signal hrNeed; hrNeed <== minHr * n;            // < 2^8 * 2^8
+    signal hrNeed; hrNeed <== minHr * n;            // <= 255 * 256 < 2^17
     component hrOk = LessEqThan(17); hrOk.in[0] <== hrNeed; hrOk.in[1] <== hrSum; hrOk.out === 1;
 
     // segments, in decimetres: on a used segment dx, dy are in (-2^20, 2^20) dm (±104 km), so dx^2 + dy^2 < 2^41, and
@@ -131,7 +132,7 @@ template RunProofV2(N) {
         dm[i] <== valid[i + 1] * d[i];
         acc[i + 1] <== acc[i] + dm[i];
     }
-    // the public total in whole meters: totalDm = 10 total + rem with rem in [0, 10) and total < 2^27. totalDm < 2^27
+    // the public total in whole meters: totalDm = 10 total + rem with rem in [0, 10) and total < 2^27. totalDm < 2^28
     // ((N - 1) segments of < 2^20 dm) and 10 total + rem < 2^31, so this is an integer equation with one solution:
     // total = floor(totalDm / 10), never rounded up.
     signal totalDm; totalDm <== acc[N - 1];
@@ -167,4 +168,4 @@ template RunProofV2(N) {
     commit <== chain[CHUNKS];
 }
 
-component main { public [goal, tStart, tEnd, vmax10, minHr, challenge] } = RunProofV2(128);
+component main { public [goal, tStart, tEnd, vmax10, minHr, challenge] } = RunProofV2(256);
