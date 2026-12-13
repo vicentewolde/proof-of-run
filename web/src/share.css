@@ -134,7 +134,52 @@
 .bet-st:empty { display: none; }
 .bet-st a { color: var(--muted); }
 
+/* "Tu apuesta": the visitor's own bets, estimate and where the money is */
+.my-bet { border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); background: var(--accent-soft); border-radius: 2px; padding: 12px 14px; display: grid; gap: 8px; justify-items: start; }
+.my-bet ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; width: 100%; }
+.my-bet li { display: grid; gap: 2px; border-left: 3px solid var(--yes); padding-left: 10px; }
+.my-bet li.side-no { border-left-color: var(--no); }
+.my-bet li a { color: var(--muted); }
+
+/* names: an address that has one */
+.addr.has-name { letter-spacing: .02em; }
+.sh-witness { border-top: 0; padding-top: 0; }
+.sh-witness a { font-size: .9rem; color: var(--muted); }
+
+/* sponsoring: explainer, beneficiary and custom amounts */
+.spon-explain { display: grid; gap: 12px; border: 1px solid var(--line); border-radius: 2px; padding: 16px; background: var(--soft); }
+.spon-explain h3 { font-size: 1.4rem; }
+.spon-flow { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr auto 1fr auto 1fr; gap: 8px; align-items: stretch; }
+.spon-flow li:not(.spon-arrow) { display: grid; gap: 4px; align-content: start; background: var(--bg); border: 1px solid var(--line); border-radius: 2px; padding: 12px; font-size: .84rem; color: var(--muted); }
+.spon-flow li b { font: italic 400 1.3rem/1 var(--display); letter-spacing: .03em; text-transform: uppercase; color: var(--ink); }
+.spon-dot { width: 26px; height: 26px; border-radius: 50%; background: var(--accent); color: var(--accent-ink); display: grid; place-items: center; font-weight: 700; font-size: .8rem; }
+.spon-arrow { align-self: center; color: var(--accent); font-size: 1.4rem; }
+.spon-rules { margin: 0; padding-left: 18px; display: grid; gap: 4px; font-size: .86rem; color: var(--muted); }
+.spon-why { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.spon-why div { border-left: 3px solid var(--accent); padding: 4px 0 4px 10px; }
+.spon-why p { margin: 2px 0 0; }
+.spon-cap-is { margin: 0; font-size: .86rem; border-left: 3px solid var(--warn); padding: 4px 0 4px 10px; }
+.spon-for { margin: 2px 0 0; }
+.chip-in { width: 8.5em; font: 600 .92rem var(--body); border: 1px solid var(--line); background: var(--bg); color: var(--ink); padding: 9px 10px; border-radius: 2px; }
+.chip-in:focus, .chip-in:not(:placeholder-shown) { border-color: var(--accent); outline: none; }
+.ben-list { display: grid; gap: 6px; }
+.ben-opt { display: flex; gap: 10px; align-items: flex-start; border: 1px solid var(--line); border-radius: 2px; padding: 10px 12px; cursor: pointer; background: var(--bg); }
+.ben-opt.on { border-color: var(--accent); box-shadow: 0 0 14px -6px rgb(57 255 20 / .6); }
+.ben-opt input { accent-color: var(--accent); margin: 4px 0 0; width: auto; flex: none; padding: 0; }
+.ben-opt span { display: grid; gap: 2px; min-width: 0; }
+.ben-opt small { color: var(--muted); font-size: .78rem; }
+.ben-opt a { color: var(--muted); }
+.ben-demo { font-style: normal; font-size: .66rem; text-transform: uppercase; letter-spacing: .08em; color: var(--warn); }
+.ben-custom { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 8px; }
+.ben-custom input { flex: 1 1 14em; min-width: 0; font: 600 .9rem var(--body); border: 1px solid var(--line); background: var(--bg); color: var(--ink); padding: 9px 10px; border-radius: 2px; }
+.ben-custom p { flex-basis: 100%; margin: 0; }
+.ben-custom .ok { color: var(--accent); }
+.ben-custom .bad { color: var(--bad); }
+
 @media (max-width: 860px) {
+  .spon-flow { grid-template-columns: 1fr; }
+  .spon-arrow { transform: rotate(90deg); justify-self: center; }
+  .spon-why { grid-template-columns: 1fr; }
   .sh-grid, .sh-grid.has-cert { grid-template-columns: 1fr; }
   .has-cert .cert { order: -1; }
   .spon-head, .spon-grid { grid-template-columns: 1fr; }

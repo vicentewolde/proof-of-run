@@ -7,6 +7,9 @@ import { registerSW } from "./pwa.js";
 import "./share.css";
 import "./passport.css";
 import { challengeTag } from "./goals.js";
+import * as W from "./wallet.js";
+import { claim, fillNames, forget, NAME_RULE, nameOf, who } from "./names.js";
+import { shareSheet } from "./social.js";
 registerSW();
 
 const EXPERT = "https://stellar.expert/explorer/testnet";
@@ -30,6 +33,16 @@ const T = {
     ctaTitle: "¿Y tú?", ctaText: "Apuesta por tu propia meta. Si corres, recuperas tu plata y ganas un sello.", cta: "Crea un desafío",
     copy: "Copiar link", copied: "¡Link copiado!", share: "Compartir", copyFail: "No se pudo copiar: ",
     notFound: "Cuenta no válida", notFoundText: "Este link no tiene una cuenta de Stellar (G…).", error: "No se pudo cargar el pasaporte", contract: "Contrato de sellos ↗",
+    nameTitle: "Elige tu nombre", nameChange: "Cambiar tu nombre", nameHint: (h) => `Así te ven en tus desafíos, apuestas y patrocinios, en vez de tu cuenta G…. Minúsculas, números, punto, guion o guion bajo; de 3 a 20. También sirve para recibir pagos en Stellar: nombre*${h}.`,
+    nameSave: "Guardar con mi wallet", nameSaving: "Firma en tu wallet para probar que la cuenta es tuya…", nameSaved: (n) => `Listo: ahora eres ${n}.`, nameBad: "De 3 a 20: a–z, 0–9, punto, guion o guion bajo (empieza y termina con letra o número).", nameFail: "No se pudo guardar: ",
+    nameMine: "¿Es tu pasaporte? Conecta tu wallet para elegir tu nombre", nameOther: "Tu wallet conectada es otra cuenta: abre tu propio pasaporte para elegir tu nombre.",
+    betsTitle: "Mis apuestas", betsTitleOther: "Apuestas", betsHint: "Cada apuesta de «¿Cumplirá?» de esta cuenta: el pozo de cada lado, lo que ganaría si el desafío terminara ahora, y lo que pagó al cerrarse.",
+    betsWhere: "¿Dónde está la plata? Cada apuesta es un escrow de Trustless Work (un contrato en Stellar) a nombre de quien apostó: no aparece en el saldo de la wallet mientras está abierta. Al liquidarse, el juez la devuelve sola a la cuenta (con lo ganado). El link «Escrow» la muestra en Stellar Expert.",
+    yes: "SÍ", no: "NO", bs_open: "Apuestas abiertas", bs_closed: "Cerradas · esperando el final", bs_settling: "Liquidando", bs_won: "Ganada", bs_lost: "Perdida", bs_refund: "Devuelta",
+    pools: (y, n) => `Pozo: SÍ ${y} · NO ${n} USDC`, ifNow: (n) => `Si terminara ahora: ~${n} USDC`, ifBoth: (y, n) => `Si cumple: ~${y} · si no: ~${n} USDC`, final: (n) => `Recibió ${n} USDC`,
+    escrow: "Escrow ↗", runnerOf: "de", betOn: (amt, side) => `${amt} USDC al ${side}`,
+    shareText: (n, k, m) => `${n ? `Pasaporte de ${n}` : "Mi pasaporte"} en Run or Pay: ${k} km probados con conocimiento cero en Stellar, ${m} metas cumplidas.`,
+    storyKicker: "Pasaporte de corredor", storyLine: (m, c, s) => `${m} de ${c} metas cumplidas · ${s} sellos`, storyFoot: "Cada km probado en Stellar con conocimiento cero",
   },
   en: {
     testnet: "Testnet", foot: "Run or Pay · Build Your Bridge · testnet only", source: "Source ↗", other: "ES", otherLang: "es",
@@ -48,6 +61,16 @@ const T = {
     ctaTitle: "Your turn", ctaText: "Put money on your own goal. Run it, get it back, and earn a stamp.", cta: "Create a challenge",
     copy: "Copy link", copied: "Link copied!", share: "Share", copyFail: "Could not copy: ",
     notFound: "Not a valid account", notFoundText: "This link has no Stellar account (G…) in it.", error: "Could not load the passport", contract: "Stamps contract ↗",
+    nameTitle: "Choose your name", nameChange: "Change your name", nameHint: (h) => `This is how people see you on your challenges, bets and pledges, instead of your G… account. Lowercase letters, digits, dot, hyphen or underscore; 3 to 20. It also works to get paid on Stellar: name*${h}.`,
+    nameSave: "Save with my wallet", nameSaving: "Sign in your wallet to prove the account is yours…", nameSaved: (n) => `Done: you are now ${n}.`, nameBad: "3 to 20: a–z, 0–9, dot, hyphen or underscore (start and end with a letter or digit).", nameFail: "Could not save: ",
+    nameMine: "Is this your passport? Connect your wallet to choose your name", nameOther: "Your connected wallet is another account: open your own passport to choose your name.",
+    betsTitle: "My bets", betsTitleOther: "Bets", betsHint: "Every “Will they make it?” bet of this account: each side's pool, what it would get if the challenge ended now, and what it paid once settled.",
+    betsWhere: "Where is the money? Each bet is a Trustless Work escrow (a contract on Stellar) in the bettor's name: it does not show in the wallet balance while it is open. When it settles, the judge sends it back to the account on its own (with any winnings). The “Escrow” link shows it on Stellar Expert.",
+    yes: "YES", no: "NO", bs_open: "Betting open", bs_closed: "Closed · waiting for the end", bs_settling: "Settling", bs_won: "Won", bs_lost: "Lost", bs_refund: "Refunded",
+    pools: (y, n) => `Pool: YES ${y} · NO ${n} USDC`, ifNow: (n) => `If it ended now: ~${n} USDC`, ifBoth: (y, n) => `If met: ~${y} · if missed: ~${n} USDC`, final: (n) => `Got ${n} USDC`,
+    escrow: "Escrow ↗", runnerOf: "of", betOn: (amt, side) => `${amt} USDC on ${side}`,
+    shareText: (n, k, m) => `${n ? `${n}'s` : "My"} Run or Pay passport: ${k} km proven with zero knowledge on Stellar, ${m} goals met.`,
+    storyKicker: "Runner passport", storyLine: (m, c, s) => `${m} of ${c} goals met · ${s} stamps`, storyFoot: "Every km proven on Stellar with zero knowledge",
   },
 };
 const q = new URLSearchParams(location.search);
@@ -179,7 +202,7 @@ function cover(p) {
       <div class="pp-brand">Run or Pay · ${esc(t.coverSub)}</div>
       <h1 class="pp-title">${esc(t.cover)}</h1>
       <dl class="pp-fields">
-        <div><dt>${esc(t.holder)}</dt><dd><a class="mono" href="${EXPERT}/account/${esc(ADDRESS)}" target="_blank" rel="noopener" title="${esc(ADDRESS)}">${esc(short(ADDRESS))}</a></dd></div>
+        <div><dt>${esc(t.holder)}</dt><dd>${who(ADDRESS, { link: `${EXPERT}/account/${ADDRESS}`, external: true })}</dd></div>
         <div><dt>${esc(t.since)}</dt><dd>${p?.memberSince ? esc(dateOf(p.memberSince)) : esc(t.noSince)}</dd></div>
         <div><dt>${esc(t.number)}</dt><dd class="mono">${esc(ADDRESS.slice(1, 9))}</dd></div>
       </dl>
@@ -253,7 +276,7 @@ function actions(withCopy = true) {
     <div class="sh-cta-btns">
       <a class="btn primary big" href="/">${esc(t.cta)}</a>
       ${withCopy ? `<button class="btn dark" id="copyBtn" type="button">${esc(t.copy)}</button>` : ""}
-      ${withCopy && navigator.share ? `<button class="btn dark" id="shareBtn" type="button">${esc(t.share)}</button>` : ""}
+      ${withCopy ? `<button class="btn dark" id="shareBtn" type="button">${esc(t.share)}</button>` : ""}
     </div>
   </section>`;
 }
@@ -261,8 +284,11 @@ function actions(withCopy = true) {
 let drawnPer = 0;
 function draw(p) {
   drawnPer = innerWidth >= 900 ? 4 : innerWidth >= 560 ? 3 : 2;
-  $("main").innerHTML = `${FILTERS}${cover(p)}${stats(p)}${book(p)}${log(p)}${actions()}`;
+  $("main").innerHTML = `${FILTERS}${cover(p)}<div id="nameBox"></div>${stats(p)}${book(p)}${log(p)}<div id="betsBox"></div>${actions()}`;
   wire();
+  drawName();
+  drawMyBets();
+  fillNames($("main"));
 }
 
 function message(title, text) {
@@ -286,7 +312,98 @@ function wire() {
     catch (e) { cb.textContent = t.copyFail + e.message; }
     setTimeout(() => { cb.textContent = t.copy; cb.classList.remove("done"); }, 2200);
   });
-  $("shareBtn")?.addEventListener("click", () => navigator.share({ title: document.title, url: shareUrl() }).catch(() => {}));
+  $("shareBtn")?.addEventListener("click", openShare);
+}
+
+async function openShare() {
+  const p = passport, name = await nameOf(ADDRESS);
+  shareSheet({
+    url: shareUrl(), title: document.title, lang: LANG, text: p ? t.shareText(name, km(p.totals.proven_m), p.totals.met) : "",
+    story: p ? { kicker: `${t.storyKicker} · Run or Pay`, whoLabel: t.holder.toUpperCase(), who: name ?? short(ADDRESS), big: km(p.totals.proven_m), unit: "KM",
+      line: t.storyLine(p.totals.met, p.totals.challenges, p.totals.stamps), progress: null, url: shareUrl(), foot: t.storyFoot } : null,
+  });
+}
+
+// ---------- "Elige tu nombre": only for the account's own wallet ----------
+const nameUi = { me: null, cur: null, val: "", busy: false, msg: "", err: "" };
+function drawName() {
+  const box = $("nameBox");
+  if (!box || !VALID) return;
+  if (!nameUi.me) {
+    box.innerHTML = `<p class="pp-name-ask"><button class="btn link" id="nameConnect" type="button">${esc(t.nameMine)}</button></p>`;
+    $("nameConnect").addEventListener("click", async () => {
+      try { nameUi.me = await W.connect(undefined, { mode: W.remembered() ? "auto" : "signin" }); nameUi.err = ""; } catch (e) { nameUi.err = e.message; }
+      nameUi.cur = await nameOf(ADDRESS);
+      drawName();
+    });
+    if (nameUi.err) box.insertAdjacentHTML("beforeend", `<div class="errbox">${esc(nameUi.err)}</div>`);
+    return;
+  }
+  if (nameUi.me !== ADDRESS) { box.innerHTML = `<p class="hint pp-name-ask">${esc(t.nameOther)} <a href="/p/${esc(nameUi.me)}">/p/${esc(short(nameUi.me))}</a></p>`; return; }
+  const host = location.hostname;
+  box.innerHTML = `<section class="pp-name">
+    <div class="field-l">${esc(nameUi.cur ? t.nameChange : t.nameTitle)}</div>
+    <div class="pp-name-row">
+      <input id="nameIn" maxlength="20" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="${esc(nameUi.cur && !nameUi.cur.includes("*") ? nameUi.cur : "vicente")}" value="${esc(nameUi.val)}">
+      <button class="btn primary" id="nameSave" type="button" ${nameUi.busy ? "disabled" : ""}>${nameUi.busy ? `<span class="spin"></span>` : ""} ${esc(t.nameSave)}</button>
+    </div>
+    <p class="hint">${esc(t.nameHint(host))}</p>
+    ${nameUi.msg ? `<div class="note ok">${esc(nameUi.msg)}</div>` : ""}
+    ${nameUi.err ? `<div class="errbox">${esc(nameUi.err)}</div>` : ""}
+  </section>`;
+  $("nameIn").addEventListener("input", (e) => { nameUi.val = e.target.value; });
+  $("nameIn").addEventListener("keydown", (e) => { if (e.key === "Enter") saveName(); });
+  $("nameSave").addEventListener("click", saveName);
+}
+async function saveName() {
+  if (nameUi.busy) return;
+  const n = nameUi.val.trim().toLowerCase();
+  nameUi.err = ""; nameUi.msg = "";
+  if (!NAME_RULE.test(n)) { nameUi.err = t.nameBad; return drawName(); }
+  nameUi.busy = true; nameUi.msg = t.nameSaving; drawName();
+  try {
+    const r = await claim(ADDRESS, n, (xdr) => W.sign(xdr));
+    forget(ADDRESS);
+    nameUi.cur = r.name; nameUi.val = ""; nameUi.msg = t.nameSaved(r.name);
+    for (const el of document.querySelectorAll(`[data-addr="${ADDRESS}"]`)) delete el.dataset.named;
+    fillNames($("main"));
+  } catch (e) { nameUi.msg = ""; nameUi.err = t.nameFail + e.message; }
+  nameUi.busy = false;
+  drawName();
+}
+
+// ---------- "Mis apuestas": every bet of this account (GET /api/bets?bettor=…) ----------
+let myBets = null;
+async function loadMyBets() {
+  try { const r = await fetch(`/api/bets?bettor=${ADDRESS}`); if (r.ok) myBets = (await r.json()).bets; } catch { /* no section */ }
+  drawMyBets();
+  if (location.hash === "#apuestas") $("apuestas")?.scrollIntoView({ block: "start" });
+}
+function drawMyBets() {
+  const box = $("betsBox");
+  if (!box || !myBets?.length) return;
+  const side = (s) => (s === "yes" ? t.yes : t.no);
+  const cls = { open: "run", closed: "", settling: "warn", won: "ok", lost: "bad", refund: "" };
+  const rows = myBets.map((b) => {
+    const c = b.challenge ?? {};
+    const est = b.final != null ? t.final(money(b.final)) : b.now ? `${t.ifNow(money(b.now.payout))} · ${t.ifBoth(money(b.ifYes), money(b.ifNo))}` : t.ifBoth(money(b.ifYes), money(b.ifNo));
+    return `<div class="pp-row pp-bet side-${b.side}">
+      <a class="pp-row-id" href="/c/${b.challengeId}">#${b.challengeId}</a>
+      <span class="pp-row-goal">${c.goal_m ? `${km(c.goal_m)}<small>km</small>` : "—"}</span>
+      <span class="pp-row-prog"><b>${esc(t.betOn(money(b.amount), side(b.side)))}</b>${c.runner ? ` <span class="hint">${esc(t.runnerOf)} ${who(c.runner, { link: `/p/${c.runner}` })}</span>` : ""}
+        <span class="hint">${c.goal_m ? `${esc(t.progress(km(c.proven_m ?? 0), km(c.goal_m)))} · ` : ""}${esc(t.pools(money(b.pools.yes), money(b.pools.no)))}</span>
+        <span class="pp-bet-est">${esc(est)}</span>
+        <span class="hint"><a href="${EXPERT}/contract/${esc(b.contractId)}" target="_blank" rel="noopener">${esc(t.escrow)}</a>${b.settlement?.tx && b.settlement.tx !== "on-chain" ? ` · <a href="${EXPERT}/tx/${esc(b.settlement.tx)}" target="_blank" rel="noopener">Tx ↗</a>` : ""}</span></span>
+      <span class="tag ${cls[b.status] ?? ""}">${esc(t[`bs_${b.status}`] ?? b.status)}</span>
+    </div>`;
+  });
+  const own = nameUi.me === ADDRESS;
+  box.innerHTML = `<section class="pp-log" id="apuestas">
+    <div class="pp-head"><h2>${esc(own ? t.betsTitle : t.betsTitleOther)}</h2><p class="hint">${esc(t.betsHint)}</p></div>
+    <div class="pp-rows">${rows.join("")}</div>
+    <p class="hint pp-bets-where">${esc(t.betsWhere)}</p>
+  </section>`;
+  fillNames(box);
 }
 
 // ---------- language ----------
@@ -308,6 +425,8 @@ async function refresh() {
 if (!VALID) message(t.notFound, t.notFoundText);
 else {
   if (passport) draw(passport); else refresh();
+  loadMyBets();
+  W.restore().then((a) => { if (a) { nameUi.me = a; nameOf(ADDRESS).then((n) => { nameUi.cur = n; drawName(); drawMyBets(); }); } }).catch(() => {});
   // the empty slots fill whole rows, so redraw when the number of columns changes
   addEventListener("resize", () => { const per = innerWidth >= 900 ? 4 : innerWidth >= 560 ? 3 : 2; if (passport && per !== drawnPer) draw(passport); });
   setInterval(() => { if (document.visibilityState === "visible" && passport?.totals?.running) refresh(); }, 60_000);

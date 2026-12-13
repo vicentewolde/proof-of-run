@@ -133,3 +133,20 @@ a.pp-row:hover { border-color: color-mix(in srgb, var(--accent) 45%, transparent
   .sh-cta-btns .btn.primary { flex-basis: 100%; }
 }
 @media (prefers-reduced-motion: reduce) { .pstamp-art { animation: none; } }
+
+/* names: "Elige tu nombre" (own wallet only) */
+.pp-name { display: grid; gap: 8px; padding: 16px; border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); background: var(--accent-soft); border-radius: 2px; }
+.pp-name-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.pp-name-row input { flex: 1 1 12em; min-width: 0; font: 700 1rem var(--mono); border: 1px solid var(--line); background: var(--bg); color: var(--ink); padding: 10px 12px; border-radius: 2px; }
+.pp-name-row input:focus { border-color: var(--accent); outline: none; }
+.pp-name p { margin: 0; }
+.pp-name-ask { margin: 0; text-align: center; }
+
+/* "Mis apuestas" */
+.pp-bet { --state: var(--accent); }
+.pp-bet.side-no { --state: var(--bad); }
+.pp-bet .pp-row-prog .hint { white-space: normal; }
+.pp-bet-est { font-weight: 700; color: var(--accent); font-size: .86rem; }
+.pp-bet.side-no .pp-bet-est { color: var(--ink); }
+.pp-bets-where { margin-top: 10px; font-size: .8rem; }
+a.pp-row-id { text-decoration: none; }

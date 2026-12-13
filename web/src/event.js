@@ -8,7 +8,9 @@ import "./share.css";
 import "./event.css";
 import * as W from "./wallet.js";
 import { explain, openTx, send, server } from "./registry.js";
-import { registerSW, shareLink } from "./pwa.js";
+import { registerSW } from "./pwa.js";
+import { fillNames, who } from "./names.js";
+import { shareSheet } from "./social.js";
 registerSW();
 
 const EXPERT = "https://stellar.expert/explorer/testnet";
@@ -218,7 +220,7 @@ function payChip(a) {
 function draw() {
   const [label, cls] = phase();
   const people = ev.attendees.length
-    ? `<ul class="ev-people">${ev.attendees.map((a) => `<li class="${a.stamped ? "is-stamped" : ""}${a.runner === me ? " is-me" : ""}${a.payout?.outcome === "missed" ? " is-missed" : ""}"><a class="mono" href="${EXPERT}/account/${esc(a.runner)}" target="_blank" rel="noopener" title="${esc(a.runner)}">${esc(short(a.runner))}</a>${a.stamped ? `<span class="ev-mark" title="${esc(t.stamped)}">✓</span>` : ""}${payChip(a)}</li>`).join("")}</ul>`
+    ? `<ul class="ev-people">${ev.attendees.map((a) => `<li class="${a.stamped ? "is-stamped" : ""}${a.runner === me ? " is-me" : ""}${a.payout?.outcome === "missed" ? " is-missed" : ""}">${who(a.runner, { link: `/p/${a.runner}` })}${a.stamped ? `<span class="ev-mark" title="${esc(t.stamped)}">✓</span>` : ""}${payChip(a)}</li>`).join("")}</ul>`
     : `<p class="hint">${esc(t.nobody)}</p>`;
   $("main").innerHTML = `
     <section class="sh-hero ev-hero">
@@ -238,7 +240,7 @@ function draw() {
         </dl>
         ${poolBox()}
         ${ev.description ? `<p class="ev-desc">${esc(ev.description)}</p>` : ""}
-        <div class="sh-runner"><span class="label">${esc(t.organizer)}</span><a class="mono" href="${EXPERT}/account/${esc(ev.organizer)}" target="_blank" rel="noopener" title="${esc(ev.organizer)}">${esc(short(ev.organizer))}</a></div>
+        <div class="sh-runner"><span class="label">${esc(t.organizer)}</span>${who(ev.organizer, { link: `/p/${ev.organizer}` })}</div>
         <div class="ev-who"><span class="label">${esc(t.who)}</span>${people}</div>
       </article>
       ${joinPanel()}
@@ -260,12 +262,12 @@ function message(title, text) {
 
 function wire() {
   const cb = $("copyBtn");
-  if (cb && navigator.share) cb.textContent = t.copy = t.share; // phones: the share sheet; elsewhere: copy
-  cb?.addEventListener("click", async () => {
-    try { if ((await shareLink(inviteUrl(), document.title)) !== "copied") return; cb.textContent = t.copied; cb.classList.add("done"); }
-    catch (e) { cb.textContent = t.copyFail + e.message; }
-    setTimeout(() => { cb.textContent = t.copy; cb.classList.remove("done"); }, 2200);
-  });
+  if (cb) cb.textContent = t.share;
+  // the share sheet (web/src/social.js): networks, copy, and an Instagram story of the event
+  cb?.addEventListener("click", () => shareSheet({ url: inviteUrl(), title: document.title, lang: LANG, text: t.invite(line()),
+    story: ev ? { kicker: `${t[ev.kind] ?? t.event} #${ev.id} · Run or Pay`, who: ev.name, big: km(ev.distance_m), unit: "KM",
+      line: `${whenShort(ev.starts)}${ev.place ? ` · ${ev.place}` : ""}`, progress: null, status: t.goingN(ev.count ?? ev.attendees.length), url: inviteUrl() } : null }));
+  fillNames($("main"));
   $("joinBtn")?.addEventListener("click", join);
 }
 

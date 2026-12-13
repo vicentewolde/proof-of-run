@@ -7,6 +7,8 @@ import { registerSW } from "./pwa.js";
 import * as W from "./wallet.js";
 import "./share.css";
 import { challengeTag, goalLabel } from "./goals.js";
+import { fillNames, nameOf, resolve as resolveName, who } from "./names.js";
+import { shareSheet } from "./social.js";
 registerSW();
 
 const EXPERT = "https://stellar.expert/explorer/testnet";
@@ -16,7 +18,7 @@ const FALLBACK_REGISTRY = "CDEX6HMZ35POWVDAQH6IDALPEFQNIEPCPOI3FWCMS4JM5WV5GTVKY
 const T = {
   es: {
     testnet: "Testnet", foot: "Run or Pay · Build Your Bridge · solo testnet", source: "Código ↗", other: "EN", otherLang: "en",
-    challenge: "Desafío", by: "antes del", runner: "Corredor",
+    challenge: "Desafío", by: "antes del", runner: "Corredor", witness: "Testigo",
     st_released: "Meta cumplida · depósito devuelto", st_resolved_cause: "No cumplida · depósito donado", st_resolved_pool: "No cumplida · depósito al fondo",
     st_disputed: "No cumplida · esperando al testigo", st_met: "Meta cumplida · liberando", st_passed: "Plazo vencido", st_running: "En curso",
     proven: "km probados", of: "de", stake: "En juego", runs: "Carreras", time: "Tiempo", ifMissed: "Si no cumple",
@@ -33,6 +35,8 @@ const T = {
     how: ["El depósito queda en un escrow de Trustless Work, no en manos de nadie.", "Cada carrera se prueba en el navegador con una prueba de conocimiento cero.", "Un contrato en Stellar la verifica. La ruta nunca sale del teléfono."],
     ctaTitle: "¿Y tú?", ctaText: "Apuesta por tu propia meta. Si corres, recuperas tu plata.", cta: "Crea tu propio desafío",
     copy: "Copiar link", copied: "¡Link copiado!", share: "Compartir", copyFail: "No se pudo copiar: ",
+    shareText: (g, amt, n) => `${n ? `${n} apostó` : "Aposté"} ${amt} USDC a que corre ${g} km. Cada km se prueba en Stellar con conocimiento cero. ¿Cumplirá?`,
+    storyLine: (g, r, amt) => `de ${g} km · ${r} carrera${r === 1 ? "" : "s"} · ${amt} USDC en juego`,
     certTitle: "Certificado · Run or Pay", certLead: "Se certifica que", certDid: "completó", certIn: (n) => `en ${n} carrera${n === 1 ? "" : "s"} · meta`,
     certVerified: "Verificado en Stellar con una prueba de conocimiento cero",
     certPrivate: "La ruta nunca se reveló: ni un solo punto GPS salió de su teléfono.",
@@ -40,22 +44,46 @@ const T = {
     print: "Imprimir / PDF",
     notFound: "Desafío no encontrado", notFoundText: (id) => `No hay un desafío #${id} en el registro.`, error: "No se pudo cargar el desafío: ",
     sponKicker: "Patrocinio por km", sponTitle: "Patrocina esta carrera",
-    sponLead: "Pon USDC por cada km que el corredor pruebe. Al cierre, la causa recibe km × tarifa (hasta tu tope) y el resto vuelve a ti.",
-    sponRate: "Por km", sponCap: "Tope", sponCause: "Para la causa",
-    sponIf: (k, n) => `Si el corredor corre ${k} km, la causa recibe ${n} USDC.`,
-    sponHow: (cap) => `Depositas ${cap} USDC en un escrow de Trustless Work. Lo que no se use vuelve a ti.`,
+    sponLead: "Pones una cantidad de USDC por cada km que el corredor pruebe, con un tope. Ese dinero va a quien tú elijas: una causa, el propio corredor u otra cuenta.",
+    sponHowTitle: "¿Cómo funciona el patrocinio?",
+    sponStep1: (cap) => `Tú (patrocinador) depositas hasta ${cap} USDC en un escrow de Trustless Work.`,
+    sponStep2: "El corredor corre y prueba cada carrera con una prueba ZK en Stellar.",
+    sponStep3: (rate, to) => `Al cierre, por cada km probado van ${rate} USDC a ${to}. Lo que no se usa vuelve a ti.`,
+    sponStepYou: "Tú", sponStepRun: "Corredor", sponStepTo: "Beneficiario",
+    sponRules: [
+      "Se paga por km probado, cumpla o no la meta: si corre 7 de 10 km, se pagan 7 km.",
+      "Cuenta hasta que el desafío cierra: al cumplir la meta o al vencer el plazo. Ahí el juez liquida el escrow solo.",
+      "Nadie más toca el dinero: el escrow paga al beneficiario y te devuelve el resto, en la misma transacción.",
+    ],
+    sponWhyTitle: "¿Para qué patrocinar?",
+    sponWhy: [
+      ["Corre por una causa", "Como una corrida solidaria: cada km del corredor junta plata para una organización."],
+      ["Motiva a un amigo", "Pagas por cada km que corra, directo a él: un premio que crece con el esfuerzo."],
+      ["Una marca que apoya", "Tu patrocinio y tu mensaje quedan en la página pública del desafío y en cada link compartido."],
+    ],
+    sponRate: "USDC por km", sponCap: "Tope total (USDC)", sponCause: "¿Quién recibe el dinero?", sponOther: "Otro monto",
+    sponCapIs: (rate, cap, k) => `El tope es lo máximo que puedes llegar a pagar en total. Con ${rate} USDC por km y tope ${cap} USDC: aunque corra ${k} km, pagas como máximo ${cap}.`,
+    sponCapFull: (cap, k) => `El tope se alcanza a los ${k} km. Depositas los ${cap} USDC al patrocinar; lo no usado vuelve a ti.`,
+    sponIf: (k, n, to) => `Si corre ${k} km, ${to} recibe ${n} USDC.`,
+    sponHow: (cap) => `Depositas ${cap} USDC (el tope) en un escrow de Trustless Work. Lo que no se use vuelve a ti.`,
+    benRunner: "El corredor", benRunnerAbout: "Un premio por km para motivarlo: el dinero va a su cuenta.",
+    benCustom: "Otra cuenta", benCustomAbout: "Un nombre de Run or Pay, nombre*dominio (ej. vicente*agentpey.com) o una cuenta G…",
+    benFind: "Buscar", benFound: (a) => `Encontrado: ${a}`, benNotFound: "No encontramos esa cuenta: ",
+    benDemo: "demo · ficticia", toRunner: "el corredor", toCustom: "esa cuenta",
+    sponBadRate: "El monto por km va de 0,01 a 100 USDC.", sponBadCap: "El tope es un número entero de USDC, de 1 a 1000.", sponNeedBen: "Elige quién recibe el dinero (y busca la cuenta si es otra).",
+    sponFor: (to) => `para ${to}`,
     sponNote: "Mensaje (opcional)", sponNotePh: "¡Vamos! Cada km cuenta", sponBtn: "Patrocinar con Varial", sponTwo: "Dos firmas: crear el escrow y depositar.",
     sponFaucet: "Obtener USDC de prueba",
     sponConnect: "Conectando Varial…", sponSign1: "Firma 1 de 2: crear el escrow…", sponSign2: "Firma 2 de 2: depositar…", sponSaving: "Guardando el patrocinio…",
-    sponDone: (n) => `¡Listo! Tus ${n} USDC están en el escrow. La causa cobra al cierre del desafío.`,
+    sponDone: (n) => `¡Listo! Tus ${n} USDC están en el escrow. El beneficiario cobra al cierre del desafío y lo no usado vuelve a ti.`,
     sponLow: (have, cap) => `Tienes ${have} USDC y el tope es ${cap}. Toma USDC de prueba primero.`,
     sponFailed: "No se pudo patrocinar: ",
     sponList: "Patrocinadores", sponNone: "Nadie patrocina todavía. Sé el primero.",
-    sponTotal: (n, max) => `${n} ${n === 1 ? "patrocinador" : "patrocinadores"} · hasta ${max} USDC para la causa`,
-    sponTotalPaid: (n, paid) => `${n} ${n === 1 ? "patrocinador" : "patrocinadores"} · ${paid} USDC pagados a la causa`,
+    sponTotal: (n, max) => `${n} ${n === 1 ? "patrocinador" : "patrocinadores"} · hasta ${max} USDC comprometidos`,
+    sponTotalPaid: (n, paid) => `${n} ${n === 1 ? "patrocinador" : "patrocinadores"} · ${paid} USDC pagados`,
     sponPledge: (rate, cap) => `${rate} USDC/km · tope ${cap} USDC`,
-    sponNow: (n) => `Lleva ${n} USDC para la causa`,
-    sponPaid: (n) => `Pagó ${n} USDC a la causa`, sponBack: (n) => `${n} USDC volvieron al patrocinador`, sponTx: "Tx ↗",
+    sponNow: (n) => `Lleva ${n} USDC`,
+    sponPaid: (n) => `Pagó ${n} USDC`, sponBack: (n) => `${n} USDC volvieron al patrocinador`, sponTx: "Tx ↗",
     sponClosed: "Este desafío ya cerró: no recibe nuevos patrocinios.",
     noWallet: "Varial no está instalada en este navegador. Instálala desde varialwallet.com, pásala a Testnet y vuelve.",
     wrongNet: "Varial está en otra red. Abre Varial → Settings → Network → Testnet.", declined: "rechazaste la firma en Varial",
@@ -80,10 +108,17 @@ const T = {
     betRefund: (side) => `Ganó ${side}, pero nadie le apostó: todas las apuestas volvieron.`,
     betSettling: "Liquidando las apuestas en Stellar…",
     k_won: "Ganó", k_lost: "Perdió", k_refund: "Devuelta", betGot: (n) => `+${n} USDC`,
+    myBet: "Tu apuesta", myBetLine: (amt, side, got) => `Tu apuesta: ${amt} USDC al ${side} · si termina así ganarías ~${got} USDC`,
+    myBetLose: (amt, side) => `Tu apuesta: ${amt} USDC al ${side} · si termina así, la perderías`,
+    myBetBack: (amt, side) => `Tu apuesta: ${amt} USDC al ${side} · si termina así recuperarías tus ${amt} USDC (nadie apostó al lado contrario)`,
+    myBetIf: (y, n) => `Si cumple: ~${y} USDC · si no cumple: ~${n} USDC (incluye lo que apostaste; antes del 0,3% de Trustless Work).`,
+    myBetFinal: (n) => `Liquidada: recibiste ${n} USDC.`, myBetLost: "Liquidada: esta vez perdiste lo apostado.",
+    myBetWhere: "¿Dónde está tu plata? En un escrow de Trustless Work a tu nombre (un contrato en Stellar, no en tu saldo). Al liquidarse vuelve sola a tu cuenta.",
+    myBetAll: "Ver todas mis apuestas ↗", myBetEscrow: "Tu escrow ↗",
   },
   en: {
     testnet: "Testnet", foot: "Run or Pay · Build Your Bridge · testnet only", source: "Source ↗", other: "ES", otherLang: "es",
-    challenge: "Challenge", by: "by", runner: "Runner",
+    challenge: "Challenge", by: "by", runner: "Runner", witness: "Witness",
     st_released: "Met · stake returned", st_resolved_cause: "Missed · stake donated", st_resolved_pool: "Missed · stake to the pool",
     st_disputed: "Missed · waiting for witness", st_met: "Goal met · releasing", st_passed: "Deadline passed", st_running: "Running",
     proven: "km proven", of: "of", stake: "At stake", runs: "Runs", time: "Time", ifMissed: "If missed",
@@ -100,6 +135,8 @@ const T = {
     how: ["The stake sits in a Trustless Work escrow, not in anyone's pocket.", "Each run is proven in the browser with a zero-knowledge proof.", "A Stellar contract verifies it. The route never leaves the phone."],
     ctaTitle: "Your turn", ctaText: "Put money on your own goal. Run it, and you get it back.", cta: "Create your own challenge",
     copy: "Copy link", copied: "Link copied!", share: "Share", copyFail: "Could not copy: ",
+    shareText: (g, amt, n) => `${n ? `${n} put` : "I put"} ${amt} USDC on running ${g} km. Every km is proven on Stellar with zero knowledge. Will they make it?`,
+    storyLine: (g, r, amt) => `of ${g} km · ${r} run${r === 1 ? "" : "s"} · ${amt} USDC at stake`,
     certTitle: "Certificate · Run or Pay", certLead: "This certifies that", certDid: "completed", certIn: (n) => `in ${n} run${n === 1 ? "" : "s"} · goal`,
     certVerified: "Verified on Stellar with a zero-knowledge proof",
     certPrivate: "The route was never revealed: not a single GPS point left the runner's phone.",
@@ -107,22 +144,46 @@ const T = {
     print: "Print / PDF",
     notFound: "Challenge not found", notFoundText: (id) => `There is no challenge #${id} in the registry.`, error: "Could not load the challenge: ",
     sponKicker: "Sponsor per km", sponTitle: "Sponsor this run",
-    sponLead: "Pledge USDC for every km the runner proves. When the challenge closes, the cause gets km × rate (up to your cap) and the rest comes back to you.",
-    sponRate: "Per km", sponCap: "Cap", sponCause: "For the cause",
-    sponIf: (k, n) => `If the runner runs ${k} km, the cause gets ${n} USDC.`,
-    sponHow: (cap) => `You deposit ${cap} USDC into a Trustless Work escrow. Whatever is not earned comes back to you.`,
+    sponLead: "You put an amount of USDC on every km the runner proves, with a cap. The money goes to whoever you choose: a cause, the runner, or another account.",
+    sponHowTitle: "How does sponsoring work?",
+    sponStep1: (cap) => `You (the sponsor) deposit up to ${cap} USDC into a Trustless Work escrow.`,
+    sponStep2: "The runner runs and proves each run with a ZK proof on Stellar.",
+    sponStep3: (rate, to) => `At the end, every km proven sends ${rate} USDC to ${to}. What is not used comes back to you.`,
+    sponStepYou: "You", sponStepRun: "Runner", sponStepTo: "Beneficiary",
+    sponRules: [
+      "It pays per km proven, whether or not the goal is met: 7 of 10 km run means 7 km paid.",
+      "It counts until the challenge closes: when the goal is met or the deadline passes. Then the judge settles the escrow on its own.",
+      "Nobody else touches the money: the escrow pays the beneficiary and returns the rest to you, in the same transaction.",
+    ],
+    sponWhyTitle: "Why sponsor?",
+    sponWhy: [
+      ["Run for a cause", "Like a charity run: every km the runner proves raises money for an organization."],
+      ["Push a friend", "You pay for every km they run, straight to them: a prize that grows with the effort."],
+      ["A brand that backs runners", "Your pledge and your message stay on the challenge's public page and on every shared link."],
+    ],
+    sponRate: "USDC per km", sponCap: "Total cap (USDC)", sponCause: "Who gets the money?", sponOther: "Other amount",
+    sponCapIs: (rate, cap, k) => `The cap is the most you can end up paying in total. With ${rate} USDC per km and a ${cap} USDC cap: even if they run ${k} km, you pay at most ${cap}.`,
+    sponCapFull: (cap, k) => `The cap is reached at ${k} km. You deposit the ${cap} USDC when you sponsor; what is not used comes back to you.`,
+    sponIf: (k, n, to) => `If they run ${k} km, ${to} gets ${n} USDC.`,
+    sponHow: (cap) => `You deposit ${cap} USDC (the cap) into a Trustless Work escrow. Whatever is not used comes back to you.`,
+    benRunner: "The runner", benRunnerAbout: "A prize per km to push them: the money goes to their account.",
+    benCustom: "Another account", benCustomAbout: "A Run or Pay name, name*domain (e.g. vicente*agentpey.com) or a G… account",
+    benFind: "Find", benFound: (a) => `Found: ${a}`, benNotFound: "We could not find that account: ",
+    benDemo: "demo · fictional", toRunner: "the runner", toCustom: "that account",
+    sponBadRate: "The amount per km goes from 0.01 to 100 USDC.", sponBadCap: "The cap is a whole number of USDC, from 1 to 1000.", sponNeedBen: "Choose who gets the money (and find the account if it is another one).",
+    sponFor: (to) => `for ${to}`,
     sponNote: "Message (optional)", sponNotePh: "Go! Every km counts", sponBtn: "Sponsor with Varial", sponTwo: "Two signatures: create the escrow, then deposit.",
     sponFaucet: "Get test USDC",
     sponConnect: "Connecting Varial…", sponSign1: "Signature 1 of 2: create the escrow…", sponSign2: "Signature 2 of 2: deposit…", sponSaving: "Saving the pledge…",
-    sponDone: (n) => `Done! Your ${n} USDC are in the escrow. The cause is paid when the challenge closes.`,
+    sponDone: (n) => `Done! Your ${n} USDC are in the escrow. The beneficiary is paid when the challenge closes; the rest comes back to you.`,
     sponLow: (have, cap) => `You have ${have} USDC and the cap is ${cap}. Get test USDC first.`,
     sponFailed: "Could not sponsor: ",
     sponList: "Sponsors", sponNone: "No sponsors yet. Be the first.",
-    sponTotal: (n, max) => `${n} sponsor${n === 1 ? "" : "s"} · up to ${max} USDC for the cause`,
-    sponTotalPaid: (n, paid) => `${n} sponsor${n === 1 ? "" : "s"} · ${paid} USDC paid to the cause`,
+    sponTotal: (n, max) => `${n} sponsor${n === 1 ? "" : "s"} · up to ${max} USDC pledged`,
+    sponTotalPaid: (n, paid) => `${n} sponsor${n === 1 ? "" : "s"} · ${paid} USDC paid out`,
     sponPledge: (rate, cap) => `${rate} USDC/km · cap ${cap} USDC`,
-    sponNow: (n) => `${n} USDC earned for the cause so far`,
-    sponPaid: (n) => `Paid ${n} USDC to the cause`, sponBack: (n) => `${n} USDC back to the sponsor`, sponTx: "Tx ↗",
+    sponNow: (n) => `${n} USDC earned so far`,
+    sponPaid: (n) => `Paid ${n} USDC`, sponBack: (n) => `${n} USDC back to the sponsor`, sponTx: "Tx ↗",
     sponClosed: "This challenge has closed: it takes no new sponsors.",
     noWallet: "Varial is not installed in this browser. Install it from varialwallet.com, switch it to Testnet, and come back.",
     wrongNet: "Varial is on another network. Open Varial → Settings → Network → Testnet.", declined: "you declined the signature in Varial",
@@ -147,6 +208,13 @@ const T = {
     betRefund: (side) => `${side} won, but nobody bet on it: every bet went back.`,
     betSettling: "Settling the bets on Stellar…",
     k_won: "Won", k_lost: "Lost", k_refund: "Refunded", betGot: (n) => `+${n} USDC`,
+    myBet: "Your bet", myBetLine: (amt, side, got) => `Your bet: ${amt} USDC on ${side} · if it ended now you would get ~${got} USDC`,
+    myBetLose: (amt, side) => `Your bet: ${amt} USDC on ${side} · if it ended now, you would lose it`,
+    myBetBack: (amt, side) => `Your bet: ${amt} USDC on ${side} · if it ended now you would get your ${amt} USDC back (nobody bet on the other side)`,
+    myBetIf: (y, n) => `If they make it: ~${y} USDC · if they miss it: ~${n} USDC (your bet included; before Trustless Work's 0.3%).`,
+    myBetFinal: (n) => `Settled: you got ${n} USDC.`, myBetLost: "Settled: this time you lost your bet.",
+    myBetWhere: "Where is your money? In a Trustless Work escrow in your name (a contract on Stellar, not in your balance). When it settles, it comes back to your account on its own.",
+    myBetAll: "See all my bets ↗", myBetEscrow: "Your escrow ↗",
   },
 };
 const q = new URLSearchParams(location.search);
@@ -208,7 +276,7 @@ function certificate(c) {
     <div class="cert-in">
       <div class="cert-top"><span class="cert-mark" aria-hidden="true">${logo(22)}</span><span>${esc(t.certTitle)}</span></div>
       <p class="cert-lead">${esc(t.certLead)}</p>
-      <a class="cert-who" href="${EXPERT}/account/${esc(c.runner)}" target="_blank" rel="noopener">${esc(short(c.runner))}</a>
+      ${who(c.runner, { link: `/p/${c.runner}`, cls: "cert-who" })}
       <p class="cert-lead">${esc(t.certDid)}</p>
       <div class="cert-km">${km(c.proven_m, 2)}<small>km</small></div>
       <p class="cert-sub">${esc(t.certIn(c.runs))} ${km(c.goal_m)} km</p>
@@ -262,8 +330,9 @@ function draw(c) {
           <div><dt>${esc(t.ifMissed)}</dt><dd>${w.addr ? `<a href="${EXPERT}/account/${esc(w.addr)}" target="_blank" rel="noopener">${esc(w.label)}</a>` : esc(w.label)}</dd></div>
         </dl>
         ${note}
-        <div class="sh-runner"><span class="label">${esc(t.runner)}</span><a class="mono" href="${EXPERT}/account/${esc(c.runner)}" target="_blank" rel="noopener" title="${esc(c.runner)}">${esc(short(c.runner))}</a></div>
-        <div class="links"><a href="${EXPERT}/contract/${esc(c.escrow)}" target="_blank" rel="noopener">${esc(t.escrow)}</a><a href="${EXPERT}/contract/${esc(REGISTRY)}" target="_blank" rel="noopener">${esc(t.registry)}</a></div>
+        <div class="sh-runner"><span class="label">${esc(t.runner)}</span>${who(c.runner, { link: `/p/${c.runner}` })}</div>
+        ${c.witness ? `<div class="sh-runner sh-witness"><span class="label">${esc(t.witness)}</span>${who(c.witness, { link: `${EXPERT}/account/${c.witness}`, external: true })}</div>` : ""}
+        <div class="links">${/^C[A-Z2-7]{55}$/.test(c.escrow ?? "") ? `<a href="${EXPERT}/contract/${esc(c.escrow)}" target="_blank" rel="noopener">${esc(t.escrow)}</a>` : ""}<a href="${EXPERT}/contract/${esc(REGISTRY)}" target="_blank" rel="noopener">${esc(t.registry)}</a></div>
       </article>
       ${met ? certificate(c) : `<aside class="panel dark sh-how">
         <div class="kicker">${esc(t.howTitle)}</div>
@@ -276,6 +345,7 @@ function draw(c) {
   wire();
   drawBets();
   drawSpon();
+  fillNames($("main"));
 }
 
 function actions(withCopy = true) {
@@ -283,8 +353,8 @@ function actions(withCopy = true) {
     <div class="sh-cta-copy"><h2>${esc(t.ctaTitle)}</h2><p class="hint">${esc(t.ctaText)}</p></div>
     <div class="sh-cta-btns">
       <a class="btn primary big" href="/">${esc(t.cta)}</a>
-      ${withCopy ? `<button class="btn dark" id="copyBtn" type="button">${esc(t.copy)}</button>` : ""}
-      ${withCopy && navigator.share ? `<button class="btn dark" id="shareBtn" type="button">${esc(t.share)}</button>` : ""}
+      ${withCopy ? `<button class="btn dark" id="shareBtn" type="button">${esc(t.share)}</button>` : ""}
+      ${withCopy ? `<button class="btn ghost" id="copyBtn" type="button">${esc(t.copy)}</button>` : ""}
       ${document.body.classList.contains("is-met") ? `<button class="btn ghost" id="printBtn" type="button">${esc(t.print)}</button>` : ""}
     </div>
   </section>`;
@@ -305,6 +375,23 @@ async function copyText(s) {
   if (!ok) throw new Error(s);
 }
 
+/** The share sheet (web/src/social.js): networks, copy, and an Instagram story card of this challenge. */
+async function openShare() {
+  const c = last;
+  const name = c ? await nameOf(c.runner) : null;
+  const tag = c ? challengeTag(c, LANG) : "";
+  shareSheet({
+    url: shareUrl(), title: document.title, lang: LANG,
+    text: c ? t.shareText(km(c.goal_m), money(c.amount), name) : "",
+    story: c ? {
+      kicker: `${t.challenge} #${c.id}${tag ? ` · ${tag}` : ""}`,
+      whoLabel: t.runner.toUpperCase(), who: name ?? short(c.runner),
+      big: km(c.proven_m), unit: "KM", line: t.storyLine(km(c.goal_m), c.runs, money(c.amount)),
+      progress: Math.min(1, c.proven_m / c.goal_m), status: status(c)[0], url: shareUrl(), foot: t.certVerified,
+    } : null,
+  });
+}
+
 function wire() {
   const cb = $("copyBtn");
   cb?.addEventListener("click", async () => {
@@ -312,16 +399,18 @@ function wire() {
     catch (e) { cb.textContent = t.copyFail + e.message; }
     setTimeout(() => { cb.textContent = t.copy; cb.classList.remove("done"); }, 2200);
   });
-  $("shareBtn")?.addEventListener("click", () => navigator.share({ title: document.title, url: shareUrl() }).catch(() => {}));
+  $("shareBtn")?.addEventListener("click", openShare);
   $("printBtn")?.addEventListener("click", () => window.print());
 }
 
 // ---------- sponsors per km ----------
-// A sponsor pledges <rate> USDC per km proven, up to <cap>, into a Trustless Work escrow (two Varial signatures:
-// deploy, then fund). When the challenge closes, the judge pays the cause and returns the rest (server/sponsors.mjs).
+// A sponsor pledges <rate> USDC per km proven, up to <cap>, into a Trustless Work escrow (two wallet signatures:
+// deploy, then fund). When the challenge closes (met, or past its deadline), the judge pays km proven × rate (capped)
+// to the beneficiary the sponsor chose (a cause, the runner, or any account) and returns the rest (server/sponsors.mjs).
 const NETWORK = "Test SDF Network ; September 2015";
 const HORIZON = "https://horizon-testnet.stellar.org";
-const spon = { info: null, rate: 1, cap: 20, note: "", busy: false, msg: "", err: "", ok: "", me: null, usdc: null };
+// ben: "cause:<address>" | "runner" | "custom"; custom = { q, address, name, err }
+const spon = { info: null, rate: 1, cap: 20, rateTxt: "", capTxt: "", ben: null, custom: { q: "", address: null, name: null, err: "" }, note: "", busy: false, msg: "", err: "", ok: "", me: null, usdc: null };
 const open = (c) => c && !c.met && !c.flags?.released && !c.flags?.resolved && !c.flags?.disputed && now() <= c.t_end;
 const earned = (proven_m, rate, cap) => Math.min(cap, Math.floor((proven_m / 1000) * rate * 100 + 1e-9) / 100);
 
@@ -336,10 +425,25 @@ async function loadSpon() {
   drawSpon();
 }
 
+const causeName = (name) => (LANG === "es" && name === "Test cause (testnet)" ? "Causa de prueba (testnet)" : name);
 function causeLabel(info) {
   const name = info?.cause?.name;
-  if (!name) return short(info?.cause?.address);
-  return LANG === "es" && name === "Test cause (testnet)" ? "Causa de prueba (testnet)" : name;
+  return name ? causeName(name) : short(info?.cause?.address);
+}
+const causesOf = (info) => info?.causes?.length ? info.causes : CAUSES;
+/** The chosen beneficiary: { kind, address, label } (address null while a custom one is not found yet). */
+function beneficiary(info = spon.info, c = last) {
+  const ben = spon.ben ?? (info?.cause?.address ? `cause:${info.cause.address}` : null);
+  if (ben === "runner") return { kind: "runner", address: c?.runner ?? null, label: t.toRunner };
+  if (ben === "custom") return { kind: "custom", address: spon.custom.address, label: spon.custom.name ?? (spon.custom.address ? short(spon.custom.address) : t.toCustom) };
+  const addr = ben?.slice(6) ?? null, found = causesOf(info).find((x) => x.address === addr);
+  return { kind: "cause", address: addr, label: found ? `«${causeName(found.name)}»` : short(addr) };
+}
+/** Who a stored pledge pays: a cause's name, "the runner", or the account (named once fillNames runs). */
+function benOf(s, c) {
+  if (s.beneficiary?.kind === "runner" || s.cause === c?.runner) return esc(t.toRunner);
+  if (s.causeName) return esc(causeName(s.causeName));
+  return s.beneficiary?.label ? esc(s.beneficiary.label) : who(s.cause);
 }
 
 function sponItem(s, c) {
@@ -348,26 +452,69 @@ function sponItem(s, c) {
     ? `<span class="tag ok">${esc(t.sponPaid(money(s.settlement.payout)))}</span><span class="hint">${esc(t.sponBack(money(s.settlement.back)))} · <a href="${EXPERT}/tx/${esc(s.settlement.resolveTx)}" target="_blank" rel="noopener">${esc(t.sponTx)}</a></span>`
     : `<span class="hint">${esc(t.sponNow(money(earned(c?.proven_m ?? 0, s.ratePerKm, s.cap))))}</span>`;
   return `<li class="spon-item">
-    <div class="spon-who"><a class="mono" href="${EXPERT}/account/${esc(s.sponsor)}" target="_blank" rel="noopener">${esc(short(s.sponsor))}</a>${mine ? ` <span class="hint">(${esc(t.you)})</span>` : ""}<b>${esc(t.sponPledge(money(s.ratePerKm), money(s.cap)))}</b></div>
+    <div class="spon-who">${who(s.sponsor, { link: `/p/${s.sponsor}` })}${mine ? ` <span class="hint">(${esc(t.you)})</span>` : ""}<b>${esc(t.sponPledge(money(s.ratePerKm), money(s.cap)))}</b></div>
+    <p class="hint spon-for">${esc(t.sponFor(""))}${benOf(s, c)}</p>
     ${s.note ? `<p class="spon-note">“${esc(s.note)}”</p>` : ""}
     <div class="spon-st">${st}<a class="hint" href="${EXPERT}/contract/${esc(s.contractId)}" target="_blank" rel="noopener">${esc(t.escrow)}</a></div>
   </li>`;
+}
+
+/** The explainer: a 3-step diagram, the rules, and why sponsor. */
+function sponExplainer(c) {
+  const b = beneficiary();
+  const to = b.label;
+  return `<div class="spon-explain">
+    <h3>${esc(t.sponHowTitle)}</h3>
+    <ol class="spon-flow">
+      <li><span class="spon-dot">1</span><b>${esc(t.sponStepYou)}</b><span>${esc(t.sponStep1(money(spon.cap)))}</span></li>
+      <li class="spon-arrow" aria-hidden="true">→</li>
+      <li><span class="spon-dot">2</span><b>${esc(t.sponStepRun)}</b><span>${esc(t.sponStep2)}</span></li>
+      <li class="spon-arrow" aria-hidden="true">→</li>
+      <li><span class="spon-dot">3</span><b>${esc(t.sponStepTo)}</b><span>${esc(t.sponStep3(money(spon.rate), to))}</span></li>
+    </ol>
+    <ul class="spon-rules">${t.sponRules.map((r) => `<li>${esc(r)}</li>`).join("")}</ul>
+    <h3>${esc(t.sponWhyTitle)}</h3>
+    <div class="spon-why">${t.sponWhy.map(([h, p]) => `<div><b>${esc(h)}</b><p class="hint">${esc(p)}</p></div>`).join("")}</div>
+  </div>`;
+}
+
+function benPicker(info, c) {
+  const cur = spon.ben ?? (info?.cause?.address ? `cause:${info.cause.address}` : null);
+  const opt = (val, name, about, extra = "") => `<label class="ben-opt${cur === val ? " on" : ""}"><input type="radio" name="ben" value="${esc(val)}"${cur === val ? " checked" : ""}><span><b>${esc(name)}</b>${extra}<small>${esc(about ?? "")}</small></span></label>`;
+  const causes = causesOf(info).map((x) => opt(`cause:${x.address}`, causeName(x.name), x.about?.[LANG] ?? x.about?.en ?? "",
+    `${x.demo ? ` <em class="ben-demo">${esc(t.benDemo)}</em>` : ""} <a class="hint mono" href="${EXPERT}/account/${esc(x.address)}" target="_blank" rel="noopener">${esc(short(x.address))} ↗</a>`)).join("");
+  const runner = c?.runner ? opt("runner", t.benRunner, t.benRunnerAbout, ` ${who(c.runner)}`) : "";
+  const custom = opt("custom", t.benCustom, t.benCustomAbout);
+  const cu = spon.custom;
+  const box = cur === "custom" ? `<div class="ben-custom">
+      <input id="benQ" placeholder="vicente*agentpey.com" value="${esc(cu.q)}" autocomplete="off" spellcheck="false">
+      <button class="btn dark sm" id="benFind" type="button">${esc(t.benFind)}</button>
+      ${cu.address ? `<p class="hint ok">${esc(t.benFound(cu.name ? `${cu.name} · ${short(cu.address)}` : cu.address))}</p>` : ""}
+      ${cu.err ? `<p class="hint bad">${esc(t.benNotFound + cu.err)}</p>` : ""}
+    </div>` : "";
+  return `<div class="ben-list" id="benList">${causes}${runner}${custom}</div>${box}`;
 }
 
 function drawSpon() {
   const box = $("spon");
   if (!box) return;
   const c = last, info = spon.info, list = info?.sponsors ?? [];
-  const exKm = 10; // a round example; the cap shows where it stops
+  const rates = info?.rates ?? [0.5, 1, 2], caps = info?.caps ?? [10, 20, 50];
+  const ben = beneficiary(info, c);
+  const goalKm = (c?.goal_m ?? 10_000) / 1000;
+  const capKm = spon.rate > 0 ? spon.cap / spon.rate : 0; // where the cap is reached
+  const bigKm = Math.max(Math.ceil(capKm * 3), Math.ceil(goalKm * 3)); // an example far past the cap
   const form = open(c) ? `<div class="spon-form">
       <div class="field"><div class="field-l">${esc(t.sponRate)}</div>
-        <div class="chips" id="sponRate">${(info?.rates ?? [0.5, 1, 2]).map((r) => `<button type="button" data-rate="${r}" class="${r === spon.rate ? "on" : ""}">${money(r)} USDC</button>`).join("")}</div></div>
+        <div class="chips" id="sponRate">${rates.map((r) => `<button type="button" data-rate="${r}" class="${r === spon.rate && !spon.rateTxt ? "on" : ""}">${money(r)}</button>`).join("")}
+          <input class="chip-in" id="sponRateIn" inputmode="decimal" placeholder="${esc(t.sponOther)}" value="${esc(spon.rateTxt)}" aria-label="${esc(t.sponRate)}"></div></div>
       <div class="field"><div class="field-l">${esc(t.sponCap)}</div>
-        <div class="chips" id="sponCap">${(info?.caps ?? [10, 20, 50]).map((x) => `<button type="button" data-cap="${x}" class="${x === spon.cap ? "on" : ""}">${x} USDC</button>`).join("")}</div></div>
-      <div class="field"><div class="field-l">${esc(t.sponCause)}</div>
-        <div class="spon-cause">${info?.cause?.address ? `<a href="${EXPERT}/account/${esc(info.cause.address)}" target="_blank" rel="noopener">${esc(causeLabel(info))}</a> <span class="hint mono">${esc(short(info.cause.address))}</span>` : "…"}</div></div>
-      <p class="spon-live">${esc(t.sponIf(km(exKm * 1000), money(earned(exKm * 1000, spon.rate, spon.cap))))}</p>
-      <p class="hint">${esc(t.sponHow(spon.cap))}</p>
+        <div class="chips" id="sponCap">${caps.map((x) => `<button type="button" data-cap="${x}" class="${x === spon.cap && !spon.capTxt ? "on" : ""}">${x}</button>`).join("")}
+          <input class="chip-in" id="sponCapIn" inputmode="numeric" placeholder="${esc(t.sponOther)}" value="${esc(spon.capTxt)}" aria-label="${esc(t.sponCap)}"></div></div>
+      <p class="spon-cap-is">${esc(t.sponCapIs(money(spon.rate), money(spon.cap), km(bigKm * 1000, 0)))}</p>
+      <div class="field"><div class="field-l">${esc(t.sponCause)}</div>${benPicker(info, c)}</div>
+      <p class="spon-live" id="sponLive">${esc(t.sponIf(km(goalKm * 1000), money(earned(goalKm * 1000, spon.rate, spon.cap)), ben.label))}</p>
+      <p class="hint">${esc(t.sponCapFull(money(spon.cap), km(capKm * 1000)))}</p>
       <label class="field"><span class="field-l">${esc(t.sponNote)}</span><input id="sponNote" maxlength="80" placeholder="${esc(t.sponNotePh)}" value="${esc(spon.note)}"></label>
       <div class="spon-btns">
         <button class="btn primary" id="sponBtn" type="button" ${spon.busy ? "disabled" : ""}>${spon.busy ? `<span class="spin"></span> ${esc(spon.msg)}` : esc(t.sponBtn)}</button>
@@ -382,6 +529,7 @@ function drawSpon() {
       <div><div class="kicker">${esc(t.sponKicker)}</div><h2>${esc(t.sponTitle)}</h2></div>
       ${open(c) ? `<p class="hint">${esc(t.sponLead)}</p>` : ""}
     </div>
+    ${open(c) ? sponExplainer(c) : ""}
     <div class="spon-grid${open(c) ? "" : " closed"}">
       ${form}
       <div class="spon-list">
@@ -390,11 +538,42 @@ function drawSpon() {
         ${open(c) ? "" : `<p class="hint">${esc(t.sponClosed)}</p>`}
       </div>
     </div>`;
-  $("sponRate")?.addEventListener("click", (e) => { const b = e.target.closest("[data-rate]"); if (b) { spon.rate = Number(b.dataset.rate); drawSpon(); } });
-  $("sponCap")?.addEventListener("click", (e) => { const b = e.target.closest("[data-cap]"); if (b) { spon.cap = Number(b.dataset.cap); drawSpon(); } });
+  $("sponRate")?.addEventListener("click", (e) => { const b = e.target.closest("[data-rate]"); if (b) { spon.rate = Number(b.dataset.rate); spon.rateTxt = ""; drawSpon(); } });
+  $("sponCap")?.addEventListener("click", (e) => { const b = e.target.closest("[data-cap]"); if (b) { spon.cap = Number(b.dataset.cap); spon.capTxt = ""; drawSpon(); } });
+  // custom amounts: redraw on change (not on every key, so typing is not interrupted)
+  $("sponRateIn")?.addEventListener("change", (e) => {
+    spon.rateTxt = e.target.value.trim();
+    const v = Number(spon.rateTxt.replace(",", "."));
+    if (spon.rateTxt && v >= 0.01 && v <= 100) { spon.rate = Math.round(v * 100) / 100; spon.err = ""; } else if (spon.rateTxt) spon.err = t.sponBadRate;
+    drawSpon();
+  });
+  $("sponCapIn")?.addEventListener("change", (e) => {
+    spon.capTxt = e.target.value.trim();
+    const v = Number(spon.capTxt.replace(",", "."));
+    if (spon.capTxt && Number.isInteger(v) && v >= 1 && v <= 1000) { spon.cap = v; spon.err = ""; } else if (spon.capTxt) spon.err = t.sponBadCap;
+    drawSpon();
+  });
+  $("benList")?.addEventListener("change", (e) => { if (e.target.name === "ben") { spon.ben = e.target.value; drawSpon(); } });
+  $("benQ")?.addEventListener("input", (e) => { spon.custom.q = e.target.value; });
+  $("benQ")?.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); findCustom(); } });
+  $("benFind")?.addEventListener("click", findCustom);
   $("sponNote")?.addEventListener("input", (e) => { spon.note = e.target.value; });
   $("sponBtn")?.addEventListener("click", sponsor);
   $("faucetBtn")?.addEventListener("click", faucet);
+  fillNames(box);
+}
+
+/** "vicente", "vicente*agentpey.com" or G… → an address (server/names.mjs resolves names and SEP-2 federation). */
+async function findCustom() {
+  const q = (spon.custom.q ?? "").trim();
+  spon.custom = { q, address: null, name: null, err: "" };
+  if (!q) return drawSpon();
+  try {
+    const r = await resolveName(q);
+    spon.custom.address = r.address;
+    spon.custom.name = r.name && r.name !== r.address ? r.name : null;
+  } catch (e) { spon.custom.err = e.message; }
+  drawSpon();
 }
 
 const step2 = (msg) => { spon.msg = msg; drawSpon(); };
@@ -415,17 +594,21 @@ async function sponsor() {
   spon.busy = true; spon.err = ""; spon.ok = "";
   try {
     step2(t.sponConnect);
+    const ben = beneficiary();
+    if (ben.kind !== "runner" && !ben.address) throw new Error(t.sponNeedBen);
+    if (!(spon.rate >= 0.01 && spon.rate <= 100)) throw new Error(t.sponBadRate);
+    if (!(Number.isInteger(spon.cap) && spon.cap >= 1 && spon.cap <= 1000)) throw new Error(t.sponBadCap);
     const v = await wallet();
     const have = await usdcOf(spon.me, spon.info?.usdc?.issuer);
     if (have < spon.cap) throw new Error(t.sponLow(money(have), spon.cap));
     step2(t.sponSign1);
-    const dep = await api("/api/sponsors", { challengeId: ID, sponsor: spon.me, ratePerKm: spon.rate, cap: spon.cap, note: spon.note, causeAddress: spon.info?.cause?.address });
+    const dep = await api("/api/sponsors", { challengeId: ID, sponsor: spon.me, ratePerKm: spon.rate, cap: spon.cap, note: spon.note, beneficiary: ben.kind === "runner" ? { kind: "runner" } : { kind: ben.kind, address: ben.address } });
     const { contractId } = await api("/api/tw/send", { signedXdr: await sign(v, dep.unsignedTransaction) });
     step2(t.sponSign2);
     const f = await api("/api/sponsors/fund", { contractId, sponsor: spon.me });
     await api("/api/tw/send", { signedXdr: await sign(v, f.unsignedTransaction) });
     step2(t.sponSaving);
-    await api("/api/sponsors/confirm", { contractId, note: spon.note });
+    await api("/api/sponsors/confirm", { contractId, note: spon.note, label: ben.kind === "custom" ? spon.custom.name ?? "" : "" });
     spon.ok = t.sponDone(spon.cap); spon.note = "";
     spon.info = await api(`/api/sponsors?challenge=${ID}`).catch(() => spon.info);
   } catch (e) { spon.err = t.sponFailed + e.message; }
@@ -461,7 +644,37 @@ async function faucet() {
 // Anyone puts USDC on YES (the runner meets the goal) or NO, in their own Trustless Work escrow (two Varial
 // signatures). When the challenge ends, winners get their bet back plus a pro-rata share of the losing side; with
 // nobody on the winning side, every bet goes back (server/backers.mjs). Testnet money, a game between friends.
-const bets = { info: null, side: "yes", amount: 5, busy: false, msg: "", err: "", ok: "" };
+const bets = { info: null, mine: [], side: "yes", amount: 5, busy: false, msg: "", err: "", ok: "" };
+const BETTOR_KEY = "rop-bettor"; // the last account that bet from this browser, to show "Tu apuesta" on a later visit
+const remember = (a) => { try { localStorage.setItem(BETTOR_KEY, a); } catch { /* private mode */ } };
+const remembered = () => { try { return localStorage.getItem(BETTOR_KEY); } catch { return null; } };
+/** This visitor's bets on this challenge, as the server computes them (GET /api/bets?bettor=…): pools, estimates, payout. */
+async function loadMine() {
+  const me = spon.me ?? remembered();
+  if (!me) return;
+  try { bets.mine = (await api(`/api/bets?bettor=${me}`)).bets.filter((b) => b.challengeId === ID); } catch { /* keep the last */ }
+  drawBets();
+}
+function myBetBox() {
+  if (!bets.mine.length) return "";
+  const me = bets.mine[0].bettor;
+  const rows = bets.mine.map((b) => {
+    let line;
+    if (b.final != null) line = b.final > 0 ? t.myBetFinal(money(b.final)) : t.myBetLost;
+    else if (b.now && b.now.payout > 0 && b.now.payout <= b.amount + 0.005) line = t.myBetBack(money(b.amount), sideWord(b.side));
+    else if (b.now) line = b.now.payout > 0 ? t.myBetLine(money(b.amount), sideWord(b.side), money(b.now.payout)) : t.myBetLose(money(b.amount), sideWord(b.side));
+    else line = t.myBetLine(money(b.amount), sideWord(b.side), money(b.side === "yes" ? b.ifYes : b.ifNo));
+    return `<li class="side-${b.side}"><b>${esc(line)}</b>
+      ${b.final == null ? `<span class="hint">${esc(t.myBetIf(money(b.ifYes), money(b.ifNo)))}</span>` : ""}
+      <a class="hint" href="${EXPERT}/contract/${esc(b.contractId)}" target="_blank" rel="noopener">${esc(t.myBetEscrow)}</a></li>`;
+  }).join("");
+  return `<div class="my-bet" id="myBet">
+    <div class="field-l">${esc(t.myBet)}</div>
+    <ul>${rows}</ul>
+    <p class="hint">${esc(t.myBetWhere)}</p>
+    <a class="btn dark sm" href="/p/${esc(me)}#apuestas">${esc(t.myBetAll)}</a>
+  </div>`;
+}
 const x1 = (n) => Number(n).toLocaleString(LOCALE, { maximumFractionDigits: 1 });
 const sideWord = (s) => (s === "yes" ? t.yes : t.no);
 /** What `amount` on `side` would come back as if that side wins (stake included, before Trustless Work's 0.3%). */
@@ -474,6 +687,7 @@ const whenFull = (s) => `${day(s)} ${hhmm(s)}`;
 async function loadBets() {
   try { bets.info = await api(`/api/bets?challenge=${ID}`); } catch { /* the panel waits for the next refresh */ }
   drawBets();
+  if (bets.info?.bets?.some((b) => b.bettor === (spon.me ?? remembered()))) loadMine();
 }
 
 /** What one bettor got back across the settlement: their won bets plus their shares of the lost ones. */
@@ -487,11 +701,11 @@ function betItem(b, list) {
   const mine = spon.me && b.bettor === spon.me;
   const s = b.settlement;
   const st = s
-    ? `<span class="tag ${s.kind === "lost" ? "bad" : "ok"}">${esc(t[`k_${s.kind}`])}</span>${s.kind === "won" ? `<span class="hint">${esc(t.betGot(money(gotBy(list, b.bettor))))}</span>` : ""}<a class="hint" href="${EXPERT}/tx/${esc(s.tx)}" target="_blank" rel="noopener">Tx ↗</a>`
+    ? `<span class="tag ${s.kind === "lost" ? "bad" : "ok"}">${esc(t[`k_${s.kind}`])}</span>${s.kind === "won" ? `<span class="hint">${esc(t.betGot(money(gotBy(list, b.bettor))))}</span>` : ""}${/^[0-9a-f]{64}$/.test(s.tx) ? `<a class="hint" href="${EXPERT}/tx/${esc(s.tx)}" target="_blank" rel="noopener">Tx ↗</a>` : ""}`
     : "";
   return `<li class="bet-item side-${b.side}">
     <span class="bet-side">${esc(sideWord(b.side))}</span>
-    <a class="mono" href="${EXPERT}/account/${esc(b.bettor)}" target="_blank" rel="noopener">${esc(short(b.bettor))}</a>${mine ? ` <span class="hint">(${esc(t.you)})</span>` : ""}
+    ${who(b.bettor, { link: `/p/${b.bettor}` })}${mine ? ` <span class="hint">(${esc(t.you)})</span>` : ""}
     <b>${money(b.amount)} USDC</b>
     <span class="bet-st">${st}<a class="hint" href="${EXPERT}/contract/${esc(b.contractId)}" target="_blank" rel="noopener">${esc(t.escrow)}</a></span>
   </li>`;
@@ -542,6 +756,7 @@ function drawBets() {
         <span class="no"><b>${esc(t.no)} ${money(info.no)} USDC</b>${esc(pays("no"))}</span>
       </div>
       ${result}
+      ${myBetBox()}
       ${info.open && info.closesAt ? `<p class="hint">${esc(t.betCloses(whenFull(info.closesAt)))}</p>` : !m ? `<p class="hint">${esc(t.betClosed)}</p>` : ""}
     </div>
     <div class="spon-grid${info.open ? "" : " closed"}">
@@ -555,6 +770,7 @@ function drawBets() {
   $("betAmt")?.addEventListener("click", (e) => { const b = e.target.closest("[data-amt]"); if (b) { bets.amount = Number(b.dataset.amt); drawBets(); } });
   $("betBtn")?.addEventListener("click", placeBet);
   $("betFaucet")?.addEventListener("click", async () => { await faucet(); bets.ok = spon.ok; bets.err = spon.err; spon.ok = spon.err = ""; drawSpon(); drawBets(); });
+  fillNames(box);
 }
 
 const betStep = (msg) => { bets.msg = msg; drawBets(); };
@@ -577,7 +793,10 @@ async function placeBet() {
     betStep(t.betSaving);
     await api("/api/bets/confirm", { contractId });
     bets.ok = t.betDone(sideWord(side), money(amount));
+    remember(spon.me);
     bets.info = await api(`/api/bets?challenge=${ID}`).catch(() => bets.info);
+    await loadMine();
+    setTimeout(() => $("myBet")?.scrollIntoView({ behavior: "smooth", block: "center" }), 50);
   } catch (e) { bets.err = t.betFailed + e.message; }
   bets.busy = false;
   drawBets();
@@ -593,6 +812,8 @@ if (lb) { const u = new URLSearchParams(location.search); u.set("lang", t.otherL
 let last = boot.challenge ?? null;
 // a passkey wallet: "Sponsor with Varial" → "… your passkey"
 W.preferred().then((k) => { W.relabelAll(t, k); if (last && spon.info && !spon.busy) drawSpon(); if (bets.info && !bets.busy) drawBets(); });
+// the wallet this browser is already signed in with (no prompt): "(tú)" in the lists and "Tu apuesta"
+W.restore().then((a) => { if (a && !spon.me) { spon.me = a; loadMine(); if (spon.info && !spon.busy) drawSpon(); } }).catch(() => {});
 async function load() {
   const r = await fetch(`/api/challenge?id=${ID}`);
   const j = await r.json().catch(() => ({}));

@@ -6,7 +6,9 @@ import "./share.css";
 import "./duel.css";
 import * as W from "./wallet.js";
 import { NETWORK, explain, openTx, send, server } from "./registry.js";
-import { registerSW, shareLink } from "./pwa.js";
+import { registerSW } from "./pwa.js";
+import { fillNames, nameOf, who } from "./names.js";
+import { shareSheet } from "./social.js";
 registerSW();
 
 const EXPERT = "https://stellar.expert/explorer/testnet";
@@ -133,7 +135,7 @@ function lane(s, i) {
   const st = s.met ? `<span class="tag ok">${esc(t.met)}</span>` : done ? `<span class="tag bad">${esc(t.missed)}</span>` : "";
   return `<div class="du-lane${s.met ? " is-met" : ""}${s.runner === me ? " is-me" : ""}">
     <div class="du-who"><span class="label">${esc(i === 0 ? t.challenger : t.rival)}${s.runner === me ? ` · ${esc(t.you)}` : ""}</span>
-      <a class="mono" href="${EXPERT}/account/${esc(s.runner)}" target="_blank" rel="noopener" title="${esc(s.runner)}">${esc(short(s.runner))}</a></div>
+      ${who(s.runner, { link: `/p/${s.runner}` })}</div>
     <div class="du-km"><span class="sh-proven">${esc(km(s.proven_m))}</span><span class="hint">/ ${esc(km(d.goal_m))} km</span></div>
     <div class="lane" role="progressbar" aria-valuenow="${Math.round(pct)}" aria-valuemin="0" aria-valuemax="100"><i style="width:${pct}%"></i></div>
     <div class="du-foot"><span class="hint">${esc(t.runs(s.runs))} · ${esc(t.window(dayShort(s.t_start)))}</span>${st}</div>
@@ -213,12 +215,15 @@ function message(title, text) {
 
 function wire() {
   const cb = $("copyBtn");
-  if (cb && navigator.share) cb.textContent = t.copy = t.share; // phones: the share sheet; elsewhere: copy
+  if (cb) cb.textContent = t.share;
+  // the share sheet (web/src/social.js): networks, copy, and an Instagram story of the duel
   cb?.addEventListener("click", async () => {
-    try { if ((await shareLink(inviteUrl(), document.title)) !== "copied") return; cb.textContent = t.copied; cb.classList.add("done"); }
-    catch (e) { cb.textContent = t.copyFail + e.message; }
-    setTimeout(() => { cb.textContent = t.copy; cb.classList.remove("done"); }, 2200);
+    const [a] = d.sides, name = a ? await nameOf(a.runner) : null;
+    shareSheet({ url: inviteUrl(), title: document.title, lang: LANG, text: t.invite(km(d.goal_m), money(d.stake), t.by(dayShort(d.t_end))),
+      story: { kicker: `${t.duel} · Run or Pay`, whoLabel: t.challenger.toUpperCase(), who: name ?? (a ? short(a.runner) : ""), big: km(d.goal_m), unit: "KM",
+        line: `${money(d.stake)} USDC ${t.each} · ${t.by(dayShort(d.t_end))}`, progress: a ? Math.min(1, a.proven_m / d.goal_m) : null, status: phase()[0], url: inviteUrl() } });
   });
+  fillNames($("main"));
   $("acceptBtn")?.addEventListener("click", accept);
   $("faucetBtn")?.addEventListener("click", faucet);
 }
