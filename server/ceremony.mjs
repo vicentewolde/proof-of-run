@@ -2,10 +2,12 @@
 // public page /ceremonia (/ceremony), one person at a time. If at least one contributor was honest and threw their
 // randomness away, nobody can forge proofs with the final key.
 //
-// DATA_DIR/ceremony/  init.zkey (the zero-contribution key, rebuilt once from the r1cs and the powers of tau)
+// DATA_DIR/ceremony/  init.zkey (the zero-contribution key, rebuilt from the r1cs and the powers of tau)
 //                     0000.zkey (the current single-party v2 key, the starting point), 0001.zkey, 0002.zkey…
 //                     final.zkey + final.vkey.json once the admin applies the random beacon
-//                     ceremony.json: every contribution's index, name, hash, time and verification result
+//                     ceremony.json: every contribution's index, name, hash, time and verification result, and the
+//                     sha256 of the r1cs the chain is for. When run_v2.r1cs changes (a new circuit), the server moves
+//                     the directory to DATA_DIR/ceremony-stale-<time>/ on start and begins a new chain.
 //
 //   GET  /api/ceremony                 status: chain, current index, the lock, the final key
 //   POST /api/ceremony/lock            {ticket?} -> a 10-minute turn ({granted, token, until}) or a place in the queue
@@ -39,6 +41,29 @@ export function ceremonyRoutes({ dataDir, root, admin, log = console.log }) {
 
   let state = existsSync(FILE) ? JSON.parse(readFileSync(FILE, "utf8")) : null;
   const save = () => writeFileSync(FILE, JSON.stringify(state, null, 1));
+  const fileSha = (f) => createHash("sha256").update(readFileSync(f)).digest("hex");
+
+  // A chain belongs to one circuit. When run_v2.circom changes (a new run_v2.r1cs), every key in the chain, init.zkey
+  // and any final key are for the old circuit: move the whole directory aside (never deleted here) and start over.
+  function staleReason() {
+    if (!existsSync(R1CS)) return null; // nothing to compare with; start() reports the missing r1cs
+    if (state.r1csSha256) return fileSha(R1CS) !== state.r1csSha256 ? "the circuit changed (run_v2.r1cs has another hash)" : null;
+    // a chain from before the r1cs hash was recorded: stale if the starting key is not its #0 or the r1cs is newer
+    if (existsSync(SOURCE) && fileSha(SOURCE) !== state.contributions?.[0]?.sha256) return "run_v2.zkey is not this chain's starting key";
+    if (state.started && statSync(R1CS).mtimeMs > Date.parse(state.started)) return "run_v2.r1cs is newer than this chain";
+    state.r1csSha256 = fileSha(R1CS); save(); // same circuit: remember its hash from now on
+    return null;
+  }
+  if (state) {
+    const why = staleReason();
+    if (why) {
+      const old = join(dataDir, `ceremony-stale-${new Date().toISOString().replace(/[:.]/g, "-")}`);
+      renameSync(DIR, old);
+      mkdirSync(DIR, { recursive: true });
+      log(`ceremony: ${why}; the old chain was moved to ${old}, starting a new one`);
+      state = null;
+    }
+  }
   let ready = Boolean(state), reason = state ? null : "preparing", working = null; // working: what the checker is doing now
 
   /** Run one job in server/ceremony-check.mjs; resolves its RESULT. */
@@ -57,14 +82,18 @@ export function ceremonyRoutes({ dataDir, root, admin, log = console.log }) {
   async function start() {
     const missing = [[R1CS, "the v2 r1cs (circom run_v2.circom --r1cs --O2 -o build_v2)"], [PTAU, "pot17_final.ptau"], [SOURCE, "run_v2.zkey"]].filter(([f]) => !existsSync(f) && !(f === SOURCE && existsSync(keyFile(0))));
     if (missing.length) { reason = `missing ${missing.map((m) => m[1]).join(", ")}`; log("ceremony:", reason); return; }
-    if (!existsSync(INIT)) {
+    const r1csSha256 = fileSha(R1CS), initFor = INIT + ".r1cs-sha256";
+    // init.zkey is rebuilt unless it was built from this very r1cs
+    if (!existsSync(INIT) || !existsSync(initFor) || readFileSync(initFor, "utf8").trim() !== r1csSha256) {
       working = "init"; log("ceremony: building the zero-contribution key (about a minute)…");
       const r = await check({ op: "init", r1cs: R1CS, ptau: PTAU, out: INIT + ".tmp" });
       working = null;
       if (!r.ok) { reason = `init failed: ${r.error}`; log("ceremony:", reason); return; }
       renameSync(INIT + ".tmp", INIT);
+      writeFileSync(initFor, r1csSha256);
     }
-    if (!existsSync(keyFile(0))) copyFileSync(SOURCE, keyFile(0));
+    // no chain yet, so #0 is always the current starting key (a leftover 0000.zkey from a failed start may be stale)
+    if (existsSync(SOURCE)) copyFileSync(SOURCE, keyFile(0));
     working = "verify";
     const r = await check({ op: "verify", init: INIT, ptau: PTAU, zkey: keyFile(0), prev: null });
     working = null;
@@ -72,7 +101,7 @@ export function ceremonyRoutes({ dataDir, root, admin, log = console.log }) {
     const at = new Date().toISOString();
     // the starting key may already hold several contributions (v2's single-party setup holds one): #0 is all of them
     state = {
-      circuit: "run_v2", started: at, ptau: PTAU.split("/").pop(),
+      circuit: "run_v2", r1csSha256, started: at, ptau: PTAU.split("/").pop(),
       contributions: [{ index: 0, name: r.contributions.map((c) => c.name).join(" + ") || "starting key", hash: r.contributions.at(-1).hash, at, verified: { ok: true, ms: r.ms }, sha256: await sha256(keyFile(0)), bytes: statSync(keyFile(0)).size, prior: r.contributions.length }],
       final: null,
     };
@@ -92,7 +121,7 @@ export function ceremonyRoutes({ dataDir, root, admin, log = console.log }) {
   const latest = () => state.contributions.at(-1).index;
   const lockView = () => { tidy(); return { busy: Boolean(holder), until: holder?.until ?? null, verifying: Boolean(holder?.busy), queue: queue.length }; };
   const status = () => ({
-    ready, reason, working, circuit: "run_v2", maxBytes: MAX_BYTES, turnMinutes: TURN_MS / 60_000,
+    ready, reason, working, circuit: "run_v2", r1csSha256: state?.r1csSha256 ?? null, maxBytes: MAX_BYTES, turnMinutes: TURN_MS / 60_000,
     current: state ? latest() : null, started: state?.started ?? null,
     contributions: state?.contributions.map(({ index, name, hash, at, verified, bytes }) => ({ index, name, hash, at, verified, bytes })) ?? [],
     lock: lockView(), final: state?.final ?? null,

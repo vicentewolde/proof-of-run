@@ -31,10 +31,24 @@ await expect("car file, no hr floor (only the jogged part counts)", circuitInput
 await expect("car file, hr floor 100 (no heart rate in the file)", circuitInputV2(car, terms(car, { minHr: 100 })).input, false);
 const late = circuitInputV2(run, terms(run, { tStart: run[0].time + 1 }));
 await expect("first point before the window", late.input, false);
-const fake = structuredClone(honest.input); fake.d[10] = String(Number(fake.d[10]) + 50);
+const fake = structuredClone(honest.input); fake.d[10] = String(Number(fake.d[10]) + 500);
 await expect("one segment claims 50 m more", fake, false);
-const jump = structuredClone(honest.input); jump.x[20] = String(Number(jump.x[20]) + 70000);
-await expect("a 70 km jump inside a segment (out of the dx range)", jump, false);
+// decimetres: the honest d is the largest the straight line allows, so even 1 dm more is refused
+const dm1 = structuredClone(honest.input); dm1.d[10] = String(Number(dm1.d[10]) + 1);
+await expect("one segment claims 1 dm more than its straight line", dm1, false);
+// pace: at 3.0 m/s the 5:30 min/km run is capped on some segments; there d = vmax10 * dt exactly and 1 dm more fails
+const slow = circuitInputV2(run, terms(run, { vmax10: 30 }));
+const capped = slow.input.d.findIndex((d, i) => i + 1 < Number(slow.input.n) && Number(d) === 30 * (Number(slow.input.t[i + 1]) - Number(slow.input.t[i])));
+const sTot = await expect(`pace 3.0 m/s, ${slow.provable} m provable (segment ${capped} at the cap)`, slow.input, true);
+if (sTot && sTot[1] !== String(slow.provable)) { failures++; console.log("FAIL total mismatch", sTot[1], slow.provable); }
+const fast = structuredClone(slow.input); fast.d[capped] = String(Number(fast.d[capped]) + 1);
+await expect("a capped segment claims 1 dm more than the pace limit allows", fast, false);
+// the public total is floor(decimetres / 10): the witness agrees with the JS and never rounds up
+const tot = s ? Number(s[1]) : -1, dmSum = honest.input.d.reduce((a, d) => a + Number(d), 0);
+if (tot !== Math.floor(dmSum / 10) || tot !== honest.provable) { failures++; console.log("FAIL total", tot, "decimetres", dmSum); }
+else console.log("ok   total", tot, "m = floor(", dmSum, "dm / 10)");
+const jump = structuredClone(honest.input); jump.x[20] = String(Number(jump.x[20]) + 1_100_000);
+await expect("a 110 km jump inside a segment (out of the dx range)", jump, false);
 const fakeHr = structuredClone(honest.input); fakeHr.hr[3] = "300";
 await expect("heart rate above 255", fakeHr, false);
 console.log(failures ? `${failures} FAILED` : "all as expected");

@@ -6,7 +6,7 @@ import { Buffer } from "buffer";
 import { NETWORK, REGISTRY_ERRORS, send, server } from "./registry.js";
 
 export { NETWORK, send, server };
-export const REGISTRY_V2 = "CDUBP77QSDU5YH2UEZSPF5PBESAUUKWITICW3KSSWVOYUTLCQG4ITQ36";
+export const REGISTRY_V2 = "CCSYOBW75U6TJZWBXNEZRVXCPBHJNW3KS2LPV4ONSQBHBFQTLU3XSTOM";
 
 const u32 = (v) => nativeToScVal(Number(v), { type: "u32" });
 const u64 = (v) => nativeToScVal(BigInt(v), { type: "u64" });

@@ -1,9 +1,21 @@
 # Switching the app from registry v1 to v2
 
 Registry v2 (`contracts/contracts/run-registry-v2`, circuit `circuits/run_v2.circom`) is deployed on testnet at
-`CDUBP77QSDU5YH2UEZSPF5PBESAUUKWITICW3KSSWVOYUTLCQG4ITQ36`, next to v1 (`CDEX6HMZ35POWVDAQH6IDALPEFQNIEPCPOI3FWCMS4JM5WV5GTVKY2UI`).
+`CCSYOBW75U6TJZWBXNEZRVXCPBHJNW3KS2LPV4ONSQBHBFQTLU3XSTOM`, next to v1 (`CDEX6HMZ35POWVDAQH6IDALPEFQNIEPCPOI3FWCMS4JM5WV5GTVKY2UI`).
 The app, the server and the judge still use v1. What v2 adds and the measurements are in the README ("v2 (ready,
 not switched)").
+
+The first v2 instance (`CDUBP77QSDU5YH2UEZSPF5PBESAUUKWITICW3KSSWVOYUTLCQG4ITQ36`) was for the earlier v2 circuit that
+counted whole metres per segment; it only holds e2e challenges and is superseded. The circuit now counts whole
+decimetres per segment (the public `meters` and `goal_m` are still metres, so the contract code is unchanged); its key
+and verifying key are new, hence the new instance, deployed by `corre-juez` with
+
+```bash
+cd contracts && stellar contract build --package run-registry-v2
+node -e 'import("../circuits/encode.mjs").then(({encodeVk})=>console.log(JSON.stringify(encodeVk(require("../circuits/build_v2/vkey.json")))))' > /tmp/vk.json
+stellar contract deploy --wasm target/wasm32v1-none/release/run_registry_v2.wasm --source-account corre-juez \
+  --network testnet -- --vk-file-path /tmp/vk.json
+```
 
 ## What changes in the interface
 
@@ -13,9 +25,9 @@ not switched)").
 | `submit` | `(id, commit, meters, proof)` | `(id, commit, meters, start_min, end_min, proof)` |
 | `Challenge` | ... | adds `min_hr` |
 | new | | `spans(id)`: the `[start_min, end_min)` of every counted run; `Error::Overlaps` = 6 |
-| Circuit input | `circuitInput` (`circuits/gpx.mjs`), 256 points | `circuitInputV2` (`circuits/gpx_v2.mjs`), 128 points, `minHr`, heart rate per point |
+| Circuit input | `circuitInput` (`circuits/gpx.mjs`), 256 points, whole metres per segment | `circuitInputV2` (`circuits/gpx_v2.mjs`), 128 points, whole decimetres per segment (public meters stay metres), `minHr`, heart rate per point |
 | Public signals | `encodePublic` (7) | `encodePublicV2` (10): commit, meters, startMin, endMin, goal, tStart, tEnd, vmax10, minHr, challenge |
-| Prover files | `build/run_js/run.wasm`, `build/run.zkey` (79.6 MB) | `build_v2/run_v2_js/run_v2.wasm`, `build_v2/run_v2.zkey` (20.9 MB) |
+| Prover files | `build/run_js/run.wasm`, `build/run.zkey` (79.6 MB) | `build_v2/run_v2_js/run_v2.wasm`, `build_v2/run_v2.zkey` (22.3 MB) |
 | Client | `web/src/registry.js` | `web/src/registry-v2.js` (`openTxV2`, `submitTxV2`, `readChallengeV2`, `readSpansV2`, `explainV2`) |
 
 A proof for one registry never verifies in the other (different keys, different public signals).
@@ -23,14 +35,14 @@ A proof for one registry never verifies in the other (different keys, different 
 ## Steps
 
 1. **Proving key: the ceremony's final key.** The single-party `circuits/build_v2/run_v2.zkey` (sha256
-   `ace94e4b3e64efd7f0b53456a61cb74b277d72251bbc4a697b6fa6bebdbfa62e`) is only the ceremony's starting point (#0).
+   `7ba02fbdb13d45d12c2262a544e9ff9047da051c4bf7d484557b8b305c7b66ad`) is only the ceremony's starting point (#0).
    Close the ceremony (`POST /api/ceremony/beacon` with a testnet ledger closed after the last contribution, README
    "Ceremony"), check it with `node circuits/ceremony-check-final.mjs final.zkey final_vkey.json`, then:
    - copy `DATA_DIR/ceremony/final.zkey` to `circuits/build_v2/run_v2.zkey` and `final.vkey.json` to
      `circuits/build_v2/vkey.json`. Commit the vkey; publish the zkey as a release asset next to `run.zkey` with the
      sha256 that `/api/ceremony` reports, and add its download to "Run it yourself" (it is not in git, like v1's).
    - **Deploy registry v2 again.** Its verifying key is passed to the constructor (`__constructor(env, vk)`) and
-     stored with no way to change it, so the deployed `CDUBP77Q…TQ36` only accepts proofs from the single-party key.
+     stored with no way to change it, so the deployed `CCSYOBW7…XSTOM` only accepts proofs from the single-party key.
      Regenerate the test fixtures from the new key (`node circuits/fixture-rs-v2.mjs`), run
      `cargo test -p run-registry-v2`, deploy a new instance with the new vk (`encodeVk(vkey.json)`) and use **its**
      id as the v2 id in the steps below; update the README's v2 table. The old v2 instance only holds the e2e

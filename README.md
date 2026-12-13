@@ -50,7 +50,7 @@ Run or Pay removes both:
 | Passkey wallet (`web/src/wallet.js`) | Done for testnet: "Entrar con passkey (Face ID / huella)", no extension, so the app works on phones; a normal G account whose key is derived from the passkey with WebAuthn PRF (see below). Varial stays the default where it is installed. Smart wallets (Passkey Kit) for real money: later |
 
 Testnet run registry: `CDEX6HMZ35POWVDAQH6IDALPEFQNIEPCPOI3FWCMS4JM5WV5GTVKY2UI` (v2, deployed but not switched on:
-`CDUBP77QSDU5YH2UEZSPF5PBESAUUKWITICW3KSSWVOYUTLCQG4ITQ36`, see [v2](#v2-ready-not-switched))
+`CCSYOBW75U6TJZWBXNEZRVXCPBHJNW3KS2LPV4ONSQBHBFQTLU3XSTOM`, see [v2](#v2-ready-not-switched))
 
 ## How the proof works
 
@@ -113,12 +113,13 @@ constants plus the new proving key (see [MIGRATION.md](MIGRATION.md)). v1 challe
 | --- | --- | --- |
 | Circuit | `circuits/run.circom` | `circuits/run_v2.circom` |
 | GPS points | 256 | 128 |
-| Constraints (circom `--O2`) | 77,017 (75,741 wires) | 25,712 (25,075 wires) |
-| Proving key | `run.zkey` 79.6 MB | `run_v2.zkey` 20.9 MB (`circuits/build_v2/`, local, not in git) |
-| Proving the sample 10 km run, Node (16 threads) | 9.3 to 10.0 s | 2.1 to 2.2 s |
-| Same, headless Chrome (16 threads) | 9.5 to 9.7 s + 0.4 s to load the key | 2.4 s + 0.13 s to load the key |
+| Distance per segment | whole metres | whole decimetres (the public total and goal stay in metres) |
+| Constraints (circom `--O2`) | 77,017 (75,741 wires) | 28,299 (27,658 wires) |
+| Proving key | `run.zkey` 79.6 MB | `run_v2.zkey` 22.3 MB (`circuits/build_v2/`, local, not in git) |
+| Proving the sample 10 km run, Node (16 threads) | 9.3 to 10.0 s | 2.2 to 2.3 s |
+| Same, headless Chrome (16 threads) | 9.5 to 9.7 s + 0.4 s to load the key | 2.4 s + 0.13 s to load the key (measured with the earlier whole-metre v2, same Node time) |
 | Public signals | commit, meters, goal, window, pace limit, challenge | the same plus the run's span in minutes and the heart-rate floor |
-| Registry on testnet | `CDEX6HMZ…KY2UI` | [`CDUBP77QSDU5YH2UEZSPF5PBESAUUKWITICW3KSSWVOYUTLCQG4ITQ36`](https://lab.stellar.org/r/testnet/contract/CDUBP77QSDU5YH2UEZSPF5PBESAUUKWITICW3KSSWVOYUTLCQG4ITQ36) |
+| Registry on testnet | `CDEX6HMZ…KY2UI` | [`CCSYOBW75U6TJZWBXNEZRVXCPBHJNW3KS2LPV4ONSQBHBFQTLU3XSTOM`](https://lab.stellar.org/r/testnet/contract/CCSYOBW75U6TJZWBXNEZRVXCPBHJNW3KS2LPV4ONSQBHBFQTLU3XSTOM) |
 
 What v2 adds:
 
@@ -134,16 +135,32 @@ What v2 adds:
   rest of the file, the heart rate is what the GPX says: it raises the bar for a casual cheat, not for someone who
   edits the file.
 - **Lighter key (#22).** 128 points instead of 256 (the bound "meters ≤ pace limit × time" and "≤ straight line"
-  do not depend on N; fewer points only under-count curves: the sample run proves 10,106 m with v2 vs 10,074 m with
-  v1, because each segment's pace check spans more time). Instead of a 24-bit check on every coordinate, only each
-  used segment's `dx`, `dy` is checked to be within ±65 km, which bounds the squares the same way with smaller
-  comparators. The commitment packs a point into one field element (`x + 2²⁴·y + 2⁴⁸·t`), 15 points per Poseidon
-  instead of 5. Result: a third of the constraints and a quarter of the key.
+  do not depend on N; fewer points only under-count curves). Instead of a 24-bit check on every coordinate, only each
+  used segment's `dx`, `dy` is checked to be within ±104 km, which bounds the squares the same way with smaller
+  comparators. The commitment packs a point into one field element (`x + 2²⁸·y + 2⁵⁶·t`), 15 points per Poseidon
+  instead of 5. Result: about a third of the constraints and a quarter of the key.
+- **Decimetres.** v1 counts each segment in whole metres (`d² ≤ dx² + dy²` on coordinates rounded to metres), so
+  every segment loses ~0.5 m to rounding down: a real 10.06 km Strava run proved only 9.88 km in v1. v2 projects the
+  points to decimetres and claims whole decimetres per segment (`d² ≤ dx² + dy²`, `d ≤ vmax10 · dt`, exact because
+  `vmax10` is already decimetres per second), so the loss per segment is ~5 cm. The public total stays in metres,
+  `total = ⌊total dm / 10⌋` through a range-checked quotient and remainder (never rounded up), so the contract, the
+  server and the goal are unchanged. Provable distance (`circuitInput` / `circuitInputV2`, same files):
+
+  | Run (GPS distance) | v1, 256 pts, metres | earlier v2, 128 pts, metres | v2, 128 pts, decimetres |
+  | --- | --- | --- | --- |
+  | `circuits/sample-10k.gpx`, six laps of a park (10,200 m) | 10,074 m (−1.24%) | 10,106 m (−0.92%) | **10,156 m (−0.43%)** |
+  | synthetic 10 km, gentle curves (amplitude 15 m every 400 m, 10,016 m) | 9,927 m (−0.89%) | 9,944 m (−0.72%) | **9,994 m (−0.22%)** |
+  | synthetic 10 km, tight zig-zag (amplitude 40 m every 200 m, 10,020 m) | 9,692 m (−3.27%) | 9,289 m (−7.30%) | 9,332 m (−6.87%) |
+  | synthetic 10 km, straight (10,032 m) | 10,032 m | 10,032 m | 10,032 m |
+
+  What is left is the chord of each segment against a curved path: with 128 points a segment of a 10 km run is
+  ~80 m, so very tight bends (the zig-zag) still lose more than with v1's 256 points.
 
 Trusted setup, the same single-party way as v1 (now the starting point of the open [ceremony](#ceremony-open-trusted-setup-for-the-v2-key), #20): phase 2 on top of v1's local
 powers of tau (`pot17_final.ptau`, 2^17), one contribution with 64 random bytes that were never stored
 (`circuits/setup-v2.mjs`), checked with `snarkjs zkey verify` ("ZKey Ok!"). `run_v2.zkey` sha256
-`ace94e4b3e64efd7f0b53456a61cb74b277d72251bbc4a697b6fa6bebdbfa62e`.
+`7ba02fbdb13d45d12c2262a544e9ff9047da051c4bf7d484557b8b305c7b66ad` (`run_v2.r1cs` sha256
+`34fda79e1df155925a76ce6c318576d58da710ab44d4e380d220b282336c3ee2`).
 
 ```bash
 cd circuits
@@ -161,13 +178,16 @@ End to end on testnet (`server/e2e-v2.mjs`, runner `run-corredor`, registry depl
 
 | Step | Result | Transaction |
 | --- | --- | --- |
-| Open challenge 3 (40 km, no floor) | ok | [`784119d9…`](https://stellar.expert/explorer/testnet/tx/784119d9a6f78db4835a974e9c4e4e3d508555ba0ad7b44705e7644e46db8300) |
-| Run A, 2,945 m, 08:00 | accepted | [`8475bcd1…`](https://stellar.expert/explorer/testnet/tx/8475bcd1e9c7ad000d48bfb4920a4f0b7cd40bf030c020caca11f81ff124f6dd) |
-| Run B, 2,449 m, 18:00 | accepted | [`2f6906b3…`](https://stellar.expert/explorer/testnet/tx/2f6906b31596e379f0cef8f936ee0c06db48dd44c7067dff5cb18748caf949b5) |
-| Run C, another file, 08:10 (overlaps A) | refused, `Error(Contract, #6)` | [`d7a25b73…`](https://stellar.expert/explorer/testnet/tx/d7a25b73f18fb66f31614ea3326cdb511afadc904886e559f7037556c202ed43) |
-| Open challenge 4 (floor 140 bpm) | ok | [`3d926eb4…`](https://stellar.expert/explorer/testnet/tx/3d926eb4dcb5a583e9ce846a2824ae6abd47fff6fdb11b43011b160f38a1c537) |
-| A file without heart rate | cannot be proven with the floor; its proof without the floor is refused, `Error(Contract, #4)` | [`a6ae36c8…`](https://stellar.expert/explorer/testnet/tx/a6ae36c81f29450037e0dfc188f75d9b816ae6882ee3d862608c5114b3d40708) |
-| A run with heart rate (average 143 bpm) | accepted | [`439a378a…`](https://stellar.expert/explorer/testnet/tx/439a378adbe3d25cb1e536fc57d2f63e49ee10bb2a546bd3eb8a262e33320466) |
+| Deploy registry v2 (decimetre circuit's verifying key) | ok | [`e927c8c6…`](https://stellar.expert/explorer/testnet/tx/e927c8c672565fd6994fd23f125d877d7b3eabb8488734135d63ec5a9aba51a9) |
+| Open challenge 1 (40 km, no floor) | ok | [`5e1e152f…`](https://stellar.expert/explorer/testnet/tx/5e1e152ff9f03b76334711ca543e722518c47716e2b8295dde89c885f0865cea) |
+| Run A, 2,993 m, 08:00 | accepted | [`8a64ff16…`](https://stellar.expert/explorer/testnet/tx/8a64ff16aca8b181720ddcd1d42623488e2bc2b4e01680ba0615c6b2dedc96d8) |
+| Run B, 2,493 m, 18:00 | accepted | [`b9f4acb7…`](https://stellar.expert/explorer/testnet/tx/b9f4acb7ab0bf0c3bfcc840cd52536fcc10a92b49a241cbe734c621d7480ead2) |
+| Run C, another file, 08:10 (overlaps A) | refused, `Error(Contract, #6)` | [`d87fac8f…`](https://stellar.expert/explorer/testnet/tx/d87fac8f978f400e1884df4fd1cc73778b868a123aa67c449043e59c77ea8dbb) |
+| Open challenge 2 (floor 140 bpm) | ok | [`421a379a…`](https://stellar.expert/explorer/testnet/tx/421a379a1a4f687bd2ba1fa401bb73535c9468afd1437d4cf2dfd3cccfb98774) |
+| A file without heart rate | cannot be proven with the floor; its proof without the floor is refused, `Error(Contract, #4)` | [`f1e6ef7b…`](https://stellar.expert/explorer/testnet/tx/f1e6ef7b5776423fcbd6c50bf18471e1203043793898904f873beaffdd9ca551) |
+| A run with heart rate (average 143 bpm) | accepted | [`b9211985…`](https://stellar.expert/explorer/testnet/tx/b9211985c04f3839cd0a997e025f3b7fe394877321171f9bd7d9d06b02f86085) |
+
+(The same files proved 2,945 m and 2,449 m with the earlier whole-metre v2.)
 
 The refused submissions are sent on purpose with a hand-built footprint (simulation would stop them first), so the
 refusal is a failed transaction anyone can look up.
@@ -182,7 +202,7 @@ A contribution (`web/ceremony.html`, `web/src/ceremony.js`, `web/src/ceremony-wo
 
 1. "Aportar mi aleatoriedad" takes a **turn** (`POST /api/ceremony/lock`): one person at a time, 10 minutes; everyone
    else waits in a queue and sees their position.
-2. The browser downloads the latest key (`GET /api/ceremony/latest.zkey`, ~20 MB, progress bar).
+2. The browser downloads the latest key (`GET /api/ceremony/latest.zkey`, ~22 MB, progress bar).
 3. Entropy: 64 bytes of `crypto.getRandomValues`, the timing and position of mouse/touch/keyboard events and an
    optional phrase, hashed together (SHA-512); snarkjs mixes in its own random bytes too. Nothing is stored.
 4. `snarkjs.zKey.contribute(prev, next, name, entropy)` runs in a **Web Worker**, in memory (~5 s in Chrome).
@@ -197,7 +217,10 @@ an older key or a beacon are refused (HTTP 422) and the turn ends. About 2 s per
 
 `DATA_DIR/ceremony/` keeps `0000.zkey` (the single-party v2 key, the starting point), `0001.zkey`, … and
 `ceremony.json` (index, name ≤ 40 chars, contribution hash, time, verification result, sha256). Every key is public at
-`/api/ceremony/zkey/<n>`, so anyone can repeat the check.
+`/api/ceremony/zkey/<n>`, so anyone can repeat the check. `ceremony.json` also records the sha256 of the
+`run_v2.r1cs` the chain is for: when the circuit changes (as it did for decimetres), the server moves the old
+directory to `DATA_DIR/ceremony-stale-<time>/` on start and begins a new chain from the new `run_v2.zkey`, so no
+contribution to an old circuit's key can end up in the final key.
 
 **Closing it.** The admin (`Authorization: Bearer $CEREMONY_ADMIN`, from `.env`) calls `POST /api/ceremony/beacon`
 with `{"ledger": <sequence>}`: the server reads that Stellar **testnet ledger's hash** from Horizon, requires the ledger

@@ -14,10 +14,14 @@ include "node_modules/circomlib/circuits/poseidon.circom";
 //        rounded down, reaches the floor. A car ride exported without a heart rate cannot meet it.
 //  - #22 a lighter key: N = 128 points instead of 256; coordinates are no longer range checked per point (only each
 //        used segment's dx, dy, which bounds the squares just as well); and the commitment packs one point per field
-//        element (x + 2^24 y + 2^48 t), 15 points per Poseidon(16) instead of 5.
+//        element (x + 2^28 y + 2^56 t), 15 points per Poseidon(16) instead of 5.
+//  - decimetres: coordinates and per-segment distances are whole decimetres, not metres, so flooring each segment
+//        loses ~5 cm instead of ~50 cm (a real 10.06 km run proved 9.88 km with whole metres). The public interface
+//        stays in metres: goal is metres and total = floor(total decimetres / 10), a constrained quotient.
 //
-// The private input is still the run: up to N points projected to meters (x, y) with their unix time (t), heart rate
-// (hr), and per segment the whole meters d[i] claimed, accepted only if d[i]^2 <= dx^2 + dy^2 and 10 d[i] <= vmax10 dt.
+// The private input is still the run: up to N points projected to decimetres (x, y) with their unix time (t), heart
+// rate (hr), and per segment the whole decimetres d[i] claimed, accepted only if d[i]^2 <= dx^2 + dy^2 and
+// d[i] <= vmax10 dt (vmax10 is tenths of m/s, i.e. decimetres per second, so this is exact).
 template RunProofV2(N) {
     // public inputs
     signal input goal;        // meters
@@ -28,15 +32,15 @@ template RunProofV2(N) {
     signal input challenge;   // the challenge this run counts for
     // private inputs
     signal input n;           // points used, 2..N
-    signal input x[N];
-    signal input y[N];
+    signal input x[N];        // decimetres
+    signal input y[N];        // decimetres
     signal input t[N];
     signal input hr[N];
-    signal input d[N - 1];
+    signal input d[N - 1];    // decimetres per segment
     signal input valid[N];
     // public outputs
     signal output commit;
-    signal output total;      // meters proven (>= goal)
+    signal output total;      // whole meters proven, floor(total decimetres / 10) (>= goal)
     signal output startMin;   // floor(first used time / 60), unix minutes
     signal output endMin;     // ceil(last used time / 60), unix minutes
 
@@ -76,6 +80,10 @@ template RunProofV2(N) {
     endMin <-- (tLast + r1) \ 60;
     t[0] === 60 * startMin + r0;
     tLast + r1 === 60 * endMin;
+    // r0, r1 get their own 6-bit checks: LessThan(6) alone also passes -4..-1 (field wrap), which would let a run
+    // starting in a minute's last seconds claim the next minute (or end one minute early)
+    component r0n = Num2Bits(6); r0n.in <== r0;
+    component r1n = Num2Bits(6); r1n.in <== r1;
     component r0b = LessThan(6); r0b.in[0] <== r0; r0b.in[1] <== 60; r0b.out === 1;
     component r1b = LessThan(6); r1b.in[0] <== r1; r1b.in[1] <== 60; r1b.out === 1;
     component sMb = Num2Bits(32); sMb.in <== startMin;
@@ -92,36 +100,49 @@ template RunProofV2(N) {
     signal hrNeed; hrNeed <== minHr * n;            // < 2^8 * 2^8
     component hrOk = LessEqThan(17); hrOk.in[0] <== hrNeed; hrOk.in[1] <== hrSum; hrOk.out === 1;
 
-    // segments: on a used segment dx, dy are in (-2^16, 2^16), so dx^2 + dy^2 < 2^33 and d^2 < 2^32 compare exactly
+    // segments, in decimetres: on a used segment dx, dy are in (-2^20, 2^20) dm (±104 km), so dx^2 + dy^2 < 2^41, and
+    // d < 2^20 dm (d^2 < 2^40): both compare exactly, far below the field size (no wrap)
     signal dx[N - 1]; signal dy[N - 1]; signal dxm[N - 1]; signal dym[N - 1]; signal dx2[N - 1]; signal sq[N - 1];
     signal dsq[N - 1]; signal lim[N - 1]; signal dtm[N - 1]; signal dm[N - 1]; signal acc[N];
     component db[N - 1]; component dxb[N - 1]; component dyb[N - 1]; component dtb[N - 1];
     component notLonger[N - 1]; component notFaster[N - 1];
     acc[0] <== 0;
     for (var i = 0; i < N - 1; i++) {
-        db[i] = Num2Bits(16); db[i].in <== d[i];
+        db[i] = Num2Bits(20); db[i].in <== d[i];
         dx[i] <== x[i + 1] - x[i];
         dy[i] <== y[i + 1] - y[i];
         dxm[i] <== valid[i + 1] * dx[i];
         dym[i] <== valid[i + 1] * dy[i];
-        dxb[i] = Num2Bits(17); dxb[i].in <== dxm[i] + 65536;
-        dyb[i] = Num2Bits(17); dyb[i].in <== dym[i] + 65536;
+        dxb[i] = Num2Bits(21); dxb[i].in <== dxm[i] + 1048576;
+        dyb[i] = Num2Bits(21); dyb[i].in <== dym[i] + 1048576;
         dx2[i] <== dxm[i] * dxm[i];
         sq[i] <== dx2[i] + dym[i] * dym[i];
         dsq[i] <== d[i] * d[i];
-        notLonger[i] = LessEqThan(34); notLonger[i].in[0] <== dsq[i]; notLonger[i].in[1] <== sq[i];
+        notLonger[i] = LessEqThan(42); notLonger[i].in[0] <== dsq[i]; notLonger[i].in[1] <== sq[i];
         valid[i + 1] * (1 - notLonger[i].out) === 0;
 
         dtm[i] <== valid[i + 1] * (t[i + 1] - t[i]);   // time only moves forward on used segments
         dtb[i] = Num2Bits(20); dtb[i].in <== dtm[i];
-        notFaster[i] = LessEqThan(29); notFaster[i].in[0] <== 10 * d[i]; lim[i] <== vmax10 * dtm[i];
+        // pace: d (dm) <= vmax10 (dm/s) * dt (s); vmax10 < 2^8 and dt < 2^20, so both sides are < 2^28
+        notFaster[i] = LessEqThan(29); notFaster[i].in[0] <== d[i]; lim[i] <== vmax10 * dtm[i];
         notFaster[i].in[1] <== lim[i];
         valid[i + 1] * (1 - notFaster[i].out) === 0;
 
         dm[i] <== valid[i + 1] * d[i];
         acc[i + 1] <== acc[i] + dm[i];
     }
-    total <== acc[N - 1];
+    // the public total in whole meters: totalDm = 10 total + rem with rem in [0, 10) and total < 2^27. totalDm < 2^27
+    // ((N - 1) segments of < 2^20 dm) and 10 total + rem < 2^31, so this is an integer equation with one solution:
+    // total = floor(totalDm / 10), never rounded up.
+    signal totalDm; totalDm <== acc[N - 1];
+    signal rem;
+    total <-- totalDm \ 10;
+    rem <-- totalDm % 10;
+    totalDm === 10 * total + rem;
+    // rem needs its own 4-bit check: LessThan alone would also pass rem = -1..-6 (field wrap) and so a rounded-up total
+    component remBits = Num2Bits(4); remBits.in <== rem;
+    component remb = LessThan(4); remb.in[0] <== rem; remb.in[1] <== 10; remb.out === 1;
+    component totb = Num2Bits(27); totb.in <== total;
     component reached = LessEqThan(32); reached.in[0] <== goal; reached.in[1] <== total; reached.out === 1;
 
     // commitment: a chain of Poseidon(16) over 15 packed points at a time, seeded with the challenge id
@@ -136,7 +157,7 @@ template RunProofV2(N) {
         for (var k = 0; k < PER; k++) {
             var i = c * PER + k;
             if (i < N) {
-                h[c].inputs[1 + k] <== x[i] + 16777216 * y[i] + 281474976710656 * t[i];
+                h[c].inputs[1 + k] <== x[i] + 268435456 * y[i] + 72057594037927936 * t[i];   // x + 2^28 y + 2^56 t
             } else {
                 h[c].inputs[1 + k] <== 0;
             }
