@@ -12,7 +12,7 @@ import { NETWORK, server } from "../web/src/registry.js";
 import { streak } from "../web/src/streak.js";
 
 const TTL = 30_000;
-export const STAMP_KINDS = { 1: "finisher", 2: "event", 3: "organizer", 4: "bounty" };
+export const STAMP_KINDS = { 1: "finisher", 2: "event", 3: "organizer", 4: "bounty", 5: "result" }; // 5: official race result (server/results.mjs)
 
 /** bigint -> number, so everything is plain JSON. */
 function plain(v) {

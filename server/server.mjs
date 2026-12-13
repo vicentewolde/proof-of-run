@@ -23,6 +23,7 @@ import { startTelegram } from "./telegram.mjs";
 import { agentRoutes } from "./agent.mjs";
 import { ceremonyRoutes } from "./ceremony.mjs";
 import { nameRoutes } from "./names.mjs";
+import { runnerRoutes } from "./runner.mjs";
 import { challengeTag, checkGoal, goalLabel, SPORTS } from "../web/src/goals.js";
 
 const ROOT = new URL("..", import.meta.url).pathname;
@@ -52,6 +53,7 @@ for (const [k, v] of Object.entries(env)) if (/^(STAMPS_CONTRACT|PUBLIC_URL)$/.t
 const STRAVA = { id: process.env.STRAVA_CLIENT_ID ?? env.STRAVA_CLIENT_ID, secret: process.env.STRAVA_CLIENT_SECRET ?? env.STRAVA_CLIENT_SECRET };
 const PUBLIC_URL = process.env.PUBLIC_URL ?? env.PUBLIC_URL ?? "https://dell-t3600.taila131c0.ts.net:10000";
 const oauthStates = new Map(); // state -> expiry, against forged callbacks
+const oauthBack = new Map(); // state -> "/p/G…" when the sign-in started on a passport
 async function stravaToken(params) {
   const r = await fetch("https://www.strava.com/oauth/token", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ client_id: STRAVA.id, client_secret: STRAVA.secret, ...params }) });
   const j = await r.json().catch(() => ({}));
@@ -236,6 +238,9 @@ Object.assign(api, names.api);
 // the runner passport (/p/<G...> and /api/passport): see passport.mjs
 const pass = passport({ db, view, source: () => judgeKey().publicKey(), dataDir: DATA, root: ROOT, publicUrl: PUBLIC_URL, Bad });
 Object.assign(api, pass.api);
+// the runner profile on the passport: photo, run photos, Strava history, official results (server/runner.mjs)
+const runner = runnerRoutes({ dataDir: DATA, publicUrl: PUBLIC_URL, Bad, serverKey: judgeKey, db, view, chain: !NO_JUDGE || /^(1|true|yes)$/i.test(process.env.ANCHOR ?? "") });
+Object.assign(api, runner.api);
 // events: create, join, check in (server/events.mjs); an event challenge is listed with the runner's challenges
 Object.assign(api, eventRoutes({
   dataDir: DATA, need, isG, noJudge: NO_JUDGE,
@@ -374,24 +379,27 @@ createServer(async (req, res) => {
   const url = new URL(req.url, "http://x");
   if (url.pathname === "/api/strava/login" && STRAVA.id) {
     const state = Math.random().toString(36).slice(2) + Date.now().toString(36);
+    const back = url.searchParams.get("back") ?? "";
     oauthStates.set(state, Date.now() + 10 * 60_000);
+    if (/^\/p\/G[A-Z2-7]{55}$/.test(back)) oauthBack.set(state, back); // the passport's Strava import comes back to it
     const q = new URLSearchParams({ client_id: STRAVA.id, redirect_uri: `${PUBLIC_URL}/api/strava/callback`, response_type: "code", approval_prompt: "auto", scope: "activity:read_all", state });
     return res.writeHead(302, { Location: `https://www.strava.com/oauth/authorize?${q}` }).end();
   }
   if (url.pathname === "/api/strava/callback" && STRAVA.id) {
-    const state = url.searchParams.get("state"), ok = oauthStates.get(state) > Date.now();
-    oauthStates.delete(state);
+    const state = url.searchParams.get("state"), ok = oauthStates.get(state) > Date.now(), back = JSON.stringify(oauthBack.get(state) ?? "/");
+    oauthStates.delete(state); oauthBack.delete(state);
     let payload = { error: "Strava sign-in was cancelled or expired. Try again." };
     if (ok && url.searchParams.get("code") && (url.searchParams.get("scope") ?? "").includes("activity:read")) {
       try { payload = await stravaToken({ grant_type: "authorization_code", code: url.searchParams.get("code") }); } catch (e) { payload = { error: e.message }; }
     } else if (ok && url.searchParams.get("code")) payload = { error: "Run or Pay needs permission to read your activities. Tick it on Strava's page." };
     const js = JSON.stringify(payload).replace(/</g, "\\u003c");
     return res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" })
-      .end(`<!doctype html><meta charset="utf-8"><title>Run or Pay</title><script>try{localStorage.setItem("rop-strava",JSON.stringify(${js}))}catch(e){}location.replace("/")</script>`);
+      .end(`<!doctype html><meta charset="utf-8"><title>Run or Pay</title><script>try{localStorage.setItem("rop-strava",JSON.stringify(${js}))}catch(e){}location.replace(${back})</script>`);
   }
   const page = req.method === "GET" && /^\/c\/(\d{1,12})\/?$/.exec(url.pathname);
   if (page) return servePage(res, Number(page[1])).catch((e) => { console.error("share", e.message); if (!res.headersSent) res.writeHead(500).end("error"); });
   if (names.route(req, res, url)) return;
+  if (runner.route(req, res, url)) return;
   if (pass.route(req, res, url)) return;
   if (agent.route(req, res, url)) return;
   if (cer.route(req, res, url)) return;

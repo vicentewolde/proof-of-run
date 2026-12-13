@@ -25,7 +25,7 @@ async function send(tx) {
   throw new Error(`stamp mint ${sent.hash} not confirmed`);
 }
 
-export const KIND = { attendance: 2, organizer: 3, bounty: 4 };
+export const KIND = { attendance: 2, organizer: 3, bounty: 4, result: 5 };
 const ERRORS = { 1: "stamp not found", 2: "the judge is not a registered stamp issuer", 3: "already stamped", 4: "title too long", 5: "this passport is full" };
 
 const ENV_FILE = new URL("../.env", import.meta.url).pathname;
