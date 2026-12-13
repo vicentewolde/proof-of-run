@@ -13,7 +13,7 @@
 //   POST /api/ceremony/lock            {ticket?} -> a 10-minute turn ({granted, token, until}) or a place in the queue
 //   POST /api/ceremony/release         {token}: give the turn back
 //   GET  /api/ceremony/latest.zkey     the newest key in the chain (also /api/ceremony/zkey/<n>)
-//   POST /api/ceremony/contribute      raw body = the new key (≤ 30 MB), header X-Ceremony-Token
+//   POST /api/ceremony/contribute      raw body = the new key (≤ 64 MB), header X-Ceremony-Token
 //   POST /api/ceremony/beacon          admin (Authorization: Bearer $CEREMONY_ADMIN), {ledger}: the final beacon is that
 //                                      testnet ledger's hash (from Horizon); writes final.zkey and final.vkey.json
 //   GET  /api/ceremony/final.zkey, /api/ceremony/vkey.json
@@ -25,7 +25,7 @@ import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { copyFileSync, createReadStream, createWriteStream, existsSync, mkdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-const TURN_MS = 10 * 60_000, SEEN_MS = 30_000, MAX_BYTES = 30 * 1024 * 1024, MAX_QUEUE = 50;
+const TURN_MS = 10 * 60_000, SEEN_MS = 30_000, MAX_BYTES = 64 * 1024 * 1024, MAX_QUEUE = 50;
 const HORIZON = process.env.HORIZON_URL ?? "https://horizon-testnet.stellar.org";
 
 export function ceremonyRoutes({ dataDir, root, admin, log = console.log }) {
@@ -34,7 +34,8 @@ export function ceremonyRoutes({ dataDir, root, admin, log = console.log }) {
   const INIT = join(DIR, "init.zkey");
   const v2 = (f) => join(root, "circuits/build_v2", f);
   const R1CS = process.env.CEREMONY_R1CS ?? v2("run_v2.r1cs");
-  const PTAU = process.env.CEREMONY_PTAU ?? [v2("pot17_final.ptau"), join(root, "circuits/build/pot17_final.ptau")].find(existsSync) ?? v2("pot17_final.ptau");
+  // phase 1: PSE's Perpetual Powers of Tau, 2^17 (circuits/setup-v2.mjs says where to get it and its sha256)
+  const PTAU = process.env.CEREMONY_PTAU ?? v2("ppot_0080_17.ptau");
   const SOURCE = process.env.CEREMONY_SOURCE ?? v2("run_v2.zkey");
   const keyFile = (i) => join(DIR, `${String(i).padStart(4, "0")}.zkey`);
   mkdirSync(DIR, { recursive: true });
@@ -80,7 +81,7 @@ export function ceremonyRoutes({ dataDir, root, admin, log = console.log }) {
 
   /** First start: the zero-contribution key from the r1cs and ptau, then the current v2 key as contribution #0. */
   async function start() {
-    const missing = [[R1CS, "the v2 r1cs (circom run_v2.circom --r1cs --O2 -o build_v2)"], [PTAU, "pot17_final.ptau"], [SOURCE, "run_v2.zkey"]].filter(([f]) => !existsSync(f) && !(f === SOURCE && existsSync(keyFile(0))));
+    const missing = [[R1CS, "the v2 r1cs (circom run_v2.circom --r1cs --O2 -o build_v2)"], [PTAU, "ppot_0080_17.ptau (circuits/setup-v2.mjs)"], [SOURCE, "run_v2.zkey"]].filter(([f]) => !existsSync(f) && !(f === SOURCE && existsSync(keyFile(0))));
     if (missing.length) { reason = `missing ${missing.map((m) => m[1]).join(", ")}`; log("ceremony:", reason); return; }
     const r1csSha256 = fileSha(R1CS), initFor = INIT + ".r1cs-sha256";
     // init.zkey is rebuilt unless it was built from this very r1cs
@@ -121,7 +122,7 @@ export function ceremonyRoutes({ dataDir, root, admin, log = console.log }) {
   const latest = () => state.contributions.at(-1).index;
   const lockView = () => { tidy(); return { busy: Boolean(holder), until: holder?.until ?? null, verifying: Boolean(holder?.busy), queue: queue.length }; };
   const status = () => ({
-    ready, reason, working, circuit: "run_v2", r1csSha256: state?.r1csSha256 ?? null, maxBytes: MAX_BYTES, turnMinutes: TURN_MS / 60_000,
+    ready, reason, working, circuit: "run_v2", r1csSha256: state?.r1csSha256 ?? null, ptau: state?.ptau ?? null, maxBytes: MAX_BYTES, turnMinutes: TURN_MS / 60_000,
     current: state ? latest() : null, started: state?.started ?? null,
     contributions: state?.contributions.map(({ index, name, hash, at, verified, bytes }) => ({ index, name, hash, at, verified, bytes })) ?? [],
     lock: lockView(), final: state?.final ?? null,
@@ -159,14 +160,14 @@ export function ceremonyRoutes({ dataDir, root, admin, log = console.log }) {
     const token = String(req.headers["x-ceremony-token"] ?? "");
     if (!holder || holder.busy || token.length !== holder.token.length || !timingSafeEqual(Buffer.from(token), Buffer.from(holder.token))) throw new Err(403, "not your turn (or the turn expired): take a turn first");
     const len = Number(req.headers["content-length"] ?? 0);
-    if (len > MAX_BYTES) throw new Err(413, "the key is larger than 30 MB");
+    if (len > MAX_BYTES) throw new Err(413, "the key is larger than 64 MB");
     holder.busy = true;
     const tmp = join(DIR, `upload-${randomBytes(6).toString("hex")}.zkey`);
     try {
       let n = 0;
       await new Promise((ok, no) => {
         const w = createWriteStream(tmp);
-        req.on("data", (d) => { n += d.length; if (n > MAX_BYTES) { req.destroy(); w.destroy(); no(new Err(413, "the key is larger than 30 MB")); } });
+        req.on("data", (d) => { n += d.length; if (n > MAX_BYTES) { req.destroy(); w.destroy(); no(new Err(413, "the key is larger than 64 MB")); } });
         req.on("error", no);
         w.on("error", no).on("finish", ok);
         req.pipe(w);

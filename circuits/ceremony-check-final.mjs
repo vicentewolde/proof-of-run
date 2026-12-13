@@ -3,13 +3,13 @@
 // the final verification key (and that the old single-party vkey refuses it). Run from circuits/:
 //   node ceremony-check-final.mjs <final.zkey> <final_vkey.json>
 // (the final key and vkey are at /api/ceremony/final.zkey and /api/ceremony/vkey.json)
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import * as snarkjs from "snarkjs";
 import { circuitInputV2, parseGpx } from "./gpx_v2.mjs";
 
 const [zkey, vkeyFile] = process.argv.slice(2);
 if (!zkey || !vkeyFile) { console.error("usage: node ceremony-check-final.mjs <final.zkey> <final_vkey.json>"); process.exit(1); }
-const ptau = ["build_v2/pot17_final.ptau", "build/pot17_final.ptau"].find(existsSync);
+const ptau = "build_v2/ppot_0080_17.ptau"; // the phase 1 the v2 keys are built on (setup-v2.mjs)
 // snarkjs 0.7.5 leaves the ptau open after zkey verify; Node >= 24 throws when that handle is garbage-collected
 process.on("uncaughtException", (e) => { if (e?.code === "ERR_INVALID_STATE" && /FileHandle/.test(e.message)) return; console.error(e); process.exit(1); });
 let t = Date.now();
