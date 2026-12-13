@@ -273,16 +273,25 @@ Elevation and "inside a district" goals need a new circuit.
 
 ## Sponsors per km
 
-A friend or a brand backs a runner's challenge for a cause: "I give 1 USDC per km you run, up to 20 USDC". On the
-public page of a challenge (`/c/<id>`) the sponsor picks a rate (0.5, 1 or 2 USDC per km) and a cap (10, 20 or 50),
-sees "If the runner runs 15 km, the cause gets 15 USDC", and signs twice in Varial: create the escrow, then deposit
-the cap. A "Get test USDC" link does the testnet faucet (friendbot, trustline, XLM→USDC on the DEX).
+A friend or a brand backs a runner's challenge: "I give 1 USDC per km you run, up to 20 USDC". On the public page of a
+challenge (`/c/<id>`) a 3-step diagram ("¿Cómo funciona el patrocinio?") and three reasons ("¿Para qué patrocinar?":
+run for a cause, push a friend, a brand that backs runners) explain it. The sponsor picks a rate (0.5, 1, 2 or any
+amount from 0.01 to 100 USDC per km), a cap (10, 20, 50 or any whole number from 1 to 1000) and **who gets the money**:
+one of the causes (`CAUSES` in `server/server.mjs`: three fictional demo causes with testnet accounts, plus the test
+cause), **the runner** (a prize per km), or **another account** (a Run or Pay name, `name*domain` or a G… address,
+resolved through `/api/names/resolve`). Then two wallet signatures: create the escrow, deposit the cap. A "Get test
+USDC" link does the testnet faucet (friendbot, trustline, XLM→USDC on the DEX).
+
+**The cap is the most the sponsor can end up paying**: 0.50 USDC per km with a 20 USDC cap means that even if the
+runner runs 60 km, the sponsor pays at most 20. The whole cap is deposited up front; what is not used comes back. The
+beneficiary is paid per km proven **whether or not the goal is met** (7 of 10 km proven: 7 km paid), counted until the
+challenge closes (met, or past its deadline).
 
 Each pledge is its own Trustless Work single-release escrow (`sponsorEscrow` in `escrow/tw.mjs`):
 
 | Role | Who |
 | --- | --- |
-| receiver | the cause (the challenge's cause, or the test cause) |
+| receiver | the beneficiary: a cause (default: the challenge's cause, else the first one), the runner, or any account with a USDC trustline |
 | service provider | the sponsor (where the rest goes back) |
 | release signer, platform, dispute resolver | the judge |
 | approver | a second judge key, derived from the judge's secret: Trustless Work does not let the dispute resolver open a dispute |
@@ -290,9 +299,9 @@ Each pledge is its own Trustless Work single-release escrow (`sponsorEscrow` in 
 The pledge's terms are in the `engagementId` (`spon-<challengeId>-<micro-USDC per km>-<cap>-<nonce>`), and the
 server checks every role and term before it stores a pledge. When the challenge is met or its deadline passes, the
 judge loop (`server/sponsors.mjs`) opens a dispute and resolves it with two `distributions`: `min(cap, km proven ×
-rate)` (floored to the cent) to the cause, the rest back to the sponsor. Trustless Work keeps 0.3% of each.
+rate)` (floored to the cent) to the beneficiary, the rest back to the sponsor. Trustless Work keeps 0.3% of each.
 
-API: `POST /api/sponsors` (unsigned deploy), `POST /api/sponsors/fund` (unsigned deposit), `POST /api/sponsors/confirm`
+API: `POST /api/sponsors {challengeId, sponsor, ratePerKm, cap, note?, beneficiary?: {kind: "cause"|"runner"|"custom", address?}}` (unsigned deploy; `causeAddress` still works), `POST /api/sponsors/fund` (unsigned deposit), `POST /api/sponsors/confirm`
 (store it), `GET /api/sponsors?challenge=<id>` (the pledges) and `?challenges=1,2,3` (counts for the app's cards).
 On testnet: challenge #17, 15 km in 5 minutes, one 10.07 km run proven, a sponsor at 1 USDC/km up to 20. After the deadline the judge settled it: 10.07 USDC to the cause and 9.93 back to
 the sponsor (they received 10.04 and 9.90 after the 0.3% fee; resolve tx `ad464b1e…`). Tests: `node --test server/sponsors.test.mjs`.
@@ -336,13 +345,46 @@ Telegram bot tells the runner when someone bets YES on them ("🙌 GDVX…NJZ6 a
 API: `POST /api/bets {challengeId, bettor, side, amount}` (unsigned deploy), `POST /api/bets/fund {contractId, bettor}`
 (unsigned deposit), `POST /api/bets/confirm {contractId}` (store it), `GET /api/bets?challenge=<id>` (pools, `pays`
 per side, `closesAt`, `open`, the bets and, once settled, the result) and `?challenges=1,2,3` (pools per challenge,
-for the cards). Bets live in `DATA_DIR/backers.json`. Tests: `node --test server/backers.test.mjs`.
+for the cards), and `?bettor=<G…>`: every bet of one account with both pools, `ifYes` / `ifNo` / `now` (what it would
+pay back if the challenge ended now: the bet plus its pro-rata share of the losing side, from the real pools), its
+status and, once settled, `final` (what it paid). Bets live in `DATA_DIR/backers.json`. Tests: `node --test server/backers.test.mjs`.
+
+**Bettors see their bets**, Run or Pay users or not: after betting, `/c/<id>` shows "Tu apuesta: 5 USDC al SÍ · si
+termina así ganarías ~6,3 USDC" (also on later visits from the same browser or wallet), where the money is (their own
+escrow, linked on Stellar Expert) and a link to "Mis apuestas" on their passport `/p/<address>#apuestas`.
 
 On testnet: challenge #27, 1 km in a 12-minute window (betting closed after 6 minutes). run-testigo bet YES 3 USDC,
 run-club bet NO 2 USDC, and the runner's NO bet on themselves was refused. A 1.02 km run was proven, so YES won. After
 the deadline one settlement pass released the YES bet (approve `686c19b3…`, release `08e7382e…`: 2.991 USDC to
 run-testigo) and disputed and resolved the NO bet to the winner (dispute `e29c8894…`, resolve `99149664…`: 1.994 USDC
 to run-testigo). run-testigo ended +4.985 USDC (5 minus 0.3%) and run-club got nothing back.
+
+## Names
+
+"vicente" instead of `GDVX…NJZ6`, on the challenge page, the passport, duels and events (`web/src/names.js` fills them
+in; the full address stays on hover). The owner of an account picks a name on their passport (`/p/<address>`, "Elige
+tu nombre"), proving the account is theirs SEP-10 style: the server hands out a challenge transaction (testnet, source
+the judge account with sequence number 0 so it can never be submitted, one `manageData` op whose source is the
+address, 5-minute time bounds, signed by the server), the wallet signs it (Varial or passkey), and the server checks
+both signatures, the time bounds and that the nonce was not used before. Names: a–z 0–9 . _ -, 3 to 20, unique.
+
+| Route | What |
+| --- | --- |
+| `GET /api/names/<G…>` | `{ address, name, source, federation }` or 404 (`source`: `runorpay`, or `agentpey` via its `/federation?type=id`, cached 10 min) |
+| `GET /api/names?addresses=G1,G2` | the names of up to 60 accounts at once |
+| `GET /api/names/resolve?q=` | a Run or Pay name, `name*domain` (SEP-2: `stellar.toml` → `FEDERATION_SERVER` → `?q=…&type=name`) or a G… → `{ address, name, source }` or 404 |
+| `GET /api/names/challenge?address=G…` | `{ xdr, expires }` to sign |
+| `POST /api/names {address, name, xdr}` | claim or change the name |
+| `GET /.well-known/stellar.toml`, `GET /federation` | SEP-1 / SEP-2 for `name*<host>` |
+
+Stored in `DATA_DIR/names.json`. Tests: `node --test server/names.test.mjs`.
+
+## Sharing
+
+`web/src/social.js` `shareSheet({ url, title, text, story })`: WhatsApp, Telegram, X, Facebook, LinkedIn, copy link,
+the phone's share menu, and "Historia de Instagram": a 1080×1920 PNG drawn on a canvas in the certificate's style
+(goal, km, progress, runner name, the link and its QR code from `web/src/qr.js`, no dependency), shared as a file on
+phones and downloaded on desktop. Used on `/c/<id>`, the passport, duels and events.
 
 ## Club pools
 
