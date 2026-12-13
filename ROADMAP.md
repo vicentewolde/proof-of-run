@@ -51,9 +51,9 @@ Status of every idea on the list (Dec 12, 2026). ✅ live · 🛠 being built ·
 
 | # | Idea | Status |
 |---|---|---|
-| 21 | Passkeys (Face ID, no extension) | 💡 |
+| 21 | Passkeys (Face ID, no extension) | ✅ partial: passkey-derived testnet account via WebAuthn PRF (`web/src/wallet.js`): "Entrar con passkey (Face ID / huella)" creates or signs in, HKDF of the PRF output → ed25519 seed kept only in memory, a normal G account funded with test USDC; every page (app, challenge, event, duel, bounty, ranking) signs through it. Smart wallets with Passkey Kit for mainnet 💡 |
 | 22 | Lighter proving key for phones | ✅ on testnet v2, switch pending: 25,712 constraints vs 77,017, key 20.9 MB vs 79.6 MB, a 10 km proof in ~2.4 s vs ~9.6 s in Chrome |
-| 23 | Mobile app with Apple Health / Google Fit | ✅ partial: installable PWA ("Instalar app", manifest and icons, iOS home-screen meta) with an offline shell (service worker: cached pages and hashed assets, a "Sin conexión" fallback, `/api` never cached), Web Share for challenge, event and duel links, phone polish at 360–390 px. A wallet on the phone itself still needs passkeys (#21); Apple Health / Google Fit 💡 |
+| 23 | Mobile app with Apple Health / Google Fit | ✅ partial: installable PWA ("Instalar app", manifest and icons, iOS home-screen meta) with an offline shell (service worker: cached pages and hashed assets, a "Sin conexión" fallback, `/api` never cached), Web Share for challenge, event and duel links, phone polish at 360–390 px. A wallet on the phone itself: the passkey wallet (#21); Apple Health / Google Fit 💡 |
 | 24 | WhatsApp / Telegram bot | ✅ Telegram: [@RunOrPayChileBot](https://t.me/RunOrPayChileBot), link from the app, `/estado` `/pasaporte` `/eventos`, notifications (runs, goals, 48 h / 12 h reminders, witness, sponsors, YES bets, duels, events, stamps). WhatsApp 💡 |
 | 25 | Yield on stakes (Blend) | 💡 |
 | 26 | Mainnet with real USDC | 💡 |

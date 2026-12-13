@@ -4,6 +4,7 @@
 // Stellar SDK are loaded on demand, when a visitor bets, sponsors or asks for test USDC.
 import "./style.css";
 import { registerSW } from "./pwa.js";
+import * as W from "./wallet.js";
 import "./share.css";
 import { challengeTag, goalLabel } from "./goals.js";
 registerSW();
@@ -397,23 +398,11 @@ function drawSpon() {
 }
 
 const step2 = (msg) => { spon.msg = msg; drawSpon(); };
-async function wallet() {
-  const v = await import("@stellar/varial-sdk");
-  let c;
-  try { c = await v.isConnected(); } catch { c = { isConnected: false }; }
-  if (!c.isConnected) throw new Error(t.noWallet);
-  const a = await v.requestAccess();
-  if (a.error) throw new Error(a.error.message ?? t.declined);
-  const n = await v.getNetwork();
-  if (n.networkPassphrase !== NETWORK) throw new Error(t.wrongNet);
-  spon.me = a.address;
-  return v;
+/** Varial or a passkey (web/src/wallet.js, its SDKs load on demand); a new passkey account comes with test USDC. */
+async function wallet(onStep = step2) {
+  spon.me = await W.connect(undefined, { usdc: spon.info?.usdc ?? bets.info?.usdc, onStep });
 }
-async function sign(v, xdr) {
-  const r = await v.signTransaction(xdr, { networkPassphrase: NETWORK, address: spon.me });
-  if (r.error) throw new Error(/reject|declin|denied/i.test(r.error.message ?? "") ? t.declined : r.error.message ?? t.declined);
-  return r.signedTxXdr;
-}
+const sign = (_v, xdr) => W.sign(xdr);
 async function usdcOf(address, issuer) {
   const r = await fetch(`${HORIZON}/accounts/${address}`);
   if (!r.ok) return 0;
@@ -575,7 +564,7 @@ async function placeBet() {
   const side = bets.side, amount = bets.amount;
   try {
     betStep(t.sponConnect);
-    const v = await wallet();
+    const v = await wallet(betStep);
     if (side === "no" && spon.me === bets.info?.runner) throw new Error(t.betSelf);
     const have = await usdcOf(spon.me, bets.info?.usdc?.issuer);
     if (have < amount) throw new Error(t.betLow(money(have), amount));
@@ -602,6 +591,8 @@ if (lb) { const u = new URLSearchParams(location.search); u.set("lang", t.otherL
 
 // ---------- load ----------
 let last = boot.challenge ?? null;
+// a passkey wallet: "Sponsor with Varial" → "… your passkey"
+W.preferred().then((k) => { W.relabelAll(t, k); if (last && spon.info && !spon.busy) drawSpon(); if (bets.info && !bets.busy) drawBets(); });
 async function load() {
   const r = await fetch(`/api/challenge?id=${ID}`);
   const j = await r.json().catch(() => ({}));

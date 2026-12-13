@@ -45,10 +45,11 @@
         <p class="lede">Stake USDC on a running goal. Prove every kilometre with a zero-knowledge proof made on your device.
           Hit the goal and the stake comes back. Miss it and it goes to a cause or your club.</p>
         <div class="cta">
-          <button class="btn primary big" data-connect>Connect Varial</button>
-          <a class="btn ghost big" href="#how">How it works</a>
+          <button class="btn primary big vr-btn" data-connect="varial">Connect Varial</button>
+          <button class="btn ghost big pk-btn" data-connect="passkey">Sign in with a passkey (Face ID / fingerprint)</button>
         </div>
-        <p class="fine">Testnet demo. The app gives you test USDC, and you can try it with a sample run if you have not run yet.</p>
+        <p class="fine pk-note">Testnet. The key is derived from your passkey on this device and never stored; delete the passkey and you lose the account. For real money we will use smart wallets (Passkey Kit).</p>
+        <p class="fine">Testnet demo. The app gives you test USDC, and you can try it with a sample run if you have not run yet. <a href="#how">How it works</a></p>
       </div>
       <div class="hero-art" aria-hidden="true">
         <div class="bib tilt">
@@ -106,11 +107,15 @@
     <section class="wrap setup" id="setup">
       <h2>Try it in two minutes</h2>
       <ol class="setup-steps">
-        <li><b>Install Varial</b><span>The Stellar wallet extension for Chrome, Brave or Firefox. <a href="https://varialwallet.com" target="_blank" rel="noopener">varialwallet.com ↗</a></span></li>
+        <li><b>Install Varial, or use a passkey</b><span>Varial is the Stellar wallet extension for Chrome, Brave or Firefox. <a href="https://varialwallet.com" target="_blank" rel="noopener">varialwallet.com ↗</a> On a phone, sign in with a passkey instead: Face ID or your fingerprint, nothing to install.</span></li>
         <li><b>Switch it to Testnet</b><span>In Varial: Settings → Network → Testnet.</span></li>
         <li><b>Connect and get test USDC</b><span>One click; it is free test money.</span></li>
       </ol>
-      <button class="btn primary big" data-connect>Connect Varial</button>
+      <div class="cta">
+        <button class="btn primary big vr-btn" data-connect="varial">Connect Varial</button>
+        <button class="btn ghost big pk-btn" data-connect="passkey">Sign in with a passkey (Face ID / fingerprint)</button>
+      </div>
+      <p class="fine pk-note">Testnet. The key is derived from your passkey on this device and never stored; delete the passkey and you lose the account. For real money we will use smart wallets (Passkey Kit).</p>
     </section>
   </main>
 
@@ -120,7 +125,7 @@
     <section class="account">
       <div class="acc-main">
         <div>
-          <div class="label">Your wallet</div>
+          <div class="label">Your wallet · <span id="walletKind"></span> <button class="btn link sign-out" id="signOut" hidden>Sign out</button></div>
           <button class="addr" id="addr" title="Copy address"></button>
           <a class="passlink" id="passLink" href="#" target="_blank" rel="noopener">My passport ↗</a>
           <span class="acc-streak" id="streak" hidden></span>
@@ -312,6 +317,16 @@
   </main>
 
   <!-- Signing three transactions to open a challenge -->
+  <dialog id="pkDialog" class="sheet">
+    <div class="dlg pk-dlg">
+      <div class="row between"><h3>Passkey wallet</h3><button class="x" id="pkX" aria-label="Close">✕</button></div>
+      <p class="hint">Face ID, fingerprint or your phone's screen lock. No extension. Testnet only.</p>
+      <button class="btn primary big" id="pkCreate">Create a passkey wallet</button>
+      <button class="btn ghost big" id="pkSignin">I already have one: sign in</button>
+      <p class="fine">The key is derived from your passkey on this device and never stored; delete the passkey and you lose the account. For real money we will use smart wallets (Passkey Kit).</p>
+    </div>
+  </dialog>
+
   <dialog id="flow" class="sheet">
     <div class="dlg">
       <h3 id="fTitle">Starting your challenge</h3>

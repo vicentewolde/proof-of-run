@@ -266,7 +266,7 @@ dialog::backdrop { background: rgb(10 12 15 / .55); backdrop-filter: blur(3px); 
 @keyframes shimmer { to { background-position: -200% 0; } }
 
 @media (max-width: 860px) {
-  .hero { grid-template-columns: 1fr; padding-block: 32px 16px; gap: 20px; }
+  .hero { grid-template-columns: minmax(0, 1fr); padding-block: 32px 16px; gap: 20px; }
   .hero-art { order: -1; padding: 8px 8px 20px; }
   .bib-num { font-size: 4.8rem; }
   .how { grid-template-columns: 1fr 1fr; }
@@ -450,3 +450,11 @@ body { padding-top: env(safe-area-inset-top, 0px); }
   :is(.ch .links a, .ch .links .btn.link, .foot a, .passlink, .board-brand a, .sh .links a, .sh-spon a, .sh dd a, a.mono)::after { content: ""; position: absolute; inset: -12px -4px; }
   .ch .links, .foot-row .row { row-gap: 14px; }
 }
+
+/* passkey wallet (web/src/wallet.js) */
+.pk-note { max-width: 52ch; margin-top: 8px; }
+.cta .pk-btn { white-space: normal; text-align: center; min-width: 0; max-width: 100%; }
+.setup .cta { margin-top: 0; }
+.pk-dlg { display: grid; gap: 12px; }
+.pk-dlg .btn.big { width: 100%; }
+.account .sign-out { font-size: .7rem; padding: 0 0 0 6px; color: var(--night-muted); text-transform: none; letter-spacing: 0; min-height: 0; }

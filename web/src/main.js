@@ -1,5 +1,5 @@
 import "./style.css";
-import { isAllowed, isConnected, requestAccess, getNetwork, signTransaction } from "@stellar/varial-sdk";
+import * as W from "./wallet.js";
 import { Asset, Horizon, Operation, TransactionBuilder } from "@stellar/stellar-sdk";
 import { circuitInput, parseGpx, summarize } from "../../circuits/gpx.mjs";
 import { encodeProof, encodePublic } from "../../circuits/encode.mjs";
@@ -52,11 +52,8 @@ function toast(msg, kind = "", ms = 6000) {
   if (ms) setTimeout(() => el.remove(), kind === "bad" ? ms * 2 : ms);
 }
 
-async function sign(xdrText) {
-  const r = await signTransaction(xdrText, { networkPassphrase: NETWORK, address: me });
-  if (r.error) throw new Error(/reject|declin|denied/i.test(r.error.message ?? "") ? t("you declined the signature in Varial") : r.error.message ?? "signature declined");
-  return r.signedTxXdr;
-}
+const sign = (xdrText) => W.sign(xdrText);  // Varial or the passkey (web/src/wallet.js)
+const wl = (s) => W.relabel(s);             // "Approve in Varial…" → "… your passkey" for passkey wallets
 
 // ---------- the public board (landing) ----------
 function status(c) {
@@ -98,25 +95,41 @@ async function loadBoard() {
 }
 
 // ---------- wallet ----------
-async function connect() {
-  let c;
-  try { c = await isConnected(); } catch { c = { isConnected: false }; }
-  if (!c.isConnected) {
-    toast(t("Varial is not installed in this browser. Install it from varialwallet.com, switch it to Testnet, then connect."), "bad");
-    $("setup").scrollIntoView({ behavior: "smooth" });
+/** Connect with Varial or a passkey (`k`), or the wallet this browser prefers. A passkey without one remembered
+ * here asks first: create a new passkey wallet, or sign in with an existing one. */
+async function connect(k) {
+  k = typeof k === "string" ? k : await W.preferred();
+  if (k === "passkey" && (await W.passkeySupport()) === false) return toast(noPrfText(), "bad", 0);
+  if (k === "passkey" && !W.remembered()) return $("pkDialog").showModal();
+  return connectWith(k, "auto");
+}
+const noPrfText = () => (lang === "es"
+  ? "Este navegador o teléfono no puede derivar una llave de la passkey (no tiene WebAuthn PRF). Usa Varial, o prueba Chrome / Safari 18+ en un teléfono reciente."
+  : "This browser or phone can't derive a key from a passkey (no WebAuthn PRF). Use Varial, or try Chrome / Safari 18+ on a recent phone.");
+async function connectWith(k, mode) {
+  const busy = [...document.querySelectorAll(`[data-connect="${k}"], #pkCreate, #pkSignin`)];
+  busy.forEach((b) => (b.disabled = true));
+  try {
+    me = await W.connect(k, { mode, usdc: cfg.usdc, onStep: (m) => toast(m, "", 4000) });
+  } catch (e) {
+    toast(e.message, "bad", /network|Red|red\b/.test(e.message) ? 0 : 6000);
+    if (k === "varial" && /varialwallet/.test(e.message)) $("setup").scrollIntoView({ behavior: "smooth" });
     return;
-  }
-  const a = await requestAccess();
-  if (a.error) return toast(a.error.message ?? t("Wallet access declined"), "bad");
-  const n = await getNetwork();
-  if (n.networkPassphrase !== NETWORK) return toast(t("Varial is on another network. Open Varial → Settings → Network → Testnet, then connect again."), "bad", 0);
-  me = a.address;
+  } finally { busy.forEach((b) => (b.disabled = false)); }
+  if ($("pkDialog").open) $("pkDialog").close();
+  if (W.kind === "passkey" && mode !== "auto") toast(t("Passkey wallet ready: {addr}", { addr: short(me) }), "ok");
+  await enter();
+}
+async function enter() {
   $("landing").hidden = true; $("app").hidden = false;
   $("connect").hidden = true; $("who").hidden = false;
   $("whoAddr").textContent = short(me);
   $("addr").textContent = short(me) + "  ";
   $("addr").title = `${me} (click to copy)`;
   $("passLink").href = `/p/${me}`;
+  $("walletKind").textContent = W.kind === "passkey" ? "Passkey" : "Varial";
+  $("signOut").hidden = W.kind !== "passkey";
+  $("faucetBox").querySelector("p").textContent = wl($("faucetBox").querySelector("p").textContent);
   window.scrollTo({ top: 0 });
   renderStrava();
   renderTelegram();
@@ -124,6 +137,14 @@ async function connect() {
   let after = null;
   try { after = sessionStorage.getItem("rop-after-strava"); sessionStorage.removeItem("rop-after-strava"); } catch { /* fine */ }
   if (after && stravaGet()?.access_token && rows.some((r) => r.id === Number(after))) stravaPicker(Number(after));
+}
+
+/** Phones and browsers without Varial: the passkey is the main button. */
+async function walletButtons() {
+  W.passkeySupport(); // warm up: asked once, and it can take a moment
+  if (await W.hasVarial()) return;
+  document.querySelectorAll(".pk-btn").forEach((b) => { b.classList.replace("ghost", "primary"); b.parentElement.prepend(b); });
+  document.querySelectorAll(".vr-btn").forEach((b) => b.classList.replace("primary", "ghost"));
 }
 
 async function balance() {
@@ -141,7 +162,7 @@ async function balance() {
 /** Testnet only: friendbot XLM if needed, a USDC trustline, and 50 XLM swapped to USDC on the testnet DEX. */
 async function faucet() {
   const btn = $("faucet");
-  btn.disabled = true; btn.innerHTML = '<span class="spin"></span> ' + t("Waiting for Varial…");
+  btn.disabled = true; btn.innerHTML = '<span class="spin"></span> ' + (W.kind === "passkey" ? t("Waiting for your passkey…") : t("Waiting for Varial…"));
   try {
     let acc = await horizon.loadAccount(me).catch(() => null);
     if (!acc) {
@@ -153,7 +174,7 @@ async function faucet() {
     const b = new TransactionBuilder(acc, { fee: "1000", networkPassphrase: NETWORK });
     if (!acc.balances.some((x) => x.asset_code === "USDC" && x.asset_issuer === cfg.usdc.issuer)) b.addOperation(Operation.changeTrust({ asset }));
     b.addOperation(Operation.pathPaymentStrictSend({ sendAsset: Asset.native(), sendAmount: "50", destination: me, destAsset: asset, destMin: "0.0000001", path: [] }));
-    btn.innerHTML = '<span class="spin"></span> ' + t("Approve in Varial…");
+    btn.innerHTML = '<span class="spin"></span> ' + wl(t("Approve in Varial…"));
     const signed = await sign(b.setTimeout(120).build().toXDR());
     btn.innerHTML = '<span class="spin"></span> ' + t("Swapping test XLM for USDC…");
     await horizon.submitTransaction(TransactionBuilder.fromXDR(signed, NETWORK));
@@ -354,7 +375,7 @@ async function create() {
 
   const dlg = $("flow");
   $("fTitle").textContent = formTitle(terms_, t("{km} km by {date}", { km: km(terms_.goal_m), date: day(terms_.t_end) }));
-  $("fSub").textContent = t("Approve each step in Varial. Your {n} USDC goes into a Trustless Work escrow, not to Run or Pay.", { n: money(amount) });
+  $("fSub").textContent = wl(t("Approve each step in Varial. Your {n} USDC goes into a Trustless Work escrow, not to Run or Pay.", { n: money(amount) }));
   $("fSteps").querySelectorAll("li").forEach((li) => (li.className = ""));
   $("fDone").hidden = true; $("fClose").hidden = true;
   dlg.showModal();
@@ -532,7 +553,7 @@ async function betLines() {
 }
 
 async function resolve(id, btn) {
-  btn.disabled = true; btn.innerHTML = '<span class="spin"></span> Approve in Varial…';
+  btn.disabled = true; btn.innerHTML = '<span class="spin"></span> ' + wl(t("Approve in Varial…"));
   try {
     const r = await api("/api/escrow/resolve", { id, witness: me });
     await api("/api/tw/send", { signedXdr: await sign(r.unsignedTransaction) });
@@ -992,7 +1013,7 @@ async function createEvent() {
     showEvCreate(false);
     $("evShare").innerHTML = `<div class="kicker">${t("Event created")} · #${ev.id}</div>
       <h3>${esc(ev.name)}</h3><p class="hint">${esc(evLine(ev))}</p>
-      <p>${ev.stake ? t("Share the invite link. Each runner stakes {n} USDC in their own escrow (three Varial signatures), runs it, proves it, and gets a stamp. Finishers split the stakes of those who don't finish.", { n: money(ev.stake) }) : t("Share the invite link. Each runner joins with one Varial signature, runs it, proves it, and gets a stamp.")}</p>
+      <p>${wl(ev.stake ? t("Share the invite link. Each runner stakes {n} USDC in their own escrow (three Varial signatures), runs it, proves it, and gets a stamp. Finishers split the stakes of those who don't finish.", { n: money(ev.stake) }) : t("Share the invite link. Each runner joins with one Varial signature, runs it, proves it, and gets a stamp."))}</p>
       <div class="ev-link"><input readonly value="${esc(eventUrl(ev))}" aria-label="${t("Invite link")}" onclick="this.select()"><button type="button" class="btn dark" data-copy="${esc(eventUrl(ev))}">${shareLabel(t)}</button></div>
       <div class="row"><a class="btn wa" href="${esc(waLink(ev))}" target="_blank" rel="noopener">${t("Share on WhatsApp")}</a><a class="btn link" href="${esc(eventUrl(ev))}" target="_blank" rel="noopener">${t("Open the invite page ↗")}</a></div>
       <p class="hint">${t("Running it too? Open the invite page and join like everyone else.")}</p>`;
@@ -1065,8 +1086,13 @@ async function boot() {
   cfg = await api("/api/config").catch(() => null);
   if (!cfg) return toast(t("The Run or Pay server is not reachable right now."), "bad", 0);
   setupForm();
-  document.querySelectorAll("[data-connect]").forEach((b) => b.addEventListener("click", connect));
-  $("connect").addEventListener("click", connect);
+  document.querySelectorAll("[data-connect]").forEach((b) => b.addEventListener("click", () => connect(b.dataset.connect)));
+  $("connect").addEventListener("click", () => connect());
+  $("pkCreate").addEventListener("click", () => connectWith("passkey", "create"));
+  $("pkSignin").addEventListener("click", () => connectWith("passkey", "signin"));
+  $("pkX").addEventListener("click", () => $("pkDialog").close());
+  $("signOut").addEventListener("click", (e) => { e.stopPropagation(); W.signOut(); toast(t("Signed out. The passkey stays on this device: sign in with it again any time."), "ok"); setTimeout(() => location.reload(), 1200); });
+  walletButtons();
   $("who").addEventListener("click", () => { $("app").scrollIntoView({ behavior: "smooth" }); });
   $("addr").addEventListener("click", async () => {
     try { await navigator.clipboard.writeText(me); toast(t("Address copied."), "ok", 2000); } catch { toast(me, "", 8000); }
@@ -1105,6 +1131,7 @@ async function boot() {
   else if (back?.access_token && !back.seen) { stravaSet({ ...back, seen: true }); toast(t("Strava connected{name}.", { name: back.athlete?.name ? (lang === "es" ? ` como ${back.athlete.name}` : ` as ${back.athlete.name}`) : "" }), "ok"); }
   // keep "Met · releasing" cards moving while the page is open
   setInterval(() => { if (me && rows.some((c) => c.met && !c.flags?.released && !c.event?.stamped)) { refresh(); balance(); } }, 20_000);
-  try { if ((await isConnected()).isConnected && (await isAllowed()).isAllowed) await connect(); } catch { /* not connected yet */ }
+  // already signed in here (Varial allowed this site, or a remembered passkey: it is asked for again at the first signature)
+  if ((me = await W.restore())) await enter();
 }
 boot();
