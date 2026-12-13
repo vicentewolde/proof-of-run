@@ -57,7 +57,7 @@ export async function available() {
 /** The wallet to use without asking: the last one used here, else Varial if installed, else a passkey. */
 export async function preferred() {
   const k = store.get(KIND_KEY);
-  if (k === "passkey" || k === "varial") return k;
+  if (k === "passkey" || k === "varial") return k; // "off" (signed out) falls through to what this browser has
   return (await hasVarial()) ? "varial" : "passkey";
 }
 
@@ -176,6 +176,7 @@ export async function connect(k, { mode = "auto", usdc = null, onStep } = {}) {
 /** Without any prompt: the address this browser is already signed in with (Varial allowed, or a remembered passkey). */
 export async function restore() {
   const k = store.get(KIND_KEY), mem = remembered();
+  if (k === "off") return null; // signed out here: nothing comes back until the runner connects again
   if (k === "passkey" && mem?.address) { kind = "passkey"; address = mem.address; return address; }
   try {
     const v = await varial();
@@ -204,10 +205,11 @@ export async function sign(xdr) {
   return r.signedTxXdr;
 }
 
-/** Forget the passkey account in this browser (the passkey itself stays on the device). */
+/** Sign out in this browser: forget the passkey account (the passkey itself stays on the device) and stop restoring
+ * Varial on load (the extension keeps its own permission; connecting again here turns it back on). */
 export function signOut() {
   seed = null; kind = null; address = null;
-  store.set(PK_KEY, null); store.set(KIND_KEY, null);
+  store.set(PK_KEY, null); store.set(KIND_KEY, "off");
 }
 
 /** "Join with Varial" → "Join with your passkey" (and the Spanish ones) when the wallet is a passkey. */
