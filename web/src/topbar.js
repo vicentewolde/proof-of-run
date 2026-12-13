@@ -41,5 +41,6 @@ function draw(me) {
   </div>`;
 }
 
-setTimeout(() => draw(null), 0); // after the page's module has set <html lang>
-restore().then((me) => { if (me) draw(me); }).catch(() => { /* no wallet here: the bar keeps the home link */ });
+let me = null;
+setTimeout(() => draw(me), 0); // after the page's module has set <html lang>
+restore().then((a) => { if (a) { me = a; draw(me); } }).catch(() => { /* no wallet here: the bar keeps the home link */ });
