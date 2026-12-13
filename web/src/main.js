@@ -20,6 +20,8 @@ const $ = (id) => document.getElementById(id);
 const horizon = new Horizon.Server("https://horizon-testnet.stellar.org");
 const EXPERT = "https://stellar.expert/explorer/testnet";
 const MIN_RUN_M = 1000;
+/** What to run so the proof clears the goal: the circuit floors each of ~255 stretches, ~1–2% under the GPS. */
+const safeMeters = (goal) => Math.ceil((goal * 1.02 + 100) / 100) * 100;
 let me = null, cfg = null, usdc = null, rows = [], events = [];
 
 // ---------- small helpers ----------
@@ -219,6 +221,7 @@ function updateSummary() {
   if (special && (valid || special.includes('class="warn"'))) html = special;
   const duel = duelMode() && duelSummary({ amount, terms: terms_, valid, causeName: $("cause").selectedOptions[0]?.textContent ?? t("the cause") });
   if (duel) html = duel.html;
+  if (valid && !duel) html += `<span class="tip">${t("Tip: the proof counts about 1–2% less than your GPS (each stretch is rounded down to whole metres). Aim for {km} km.", { km: km(safeMeters(terms_.goal_m), 1) })}</span>`;
   if (usdc != null && amount > usdc) html += `<span class="warn">${t("You have {n} USDC. Get test USDC above first.", { n: money(usdc) })}</span>`;
   $("summary").innerHTML = html;
   $("go").textContent = duel ? duel.go : amount ? t("Stake {n} USDC and start", { n: money(amount) }) : t("Stake and start");
@@ -616,7 +619,9 @@ function countdown(c, mine) {
   const s = c.t_end - now(), leftM = Math.max(0, c.goal_m - c.proven_m);
   if (s <= 0 || leftM <= 0) return "";
   const perDay = s >= DAY ? leftM / (s / DAY) : 0;
-  const line = t("{time} and {km} km left", { time: leftWords(s), km: km(leftM) }) + (perDay > 0 ? ` · ${t("~{km} km a day", { km: km(perDay) })}` : "");
+  const line = leftM < MIN_RUN_M
+    ? t("{time} and {m} m left · any run of 1 km or more finishes it", { time: leftWords(s), m: Math.ceil(leftM) })
+    : t("{time} and {km} km left", { time: leftWords(s), km: km(leftM) }) + (perDay > 0 ? ` · ${t("~{km} km a day", { km: km(perDay) })}` : "");
   return `<div class="countdown${s < DAY ? " urgent" : ""}"><span>${line}</span>${mine ? `<button type="button" class="btn sm ghost" data-ics="${c.id}">${t("Add reminders to my calendar")}</button>` : ""}</div>`;
 }
 
@@ -895,6 +900,8 @@ async function proveDialog(id, gpxText, source, onProven) {
     </dl>
     ${clipped ? `<div class="warnbox">${t("Only the part inside the challenge window counts ({from} to {to}).", { from: hm(c.t_start), to: hm(c.t_end) })}</div>` : ""}
     ${capped ? `<div class="warnbox">${t("Only {p} of {f} km counts. Stretches faster than the pace limit ({v} m/s) are capped, and long gaps between points count as a straight line.", { p: km(provable, 2), f: km(s.meters, 2), v: (c.vmax10 / 10).toLocaleString(locale, { minimumFractionDigits: 1 }) })}</div>` : ""}
+    ${!capped && provable < s.meters ? `<p class="privacy">${t("The proof counts whole metres per stretch between {n} points, so it is a little less than the file.", { n: 256 })}</p>` : ""}
+    ${(() => { const need = c.goal_m - c.proven_m; return need > provable && need <= s.meters ? `<div class="warnbox">${t("This run leaves {m} m to go: after it, any run of 1 km or more finishes the goal.", { m: Math.ceil(need - provable) })}</div>` : ""; })()}
     <p class="privacy">${t("Read on this device. Only the proof and a commitment are sent; the route stays here.")}</p>`;
   if (!inWindow) { $("pResult").innerHTML = `<div class="errbox">${t("This run is outside the challenge window ({from} to {to}). Only runs after you created the challenge count.", { from: day(c.t_start), to: day(c.t_end) })}</div>`; return; }
   if (provable < MIN_RUN_M) { $("pResult").innerHTML = `<div class="errbox">${t("A run must prove at least 1 km.")}</div>`; return; }
@@ -927,7 +934,7 @@ async function proveDialog(id, gpxText, source, onProven) {
       // an event challenge: check in right away (the server also does it every 30 s)
       if (met && c.event) api("/api/events/checkin", { id: c.event.id, runner: me, challengeId: id }).catch(() => null).then(() => refresh());
       $("pResult").innerHTML = `<div class="win"><span class="num">+${km(pub.meters, 2)} km</span>
-        <p>${met ? (c.event ? t("<b>Proven!</b> Your attendance stamp for {name} is on its way.", { name: esc(c.event.name ?? "") }) : c.bounty ? t("<b>Goal met!</b> {name} pays the finishers in order when the window closes.", { name: esc(c.bounty.name ?? "") }) : t("<b>Goal met!</b> The judge releases your stake within a minute.")) : t("{p} of {g} km. Keep going.", { p: km(r.challenge.proven_m), g: km(r.challenge.goal_m) })}</p>
+        <p>${met ? (c.event ? t("<b>Proven!</b> Your attendance stamp for {name} is on its way.", { name: esc(c.event.name ?? "") }) : c.bounty ? t("<b>Goal met!</b> {name} pays the finishers in order when the window closes.", { name: esc(c.bounty.name ?? "") }) : t("<b>Goal met!</b> The judge releases your stake within a minute.")) : t("{p} of {g} km. Keep going.", { p: km(r.challenge.proven_m), g: km(r.challenge.goal_m) }) + (r.challenge.goal_m - r.challenge.proven_m < MIN_RUN_M ? " " + t("Any run of 1 km or more finishes it.") : "")}</p>
         <a href="${EXPERT}/tx/${r.hash}" target="_blank" rel="noopener">${t("See the verification on Stellar Expert ↗")}</a></div>`;
       go.hidden = true; $("pClose").textContent = t("Done");
       refresh();

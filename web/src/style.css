@@ -211,6 +211,7 @@ details > label + label { margin-top: 10px; }
 .summary { background: var(--soft); border-radius: 2px; padding: 14px 16px; font-size: 1rem; line-height: 1.5; }
 .summary b { color: var(--ink); }
 .summary .warn { color: var(--bad); font-size: .86rem; display: block; margin-top: 6px; }
+.summary .tip { color: var(--muted, inherit); opacity: .85; font-size: .82rem; display: block; margin-top: 6px; }
 .explain details { background: transparent; border: 1px solid var(--line); border-radius: 2px; padding: 14px 16px; }
 .explain p + p { margin-top: 8px; }
 .explain p { color: var(--muted); font-size: .9rem; }
