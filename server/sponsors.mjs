@@ -203,6 +203,13 @@ export function sponsorRoutes({ dataDir, need, isG, isC, causes, causeOf, noJudg
 
     /** ?challenge=<id>: the pledges on one challenge. ?challenges=1,2,3: a count and a total per challenge (for cards). */
     "GET /api/sponsors": async (_b, q) => {
+      // ?sponsor=G…: every pledge one account made, newest first (the app's "Mi agenda")
+      if (q.get("sponsor")) {
+        const who = q.get("sponsor");
+        need(isG(who), "sponsor must be a Stellar account (G...)");
+        return Object.values(store.sponsors).filter((s) => s.sponsor === who).sort((a, b) => b.at.localeCompare(a.at)).slice(0, 100)
+          .map((s) => ({ ...pub(s), causeName: causeInfo(s.cause).name }));
+      }
       if (q.get("challenges")) {
         const ids = q.get("challenges").split(",").map(Number).filter((x) => Number.isInteger(x) && x > 0).slice(0, 60);
         return Object.fromEntries(ids.map((id) => [id, forChallenge(id)]).filter(([, l]) => l.length).map(([id, l]) => [id, summary(l)]));

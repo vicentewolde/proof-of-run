@@ -12,13 +12,15 @@ import { forgetActivities, renderActivities, renderProfile } from "./profile.js"
 import "./home.css";
 import { streak } from "./streak.js";
 import { createDuel, duelCard, duelMode, duelSummary, loadDuels, setupDuelForm } from "./duel-app.js";
-import { bountyCard, bountyStatus } from "./bounty-app.js";
+import { bountyCard, bountyListCard, bountyStatus } from "./bounty-app.js";
 import { setupBoardRanking } from "./ranking-view.js";
 import { challengeTag, sportName, sportOf, ymd } from "./goals.js";
 import { formGoal, formProblem, formSport, formTerms, formTitle, formType, goalSummary, resetGoalForm, setupGoalForm } from "./goal-form.js";
 import { addressOf, attachPicker, hydrateNames, lookupName, openContacts, setAddress, who } from "./contacts.js";
 import { registerSW, setupInstall, shareLabel, shareLink } from "./pwa.js";
 import { apiJson } from "./net.js";
+import { drawAgenda, loadAgenda, setupAgenda } from "./agenda.js";
+import { addTicket } from "./ticket-app.js";
 
 const $ = (id) => document.getElementById(id);
 const horizon = new Horizon.Server("https://horizon-testnet.stellar.org");
@@ -131,7 +133,7 @@ async function enter() {
   $("whoAddr").textContent = short(me);
   $("addr").textContent = short(me) + "  ";
   $("addr").title = `${me} (click to copy)`;
-  $("passLink").href = `/p/${me}`;
+  $("passLink").href = $("navPass").href = `/p/${me}`;
   $("walletKind").textContent = W.kind === "passkey" ? "Passkey" : "Varial";
   $("signOut").hidden = false;
   $("faucetBox").querySelector("p").textContent = wl($("faucetBox").querySelector("p").textContent);
@@ -140,6 +142,7 @@ async function enter() {
   renderStrava();
   renderTelegram();
   homeOn = true;
+  loadBounties();
   renderHome(); // in parallel with the challenges (the activities' "counted for" lines update when they arrive)
   await Promise.all([balance(), refresh()]);
   let after = null;
@@ -458,7 +461,7 @@ function card(c) {
     ${canResolve ? `<div class="acts"><button class="btn primary" data-resolve="${c.id}">${t("Send the stake to {to}", { to })}</button></div>` : ""}
     <div class="spon-line" data-spon="${c.id}" hidden></div>
     <div class="spon-line" data-bets="${c.id}" hidden></div>
-    <div class="pub-acts"><a class="btn sm dark" href="/c/${c.id}" target="_blank" rel="noopener">${t("Public page")} ↗</a><button type="button" class="btn sm ghost" data-share="/c/${c.id}">${shareLabel(t)}</button><span class="hint">${t("Friends can follow, sponsor or bet on it there.")}</span></div>
+    <div class="pub-acts"><a class="btn sm dark" href="/c/${c.id}" target="_blank" rel="noopener">${t("Public page")} ↗</a><button type="button" class="btn sm ghost" data-share="/c/${c.id}">${shareLabel(t)}</button>${mine && (running || upcoming) ? `<button type="button" class="btn sm ghost" data-ticket="${c.id}" title="${esc(t("A ticket in your wallet (Varial, LOBSTR) as a reminder"))}">${t("Add to my wallet")}</button>` : ""}<span class="hint">${t("Friends can follow, sponsor or bet on it there.")}</span></div>
     <div class="links"><span>#${c.id}</span><a href="${EXPERT}/contract/${c.escrow}" target="_blank" rel="noopener">Escrow ↗</a><a href="${EXPERT}/contract/${REGISTRY}" target="_blank" rel="noopener">${t("Run registry ↗")}</a></div>
   </article>`;
 }
@@ -516,6 +519,7 @@ async function refresh() {
   try {
     const [all] = await Promise.all([api(`/api/challenges?address=${me}`), loadEvents(), loadDuels(me, api)]);
     rows = all.filter((c) => c.runner === me || c.witness === me);
+    loadAgenda({ me, api, rows: () => rows, status }).catch(() => drawAgenda());
     if (!rows.length) {
       $("mineTitle").textContent = t("Your first challenge");
       list.innerHTML = "";
@@ -1090,7 +1094,7 @@ function eventItem(ev) {
       ${ev.pool ? `<div><dt>${t("Pool")}</dt><dd>${money(ev.pool.stake)} USDC × ${ev.pool.staked}</dd></div>` : ""}
     </dl>
     ${ev.pool ? evPoolNote(ev) : ""}
-    <div class="links"><span>#${ev.id}</span><a href="${esc(url)}" target="_blank" rel="noopener">${t("Invite page ↗")}</a><button type="button" class="btn link" data-copy="${esc(url)}">${shareLabel(t)}</button><a href="${esc(waLink(ev))}" target="_blank" rel="noopener">WhatsApp ↗</a></div>
+    <div class="links"><span>#${ev.id}</span><a href="${esc(url)}" target="_blank" rel="noopener">${t("Invite page ↗")}</a><button type="button" class="btn link" data-copy="${esc(url)}">${shareLabel(t)}</button><a href="${esc(waLink(ev))}" target="_blank" rel="noopener">WhatsApp ↗</a>${now() < ev.ends ? `<button type="button" class="btn link" data-ticket="${ev.id}">${t("Add to my wallet")}</button>` : ""}</div>
   </article>`;
 }
 /** The pool line on an event in the list: its rule before, the result after settlement. */
@@ -1109,6 +1113,16 @@ async function loadEvents(render = true) {
   try { events = await api(`/api/events?address=${me}`); } catch { return events; }
   if (render) $("evList").innerHTML = events.length ? events.map(eventItem).join("") : `<p class="hint ev-empty">${t("No events yet. Create one and send the link to your club.")}</p>`;
   return events;
+}
+
+// ---------- brand bounties open now (GET /api/bounties), in the app's "Bounties de marcas" section ----------
+async function loadBounties() {
+  const box = $("bnList");
+  if (!box) return;
+  try {
+    const list = (await api("/api/bounties")).filter((b) => b.status === "open" && now() < b.t_end);
+    box.innerHTML = list.length ? list.map(bountyListCard).join("") : `<p class="hint">${t("No open bounties right now. Brands can post one in two minutes.")}</p>`;
+  } catch { box.innerHTML = ""; }
 }
 
 // ---------- boot ----------
@@ -1211,6 +1225,11 @@ async function boot() {
   $("sClose").addEventListener("click", () => $("strava").close());
   $("inbox").addEventListener("click", (e) => { const b = e.target.closest("button[data-goto]"); if (b) gotoCard(Number(b.dataset.goto)); });
   setupEvents();
+  // "Mi agenda": calendar files, and "Agregar a mi wallet" (a ticket asset, ticket-app.js) on challenges and events
+  const ticket = (kind, id, btn) => addTicket({ kind, id, me, api, sign, toast, btn });
+  setupAgenda({ toast, onTicket: ticket });
+  $("list").addEventListener("click", (e) => { const b = e.target.closest("button[data-ticket]"); if (b) ticket("c", Number(b.dataset.ticket), b); });
+  $("evList").addEventListener("click", (e) => { const b = e.target.closest("button[data-ticket]"); if (b) ticket("e", Number(b.dataset.ticket), b); });
   const back = stravaGet();
   if (back?.error) { toast(back.error, "bad"); stravaSet(null); }
   else if (back?.access_token && !back.seen) { stravaSet({ ...back, seen: true }); toast(t("Strava connected{name}.", { name: back.athlete?.name ? (lang === "es" ? ` como ${back.athlete.name}` : ` as ${back.athlete.name}`) : "" }), "ok"); }

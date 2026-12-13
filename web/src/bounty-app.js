@@ -2,6 +2,8 @@
 // calls bountyCard(c, …) for challenges whose escrow string is "bounty:<id>"; the bounty page itself is bounty.js.
 import "./bounty.css";
 import { lang, locale } from "./i18n.js";
+import { brandLogo, brandStyle } from "./brand-logo.js";
+import { fmtDur } from "./goals.js";
 
 const EXPERT = "https://stellar.expert/explorer/testnet";
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
@@ -21,6 +23,9 @@ const T = {
     over: "La ventana cerró. La recompensa se liquida sola en Stellar.",
     page: "Página de la recompensa ↗", stamp: "Estampa ✓",
     tagPaid: "Cobrado", tagIn: (p) => `#${p} · en cupo`, tagLate: "Sin cupo", tagOn: "En curso", tagOver: "Cerrada", tagFull: "Cupos llenos",
+    mode: { total: "Total en el periodo", single: "En una sola carrera", tt: (s) => `Contrarreloj · bajo ${fmtDur(s)}` },
+    singleNote: "Cuenta una sola carrera con toda la distancia: sube solo la carrera completa.",
+    listOffer: (max, kmS) => `a los primeros ${max} · ${kmS} km`, until: (d) => `hasta el ${d}`, slotsLeft: (n) => `${n} cupos libres`,
   },
   en: {
     bounty: "Bounty", reward: "Reward", slots: "Slots", runs: "Runs", kmProven: "km proven",
@@ -32,9 +37,25 @@ const T = {
     over: "The window closed. The bounty settles on its own on Stellar.",
     page: "Bounty page ↗", stamp: "Stamp ✓",
     tagPaid: "Paid", tagIn: (p) => `#${p} · in a slot`, tagLate: "No slot", tagOn: "Running", tagOver: "Closed", tagFull: "Slots full",
+    mode: { total: "Total in the period", single: "In a single run", tt: (s) => `Time trial · under ${fmtDur(s)}` },
+    singleNote: "One run with the whole distance counts: upload only the full run.",
+    listOffer: (max, kmS) => `to the first ${max} · ${kmS} km`, until: (d) => `until ${d}`, slotsLeft: (n) => `${n} slots left`,
   },
 };
 export const bt = T[lang] ?? T.en;
+
+/** "En una sola carrera", "Contrarreloj · bajo 25:00", "Total en el periodo". */
+export const modeLabel = (b) => (b.mode === "tt" ? bt.mode.tt(b.time_s ?? 0) : bt.mode[b.mode] ?? bt.mode.total);
+
+/** An open bounty in the app's "Bounties de marcas" list (GET /api/bounties): logo, brand, reward, rule, link. */
+export function bountyListCard(b) {
+  return `<a class="bn-card" href="/b/${Number(b.id)}"${brandStyle(b)}>
+    <div class="bn-head">${brandLogo(b, "sm")}<div><b${brandStyle(b)}>${esc(b.name)}</b><span class="hint">${esc(bt.until(day(b.t_end)))}</span></div></div>
+    <div class="bn-amt">${money(b.reward)} <small>USDC</small></div>
+    <p class="hint">${esc(bt.listOffer(b.max, km(b.goal_m)))} · ${esc(bt.slotsLeft(b.slotsLeft))}</p>
+    <div><span class="bn-mode">${esc(modeLabel(b))}</span></div>
+  </a>`;
+}
 
 /** [label, class] for a bounty challenge, on the card and on the landing board. */
 export function bountyStatus(c) {
@@ -59,7 +80,7 @@ export function bountyCard(c, { me, runActs }) {
   else if (now() > c.t_end) note = `<div class="note">${esc(bt.over)}</div>`;
   else note = `<p class="hint">${esc(bt.open(b.slotsLeft, b.max))}</p>`;
   return `<article class="ch bn-ch is-${cls}">
-    <div class="head"><div class="bn-head"><span class="bn-logo sm" aria-hidden="true">${esc(b.logo ?? "★")}</span><div><div class="goal">${km(c.goal_m)}<small>km</small></div><div class="sub"><b>${esc(b.name ?? bt.bounty)}</b> · ${esc(bt.by(day(c.t_end)))}</div></div></div><span class="tag ${cls}">${esc(label)}</span></div>
+    <div class="head"><div class="bn-head">${brandLogo(b, "sm")}<div><div class="goal">${km(c.goal_m)}<small>km</small></div><div class="sub"><b>${esc(b.name ?? bt.bounty)}</b> · ${esc(bt.by(day(c.t_end)))}</div></div></div><span class="tag ${cls}">${esc(label)}</span></div>
     <div class="lane" role="progressbar" aria-valuenow="${Math.round(pct)}" aria-valuemin="0" aria-valuemax="100"><i style="width:${pct}%"></i></div>
     <div class="lane-legend"><span>${km(c.proven_m)} ${esc(bt.kmProven)}</span><span>${Math.round(pct)}%</span></div>
     <dl class="meta">
@@ -67,6 +88,7 @@ export function bountyCard(c, { me, runActs }) {
       <div><dt>${esc(bt.slots)}</dt><dd>${b.max - b.slotsLeft}/${b.max}</dd></div>
       <div><dt>${esc(bt.runs)}</dt><dd>${c.runs}</dd></div>
     </dl>
+    ${b.mode && b.mode !== "total" ? `<p class="hint"><span class="bn-mode">${esc(modeLabel(b))}</span>${b.mode === "single" && canRun ? ` ${esc(bt.singleNote)}` : ""}</p>` : ""}
     ${note}
     ${b.stamp?.tx ? `<p class="hint"><a href="${EXPERT}/tx/${esc(b.stamp.tx)}" target="_blank" rel="noopener">${esc(bt.stamp)} ↗</a></p>` : ""}
     ${canRun ? `<div class="newslot" data-new="${c.id}" hidden></div>${runActs(c)}` : ""}
