@@ -6,6 +6,7 @@
 // /b/new: three Varial signatures for the brand: the Trustless Work escrow, the deposit (reward × runners), publish.
 import "./style.css";
 import { registerSW } from "./pwa.js";
+import { apiJson } from "./net.js";
 import "./share.css";
 import "./event.css";
 import "./bounty.css";
@@ -115,12 +116,7 @@ const hmS = (s) => fmt(s, { hour: "2-digit", minute: "2-digit", hourCycle: "h23"
 const span = (a, z) => (dayShort(a) === dayShort(z) ? `${dayShort(a)} ${hmS(a)}–${hmS(z)}` : `${dayShort(a)}–${dayShort(z)}`);
 const logo = (s) => `<svg viewBox="0 0 32 32" width="${s}" height="${s}"><rect width="32" height="32" rx="7" fill="currentColor"/><path d="M9 22l5-12 4 7 2-3 3 8" stroke="#050810" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 
-async function api(path, body) {
-  const r = await fetch(path, body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {});
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw Object.assign(new Error(j.error ?? `HTTP ${r.status}`), { status: r.status });
-  return j;
-}
+const api = (path, body) => apiJson(path, body); // GETs retried once on 502/503/504 (net.js)
 /** Varial or a passkey (web/src/wallet.js); a new passkey account is funded on testnet (with a USDC trustline here). */
 const wallet = () => W.connect(undefined, { usdc: b?.asset });
 const signXdr = (x) => W.sign(x);

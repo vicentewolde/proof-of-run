@@ -18,6 +18,7 @@ import { challengeTag, sportName, sportOf, ymd } from "./goals.js";
 import { formGoal, formProblem, formSport, formTerms, formTitle, formType, goalSummary, resetGoalForm, setupGoalForm } from "./goal-form.js";
 import { addressOf, attachPicker, hydrateNames, lookupName, openContacts, setAddress, who } from "./contacts.js";
 import { registerSW, setupInstall, shareLabel, shareLink } from "./pwa.js";
+import { apiJson } from "./net.js";
 
 const $ = (id) => document.getElementById(id);
 const horizon = new Horizon.Server("https://horizon-testnet.stellar.org");
@@ -28,12 +29,8 @@ const safeMeters = (goal) => Math.ceil((goal * 1.02 + 100) / 100) * 100;
 let me = null, cfg = null, usdc = null, rows = [], events = [];
 
 // ---------- small helpers ----------
-async function api(path, body) {
-  const r = await fetch(path, body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {});
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(j.error ?? `HTTP ${r.status}`);
-  return j;
-}
+/** The server's API: GETs are retried once on 502/503/504 with a friendly message (net.js). */
+const api = (path, body) => apiJson(path, body);
 const short = (a) => (a ? `${a.slice(0, 4)}…${a.slice(-4)}` : "");
 const km = (m, d = 1) => (m / 1000).toLocaleString(locale, { minimumFractionDigits: 0, maximumFractionDigits: d });
 const day = (t) => new Date(t * 1000).toLocaleDateString(locale, { weekday: "short", month: "short", day: "numeric" });

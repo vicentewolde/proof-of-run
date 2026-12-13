@@ -9,6 +9,7 @@ import "./event.css";
 import * as W from "./wallet.js";
 import { explain, openTx, send, server } from "./registry.js";
 import { registerSW } from "./pwa.js";
+import { apiJson } from "./net.js";
 import { fillNames, who } from "./names.js";
 import { shareSheet } from "./social.js";
 registerSW();
@@ -272,12 +273,7 @@ function wire() {
 }
 
 // ---------- joining ----------
-async function api(path, body) {
-  const r = await fetch(path, body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {});
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw Object.assign(new Error(j.error ?? `HTTP ${r.status}`), { status: r.status });
-  return j;
-}
+const api = (path, body) => apiJson(path, body); // GETs retried once on 502/503/504 (net.js)
 /** Varial or a passkey (web/src/wallet.js); a new passkey account is funded on testnet, with test USDC for a pool. */
 const wallet = () => W.connect(undefined, { usdc: ev?.pool?.asset, onStep: step });
 function step(text) { msg = text; draw(); }

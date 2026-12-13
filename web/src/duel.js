@@ -7,6 +7,7 @@ import "./duel.css";
 import * as W from "./wallet.js";
 import { NETWORK, explain, openTx, send, server } from "./registry.js";
 import { registerSW } from "./pwa.js";
+import { apiJson } from "./net.js";
 import { fillNames, nameOf, who } from "./names.js";
 import { shareSheet } from "./social.js";
 registerSW();
@@ -229,12 +230,7 @@ function wire() {
 }
 
 // ---------- accepting: three signatures ----------
-async function api(path, body) {
-  const r = await fetch(path, body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {});
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw Object.assign(new Error(j.error ?? `HTTP ${r.status}`), { status: r.status });
-  return j;
-}
+const api = (path, body) => apiJson(path, body); // GETs retried once on 502/503/504 (net.js)
 /** Varial or a passkey (web/src/wallet.js); a new passkey account comes funded with test USDC. */
 const wallet = () => W.connect(undefined, { usdc: d?.usdc, onStep: (m) => say(m) });
 const sign = (xdr) => W.sign(xdr);
