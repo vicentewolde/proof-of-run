@@ -1,8 +1,14 @@
-// Sponsors per km: a friend or a brand backs a runner's challenge for a cause ("1 USDC per km you run, up to 20").
+// Sponsors per km: a friend or a brand backs a runner's challenge ("1 USDC per km you run, up to 20").
 // The sponsor deposits the cap into its own Trustless Work single-release escrow (escrow/tw.mjs sponsorEscrow), signed
 // in their wallet. Once the challenge is met or its deadline passes, the judge disputes it and resolves it with two
-// distributions: km proven × rate, capped, to the cause, and the rest back to the sponsor. Pledges live in
+// distributions: km proven × rate, capped, to the beneficiary, and the rest back to the sponsor. The beneficiary pays
+// per km proven whether or not the goal is met; the cap is the most the sponsor can end up paying. Pledges live in
 // DATA_DIR/sponsors.json.
+//
+// The beneficiary (the escrow's receiver; "cause" in the stored record and the API for compatibility) is one of:
+//   "cause"  one of the server's causes (the default: the cause the runner chose, else the first one);
+//   "runner" the runner themself: a prize per km, to motivate a friend;
+//   "custom" any other Stellar account with a USDC trustline (the page resolves a name or name*domain first).
 //
 // Roles: the judge key is release signer, platform and dispute resolver. Trustless Work refuses a dispute opened by the
 // dispute resolver ("The dispute resolver cannot dispute the escrow"), so the approver, who opens the dispute, is a
@@ -17,7 +23,7 @@ import { call, dispute, getEscrow, HORIZON, parseSponsor, resolve, sponsorEscrow
 import { judgeKey } from "../escrow/judge.mjs";
 import { readChallenge } from "../web/src/registry.js";
 
-const MAX_CAP = 1000, MAX_RATE = 100;
+const MAX_CAP = 1000, MAX_RATE = 100, MIN_RATE_MICRO = 10_000; // 0.01 USDC per km at least
 const SR = "/escrow/single-release";
 
 let FILE = null, store = { sponsors: {} };
@@ -50,7 +56,7 @@ export const finished = (c, now = Date.now() / 1000) => Boolean(c.met || now > c
 
 const pub = (s) => ({
   contractId: s.contractId, challengeId: s.challengeId, sponsor: s.sponsor, ratePerKm: s.rateMicro / 1e6, cap: s.cap,
-  cause: s.cause, note: s.note, at: s.at,
+  cause: s.cause, beneficiary: s.beneficiary ?? { kind: "cause", label: null }, note: s.note, at: s.at,
   settlement: s.settlement?.resolveTx ? { payout: s.settlement.payout, back: s.settlement.back, proven_m: s.settlement.proven_m, disputeTx: s.settlement.disputeTx ?? null, resolveTx: s.settlement.resolveTx, at: s.settlement.at } : null,
 });
 const forChallenge = (id) => Object.values(store.sponsors).filter((s) => s.challengeId === id).sort((a, b) => a.at.localeCompare(b.at));
@@ -83,6 +89,8 @@ export function sponsorRoutes({ dataDir, need, isG, isC, causes, causeOf, noJudg
   const judge = () => judgeKey().publicKey();
   const defaultCause = (id) => causeOf(id) ?? causes[0]?.address;
   const causeInfo = (address) => ({ address, name: causes.find((x) => x.address === address)?.name ?? null });
+  /** What kind of beneficiary `address` is for challenge `c`: "runner", "cause" (a known one) or "custom". */
+  const kindOf = (address, c) => (address === c?.runner ? "runner" : causes.some((x) => x.address === address) ? "cause" : "custom");
 
   async function hasUsdc(address) {
     const acc = await HORIZON.loadAccount(address).catch(() => null);
@@ -146,15 +154,17 @@ export function sponsorRoutes({ dataDir, need, isG, isC, causes, causeOf, noJudg
       need(Number.isInteger(cap) && cap >= 1 && cap <= MAX_CAP, `cap must be a whole number of USDC from 1 to ${MAX_CAP}`);
       const note = text(b.note);
       need(note.length <= 80, "note: up to 80 characters");
-      const cause = b.causeAddress ?? defaultCause(challengeId);
-      need(isG(cause), "causeAddress must be a Stellar account (G...)");
-      need(cause !== b.sponsor, "the sponsor cannot be the cause");
       const c = await readChallenge(challengeId, judge()).catch(() => null);
       need(c, "challenge not found");
       need(!finished(c), "this challenge is already over");
-      need(cause !== c.runner, "the cause cannot be the runner");
-      need(await hasUsdc(cause), "the cause has no USDC trustline yet");
+      // beneficiary: { kind: "runner" } | { kind: "cause" | "custom", address }; causeAddress is the older form
+      const ben = b.beneficiary ?? {};
+      const cause = ben.kind === "runner" ? c.runner : ben.address ?? b.causeAddress ?? defaultCause(challengeId);
+      need(isG(cause), "the beneficiary must be a Stellar account (G...)");
+      need(cause !== b.sponsor, "the sponsor cannot be the beneficiary");
+      need(await hasUsdc(cause), kindOf(cause, c) === "custom" ? "that account has no USDC trustline yet: it cannot receive USDC" : "the beneficiary has no USDC trustline yet");
       const rateMicro = Math.round(rate * 1e6);
+      need(rateMicro >= MIN_RATE_MICRO, "ratePerKm must be at least 0.01 USDC");
       const payload = sponsorEscrow({ challengeId, rateMicro, cap, sponsor: b.sponsor, cause, judge: judge(), approver: approverKey().publicKey() });
       const r = await call("POST", "/deployer/single-release", payload);
       return { unsignedTransaction: r.unsignedTransaction, engagementId: payload.engagementId };
@@ -170,7 +180,7 @@ export function sponsorRoutes({ dataDir, need, isG, isC, causes, causeOf, noJudg
     },
 
     /** Step 3: once funded, remember it so the judge settles it with the challenge. */
-    "POST /api/sponsors/confirm": async ({ contractId, note }) => {
+    "POST /api/sponsors/confirm": async ({ contractId, note, label }) => {
       need(isC(contractId), "contractId required");
       if (store.sponsors[contractId]) return pub(store.sponsors[contractId]);
       const e = await getEscrow(contractId);
@@ -181,7 +191,11 @@ export function sponsorRoutes({ dataDir, need, isG, isC, causes, causeOf, noJudg
       need(!e.flags?.disputed && !e.flags?.resolved && !e.flags?.released, "this escrow is already settled");
       const n = text(note);
       need(n.length <= 80, "note: up to 80 characters");
-      const rec = { contractId, challengeId: t.challengeId, sponsor: e.roles.serviceProvider, rateMicro: t.rateMicro, cap: t.cap, cause: e.roles.receiver, note: n, at: new Date().toISOString() };
+      const lb = text(label).slice(0, 60);
+      const c = await readChallenge(t.challengeId, judge()).catch(() => null);
+      const kind = kindOf(e.roles.receiver, c);
+      const rec = { contractId, challengeId: t.challengeId, sponsor: e.roles.serviceProvider, rateMicro: t.rateMicro, cap: t.cap, cause: e.roles.receiver,
+        beneficiary: { kind, label: kind === "custom" && lb ? lb : null }, note: n, at: new Date().toISOString() };
       store.sponsors[contractId] = rec;
       save();
       return pub(rec);
@@ -197,8 +211,9 @@ export function sponsorRoutes({ dataDir, need, isG, isC, causes, causeOf, noJudg
       need(Number.isInteger(id) && id > 0, "challenge required");
       const list = forChallenge(id);
       return {
-        challengeId: id, cause: causeInfo(defaultCause(id)), usdc: { code: "USDC", issuer: USDC.getIssuer() }, judge: judge(),
-        rates: [0.5, 1, 2], caps: [10, 20, 50], ...summary(list), sponsors: list.map((s) => ({ ...pub(s), causeName: causeInfo(s.cause).name })),
+        challengeId: id, cause: causeInfo(defaultCause(id)), causes: causes.map((x) => ({ id: x.id, name: x.name, address: x.address, about: x.about ?? null, demo: Boolean(x.demo) })),
+        usdc: { code: "USDC", issuer: USDC.getIssuer() }, judge: judge(),
+        rates: [0.5, 1, 2], caps: [10, 20, 50], minRate: MIN_RATE_MICRO / 1e6, maxRate: MAX_RATE, maxCap: MAX_CAP, ...summary(list), sponsors: list.map((s) => ({ ...pub(s), causeName: causeInfo(s.cause).name })),
       };
     },
   };

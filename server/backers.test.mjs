@@ -1,7 +1,22 @@
 // node --test server/backers.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { bettable, closesAt, fate, outcome, payoutPer1, preview, split, winnersOf } from "./backers.mjs";
+import { bettable, closesAt, fate, outcome, payoutIf, payoutPer1, preview, split, winnerNow, winnersOf } from "./backers.mjs";
+
+test("payoutIf: a bet's estimated payout matches the settlement split", () => {
+  const pools = { yes: 1500, no: 500 }; // 15 USDC on YES, 5 on NO
+  const mine = { side: "yes", cents: 1000 }; // 10 of the 15 on YES
+  assert.ok(Math.abs(payoutIf(mine, "yes", pools) - (10 + (5 * 10) / 15)) < 1e-9);
+  assert.equal(payoutIf(mine, "no", pools), 0);
+  assert.equal(payoutIf({ side: "no", cents: 500 }, "no", pools), 20); // alone on NO: gets the whole YES side
+  // nobody on the winning side: every bet goes back
+  assert.equal(payoutIf({ side: "no", cents: 500 }, "yes", { yes: 0, no: 500 }), 5);
+  // same as what split() pays: the winners' shares of the 5 USDC losing bet
+  const got = split(5, [{ address: "A", cents: 1000 }, { address: "B", cents: 500 }]).find((r) => r.address === "A").amount;
+  assert.ok(Math.abs(10 + got - payoutIf(mine, "yes", pools)) < 0.01);
+  assert.equal(winnerNow({ met: true }), "yes");
+  assert.equal(winnerNow({ met: false }), "no");
+});
 import { betEscrow, parseBet } from "../escrow/tw.mjs";
 
 const H = 3600, D = 86400;

@@ -22,6 +22,7 @@ import { rankingRoutes } from "./ranking.mjs";
 import { startTelegram } from "./telegram.mjs";
 import { agentRoutes } from "./agent.mjs";
 import { ceremonyRoutes } from "./ceremony.mjs";
+import { nameRoutes } from "./names.mjs";
 import { challengeTag, checkGoal, goalLabel, SPORTS } from "../web/src/goals.js";
 
 const ROOT = new URL("..", import.meta.url).pathname;
@@ -31,8 +32,18 @@ const NO_JUDGE = /^(1|true|yes)$/i.test(process.env.NO_JUDGE ?? "");
 const DATA = process.env.DATA_DIR ?? join(ROOT, "server/data");
 const DB = join(DATA, "challenges.json");
 const WITNESS = process.env.DEFAULT_WITNESS ?? "GDVXJMSQ4LUWLYM2QK3LXDUVOWGOBGHTHZIOHHZQSPTUYE2R634ANJZ6";
-/** Testnet stand-ins: in production these are real organizations' addresses. */
-const CAUSES = [{ id: "test-cause", name: "Test cause (testnet)", address: "GAZFQ4BME2CYYCIRCPW543RNQSUPZ5SCEEQEAPLWALTQHHHUOKF7WDY4" }];
+/** Testnet stand-ins: in production these are real organizations' addresses. The "demo" ones are fictional causes
+ *  (testnet accounts made with friendbot, with a USDC trustline) so the sponsor panel reads like the real thing. */
+const CAUSES = [
+  { id: "zapatillas", name: "Zapatillas para Todos (demo)", address: "GAJACAZRZBLKSFRMRIXZBWY7MCNFFE4DH7ULIZJCPHX7ATTT2OYPARMT", demo: true,
+    about: { es: "Compra zapatillas de running para niños y niñas de escuelas públicas que entrenan atletismo.", en: "Buys running shoes for kids at public schools who train in athletics." } },
+  { id: "bosque", name: "Bosque Nativo por Km (demo)", address: "GD4EJE2EEIIWMZLWSSN4F4FEUPQR5X3LH3XPDGKTNHQOWNSOFI6ICG5X", demo: true,
+    about: { es: "Planta árboles nativos en cerros quemados: cada km corrido ayuda a pagar plantas y riego.", en: "Plants native trees on burned hillsides: every km run helps pay for saplings and watering." } },
+  { id: "comedor", name: "Olla Común del Barrio (demo)", address: "GCT5RWTIGIHLHYYDDXF4LRFAGKKB6MUKTNVG33KPO2POQKPYI4KQFA35", demo: true,
+    about: { es: "Cocina almuerzos para vecinos mayores y familias del barrio, de lunes a viernes.", en: "Cooks lunches for elderly neighbours and families in the neighbourhood, Monday to Friday." } },
+  { id: "test-cause", name: "Test cause (testnet)", address: "GAZFQ4BME2CYYCIRCPW543RNQSUPZ5SCEEQEAPLWALTQHHHUOKF7WDY4",
+    about: { es: "Una cuenta de prueba: lo que recibe no va a ninguna organización.", en: "A test account: what it gets goes to no organization." } },
+];
 const MAX_STAKE = 1000;
 /** Strava sign-in (optional): the server only swaps the OAuth code, because that needs the client secret. The app then
  *  reads activities from Strava in the browser, so routes never reach this server. */
@@ -204,6 +215,9 @@ const api = {
   },
 };
 
+// names: "vicente" instead of GDVX…, claimed with a signed challenge; SEP-2 federation both ways (server/names.mjs)
+const names = nameRoutes({ dataDir: DATA, publicUrl: PUBLIC_URL, Bad, serverKey: judgeKey });
+Object.assign(api, names.api);
 // the runner passport (/p/<G...> and /api/passport): see passport.mjs
 const pass = passport({ db, view, source: () => judgeKey().publicKey(), dataDir: DATA, root: ROOT, publicUrl: PUBLIC_URL, Bad });
 Object.assign(api, pass.api);
@@ -362,6 +376,7 @@ createServer(async (req, res) => {
   }
   const page = req.method === "GET" && /^\/c\/(\d{1,12})\/?$/.exec(url.pathname);
   if (page) return servePage(res, Number(page[1])).catch((e) => { console.error("share", e.message); if (!res.headersSent) res.writeHead(500).end("error"); });
+  if (names.route(req, res, url)) return;
   if (pass.route(req, res, url)) return;
   if (agent.route(req, res, url)) return;
   if (cer.route(req, res, url)) return;

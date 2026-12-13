@@ -82,6 +82,22 @@ export function fate(bet, market) {
   return market.winnerCents > 0 ? "lost" : "refund";
 }
 
+/**
+ * What one bet would pay back (USDC, stake included, before Trustless Work's 0.3%) if `winner` wins, from the pools of
+ * the challenge's bets: `yes` / `no` are the side totals in cents (this bet included). Winners split each losing bet
+ * pro rata to what each bettor put on the winning side (split() above), so this bet's share of the losing side is
+ * other × cents / side. Losing side: 0, unless nobody is on the winning side (every bet goes back). Rounding to the
+ * cent is ignored (an estimate).
+ */
+export function payoutIf(bet, winner, { yes, no }) {
+  const side = bet.side === "yes" ? yes : no, other = bet.side === "yes" ? no : yes;
+  const cents = bet.cents;
+  if (bet.side === winner) return side > 0 ? (cents + (other * cents) / side) / 100 : cents / 100;
+  return (winner === "yes" ? yes : no) > 0 ? 0 : cents / 100;
+}
+/** Who would win if the challenge ended right now: YES once met, otherwise NO. */
+export const winnerNow = (c) => (c?.met ? "yes" : "no");
+
 /** Checks a bet escrow against the judge and, if given, the stored bet. Returns the terms or throws. */
 function check(e, judge, rec) {
   const r = e?.roles ?? {};
@@ -204,6 +220,36 @@ export function backerRoutes({ dataDir, need, isG, isC, known, noJudge }) {
     return did;
   }
 
+  /** One bet as its bettor sees it: pools, estimates, status and, once settled, what it paid. */
+  function myBet(b, c, who) {
+    const list = forChallenge(b.challengeId), m = store.markets[b.challengeId];
+    // a settled market keeps its frozen pools; an open one uses the bets as they are now
+    const counted = m ? list.filter((x) => m.frozen.includes(x.contractId)) : list;
+    const pools = { yes: sum(counted, "yes"), no: sum(counted, "no") };
+    const est = (w) => Math.round(payoutIf(b, w, pools) * 100) / 100;
+    let final = null; // settled: this bet back (won / refund) plus its pro-rata part of what the lost bets sent this bettor
+    if (m && b.settlement?.tx) {
+      const f = fate(b, m);
+      const own = b.settlement.to?.find((d) => d.address === who)?.amount ?? b.cents / 100;
+      if (f === "lost") final = 0;
+      else if (f === "refund") final = own;
+      else {
+        const myWin = counted.filter((x) => x.bettor === who && x.side === m.winner).reduce((a, x) => a + x.cents, 0);
+        const fromLost = list.filter((x) => fate(x, m) === "lost").flatMap((x) => x.settlement?.to ?? []).filter((d) => d.address === who).reduce((a, d) => a + d.amount, 0);
+        final = Math.round((own + (myWin ? (fromLost * b.cents) / myWin : 0)) * 100) / 100;
+      }
+    }
+    return {
+      ...pub(b),
+      challenge: c ? { id: b.challengeId, runner: c.runner, goal_m: c.goal_m, proven_m: c.proven_m, runs: c.runs, t_start: c.t_start, t_end: c.t_end, met: Boolean(c.met), closesAt: closesAt(c) } : { id: b.challengeId },
+      pools: { yes: pools.yes / 100, no: pools.no / 100 },
+      ifYes: est("yes"), ifNo: est("no"),
+      now: c && !m ? { winner: winnerNow(c), payout: est(winnerNow(c)) } : null,
+      status: m ? (b.settlement?.tx ? fate(b, m) : "settling") : c && bettable(c) ? "open" : "closed",
+      market: marketPub(m), final,
+    };
+  }
+
   const sideOk = (s) => s === "yes" || s === "no";
   const api = {
     /** Step 1: the bet's escrow, unsigned (the bettor signs; nothing is deposited yet). */
@@ -257,8 +303,18 @@ export function backerRoutes({ dataDir, need, isG, isC, known, noJudge }) {
       return pub(rec);
     },
 
-    /** ?challenge=<id>: the market on one challenge. ?challenges=1,2,3: pools per challenge (for cards). */
+    /** ?challenge=<id>: the market on one challenge. ?challenges=1,2,3: pools per challenge (for cards).
+     *  ?bettor=G…: every bet of one account, with the pools, what it would pay if the challenge ended now, and how
+     *  it settled (for "Mis apuestas" on the passport, also for bettors who never made a challenge). */
     "GET /api/bets": async (_b, q) => {
+      if (q.get("bettor")) {
+        const who = q.get("bettor");
+        need(isG(who), "bettor must be a Stellar account (G...)");
+        const mine = Object.values(store.bets).filter((b) => b.bettor === who).sort((a, b) => b.at.localeCompare(a.at)).slice(0, 100);
+        const ids = [...new Set(mine.map((b) => b.challengeId))];
+        const chs = new Map(await Promise.all(ids.map(async (id) => [id, await challenge(id)])));
+        return { bettor: who, usdc: { code: "USDC", issuer: USDC.getIssuer() }, bets: mine.map((b) => myBet(b, chs.get(b.challengeId), who)) };
+      }
       if (q.get("challenges")) {
         const ids = q.get("challenges").split(",").map(Number).filter((x) => Number.isInteger(x) && x > 0).slice(0, 60);
         return Object.fromEntries(ids.map((id) => [id, forChallenge(id)]).filter(([, l]) => l.length).map(([id, l]) => [id, {
