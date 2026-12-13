@@ -91,7 +91,7 @@ export function splitFederation(q) {
 }
 
 /** The directory, the routes and the federation glue. `fetchFn` is injectable for tests. */
-export function nameRoutes({ dataDir, publicUrl, Bad, serverKey, fetchFn = fetch, agentpey = "https://agentpey.com/federation" }) {
+export function nameRoutes({ dataDir, publicUrl, Bad, serverKey, fetchFn = fetch, agentpey = "https://agentpey.com/federation", tomlExtra = () => "" }) {
   const FILE = join(dataDir, "names.json");
   const store = existsSync(FILE) ? JSON.parse(readFileSync(FILE, "utf8")) : { byAddress: {} };
   store.byAddress ??= {};
@@ -196,7 +196,7 @@ export function nameRoutes({ dataDir, publicUrl, Bad, serverKey, fetchFn = fetch
     }
     if (url.pathname === "/.well-known/stellar.toml") {
       res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8", "Access-Control-Allow-Origin": "*" })
-        .end(`# Run or Pay names: payment names on Stellar for this host (SEP-1, SEP-2). Testnet.\nNETWORK_PASSPHRASE="${NETWORK}"\nFEDERATION_SERVER="${publicUrl}/federation"\n\n[DOCUMENTATION]\nORG_NAME="Run or Pay"\nORG_URL="${publicUrl}"\n`);
+        .end(`# Run or Pay names: payment names on Stellar for this host (SEP-1, SEP-2). Testnet.\nNETWORK_PASSPHRASE="${NETWORK}"\nFEDERATION_SERVER="${publicUrl}/federation"\n\n[DOCUMENTATION]\nORG_NAME="Run or Pay"\nORG_URL="${publicUrl}"\n${tomlExtra()}`);
       return true;
     }
     if (url.pathname === "/federation") {

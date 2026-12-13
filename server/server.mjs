@@ -23,6 +23,7 @@ import { startTelegram } from "./telegram.mjs";
 import { agentRoutes } from "./agent.mjs";
 import { ceremonyRoutes } from "./ceremony.mjs";
 import { nameRoutes } from "./names.mjs";
+import { ticketRoutes } from "./tickets.mjs";
 import { challengeTag, checkGoal, goalLabel, SPORTS } from "../web/src/goals.js";
 
 const ROOT = new URL("..", import.meta.url).pathname;
@@ -231,7 +232,7 @@ const api = {
 };
 
 // names: "vicente" instead of GDVX…, claimed with a signed challenge; SEP-2 federation both ways (server/names.mjs)
-const names = nameRoutes({ dataDir: DATA, publicUrl: PUBLIC_URL, Bad, serverKey: judgeKey });
+const names = nameRoutes({ dataDir: DATA, publicUrl: PUBLIC_URL, Bad, serverKey: judgeKey, tomlExtra: () => tix.toml() });
 Object.assign(api, names.api);
 // the runner passport (/p/<G...> and /api/passport): see passport.mjs
 const pass = passport({ db, view, source: () => judgeKey().publicKey(), dataDir: DATA, root: ROOT, publicUrl: PUBLIC_URL, Bad });
@@ -266,6 +267,9 @@ const bnty = bountyRoutes({
 Object.assign(api, bnty.api);
 const rank = rankingRoutes({ db, view, need });
 Object.assign(api, rank.api);
+// "Agregar a mi wallet": a challenge or event as a ticket asset in the runner's wallet (server/tickets.mjs)
+const tix = ticketRoutes({ dataDir: DATA, need, isG, db, view, publicUrl: PUBLIC_URL, homeDomain: process.env.TICKET_HOME_DOMAIN ?? env.TICKET_HOME_DOMAIN });
+Object.assign(api, tix.api);
 // Telegram bot @RunOrPayChileBot: wallet ↔ chat link, commands, notifications (server/telegram.mjs)
 startTelegram({ api, db, view, env, dataDir: DATA, publicUrl: PUBLIC_URL, need, isG, noJudge: NO_JUDGE });
 // AI agents (AgentPey, MCP clients): manifest at /.well-known/run-or-pay.json and /api/agent, MCP at /api/mcp;
