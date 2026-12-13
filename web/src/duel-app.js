@@ -6,6 +6,7 @@ import { t, locale } from "./i18n.js";
 import { shareLabel, shareLink } from "./pwa.js";
 import { openTx, send } from "./registry.js";
 import { relabel } from "./wallet.js";
+import { lookupName, nameOf } from "./contacts.js";
 
 const $ = (id) => document.getElementById(id);
 const EXPERT = "https://stellar.expert/explorer/testnet";
@@ -98,6 +99,9 @@ export async function loadDuels(me, api) {
   try {
     const list = await api(`/api/duels?address=${me}`);
     byChallenge = new Map(list.flatMap((d) => d.sides.map((s) => [s.challengeId, d])));
+    // rivals by name (address book or names directory), waiting at most a moment
+    const names = Promise.all(list.flatMap((d) => d.sides.map((s) => lookupName(s.runner))));
+    await Promise.race([names, new Promise((r) => setTimeout(r, 1500))]);
   } catch { /* the cards fall back to the challenge alone */ }
 }
 
@@ -124,7 +128,7 @@ export function duelCard(c, { me, runActs }) {
   const rival = d?.sides.find((s) => s.challengeId !== c.id) ?? null;
   const [label, cls] = duelStatus(c, d, mineSide, rival);
   const canRun = c.runner === me && !c.met && now() <= c.t_end;
-  const title = rival ? t("Duel vs {who}", { who: tag4(rival.runner) }) : t("Duel · waiting for a rival");
+  const title = rival ? t("Duel vs {who}", { who: nameOf(rival.runner) ?? tag4(rival.runner) }) : t("Duel · waiting for a rival");
   let note = "";
   const st = mineSide.settlement;
   if (st?.tx) {
@@ -137,7 +141,7 @@ export function duelCard(c, { me, runActs }) {
   const link = d ? duelUrl(d) : null;
   return `<article class="ch du-ch is-${cls}">
     <div class="head"><div><div class="goal">${km(c.goal_m)}<small>km</small></div><div class="sub"><b class="du-title">${esc(title)}</b> · ${t("by {date}", { date: day(c.t_end) })}</div></div><span class="tag ${cls}">${label}</span></div>
-    <div class="du-minis">${miniLane(t("You"), d ? mineSide : c, c.goal_m)}${miniLane(rival ? tag4(rival.runner) : t("Rival"), rival, c.goal_m)}</div>
+    <div class="du-minis">${miniLane(t("You"), d ? mineSide : c, c.goal_m)}${miniLane(rival ? esc(nameOf(rival.runner) ?? tag4(rival.runner)) : t("Rival"), rival, c.goal_m)}</div>
     <dl class="meta">
       <div><dt>${t("Stake")}</dt><dd>${d ? money(d.stake) : c.amount != null ? money(c.amount) : "?"} USDC</dd></div>
       <div><dt>${t("Runs")}</dt><dd>${c.runs}</dd></div>

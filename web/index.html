@@ -21,6 +21,7 @@
   <script src="/zk/snarkjs.min.js" defer></script>
 </head>
 <body>
+  <div class="srv-banner" id="srvBanner" role="status" hidden></div>
   <header class="top">
     <div class="wrap top-row">
       <a class="brand" href="/" aria-label="Run or Pay, home"><span class="mark" aria-hidden="true">
@@ -122,10 +123,18 @@
   <!-- ============ App: after connecting ============ -->
   <main id="app" class="wrap" hidden>
     <div class="inbox" id="inbox" role="status" hidden></div>
+    <nav class="app-nav" id="appNav" aria-label="Sections">
+      <button type="button" data-nav="mine">Challenges</button>
+      <button type="button" data-nav="profile">Profile</button>
+      <button type="button" data-nav="activities">Activities</button>
+      <button type="button" data-nav="coach" class="nav-coach">✦ Coach</button>
+      <button type="button" data-nav="events">Events</button>
+      <button type="button" data-nav="contacts">Contacts</button>
+    </nav>
     <section class="account">
       <div class="acc-main">
         <div>
-          <div class="label">Your wallet · <span id="walletKind"></span> <button class="btn link sign-out" id="signOut" hidden>Sign out</button></div>
+          <div class="label">Your wallet · <span id="walletKind"></span> <button class="btn link sign-out" id="signOut" hidden>Switch wallet / Sign out</button></div>
           <button class="addr" id="addr" title="Copy address"></button>
           <a class="passlink" id="passLink" href="#" target="_blank" rel="noopener">My passport ↗</a>
           <span class="acc-streak" id="streak" hidden></span>
@@ -142,6 +151,24 @@
       </div>
     </section>
 
+    <section class="profile" id="profile" hidden>
+      <div class="pf-head">
+        <div><div class="label">Runner</div><div class="pf-name" id="pfName"></div><code class="pf-addr" id="pfAddr"></code></div>
+        <a class="btn sm dark" id="pfPass" href="#" target="_blank" rel="noopener">My passport ↗</a>
+      </div>
+      <dl class="pf-stats" id="pfStats"></dl>
+      <div class="field-l">Medals and stamps</div>
+      <div class="pf-medals" id="pfMedals"></div>
+      <div class="field-l">Best times</div>
+      <div class="pf-best" id="pfBest"></div>
+      <p class="hint" id="pfBestNote"></p>
+    </section>
+
+    <section id="coachSec" class="coach-sec" hidden>
+      <div class="sec-head"><h2>Coach</h2><button type="button" class="btn link" id="coachClose">Close</button></div>
+      <div class="coach" id="coachBox"></div>
+    </section>
+
     <section id="mine">
       <div class="sec-head">
         <h2 id="mineTitle">Your challenges</h2>
@@ -153,7 +180,7 @@
     <section id="create" class="card create" hidden>
       <div class="sec-head"><h2>New challenge</h2><button type="button" class="btn link" id="closeCreate">Cancel</button></div>
       <form id="form" novalidate>
-        <div class="coach" id="coachBox" hidden></div>
+        <p class="hint form-coach">Not sure how far or how much? <button type="button" class="btn link inline-link" data-open-coach="1">✦ Ask the coach</button></p>
         <div class="field">
           <div class="seg" role="radiogroup" aria-label="Challenge type">
             <label><input type="radio" name="mode" value="solo" checked><span>Solo</span></label>
@@ -174,9 +201,13 @@
           <div class="seg three" role="radiogroup" aria-label="Goal type">
             <label><input type="radio" name="gtype" value="distance" checked><span>Distance</span></label>
             <label><input type="radio" name="gtype" value="tt"><span>Time trial</span></label>
-            <label><input type="radio" name="gtype" value="early"><span>Early bird</span></label>
+            <label><input type="radio" name="gtype" value="early"><span>Early morning</span></label>
           </div>
-          <p class="hint" id="gtypeHint"></p>
+          <ul class="gtype-help" id="gtypeHelp">
+            <li data-g="distance"><b>Distance</b> <span>Add up the km in as many runs as you like between two dates.</span></li>
+            <li data-g="tt"><b>Time trial</b> <span>One effort: the distance within a target time. The clock starts when you sign.</span></li>
+            <li data-g="early"><b>Early morning</b> <span>The distance run between 05:00 and 07:30 on a day you pick.</span></li>
+          </ul>
         </div>
         <div class="field">
           <div class="field-l">Distance</div>
@@ -187,6 +218,7 @@
             <button type="button" data-km="42.2">Marathon · 42.2</button>
             <button type="button" data-km="50">50 km total</button>
           </div>
+          <div class="chips"><label class="custom km-custom">Other distance <input type="number" id="kmCustom" min="1" max="1000" step="0.1" inputmode="decimal" placeholder="70" aria-label="Other distance in km"> km</label></div>
           <p class="hint" id="kmHint">Add up as many runs as you like before the deadline. Each run counts from 1 km.</p>
         </div>
         <div class="field" id="ttField" hidden>
@@ -205,14 +237,22 @@
           <p class="hint">Only what you log between 05:00 and 07:30 (your time) that day counts.</p>
         </div>
         <div class="field" id="deadlineField">
-          <div class="field-l">Deadline</div>
+          <div class="field-l">When</div>
+          <div class="chips" id="weekChips">
+            <button type="button" data-week="0">This week (Mon–Sun)</button>
+            <button type="button" data-week="1">Next week (Mon–Sun)</button>
+          </div>
+          <div class="dates">
+            <label id="startWrap">From<input type="date" id="startDate" aria-label="Start date"></label>
+            <label>To (inclusive)<input type="date" id="deadline" aria-label="Deadline date"></label>
+          </div>
           <div class="chips" id="days">
             <button type="button" data-days="3">3 days</button>
             <button type="button" data-days="7" class="on">1 week</button>
             <button type="button" data-days="14">2 weeks</button>
             <button type="button" data-days="30">1 month</button>
-            <input type="date" id="deadline" aria-label="Deadline date">
           </div>
+          <p class="hint" id="whenHint"></p>
         </div>
         <div class="field">
           <div class="field-l">Stake</div>
@@ -221,8 +261,9 @@
             <button type="button" data-usdc="10" class="on">10</button>
             <button type="button" data-usdc="25">25</button>
             <button type="button" data-usdc="50">50</button>
-            <label class="custom">USDC <input type="number" id="amount" min="1" max="1000" step="1" value="10" inputmode="numeric"></label>
+            <label class="custom">Other amount <input type="number" id="amount" min="1" max="1000" step="any" value="10" inputmode="decimal" aria-label="Stake in USDC"> USDC</label>
           </div>
+          <p class="hint" id="stakeHint"></p>
         </div>
         <div class="field">
           <div class="field-l" id="destLabel">If you miss it, the stake goes to</div>
@@ -231,11 +272,12 @@
             <label><input type="radio" name="dest" value="pool"><span>My club's pool</span></label>
           </div>
           <select id="cause" aria-label="Cause"></select>
-          <input id="pool" placeholder="Club pool address (G…)" hidden aria-label="Club pool address">
+          <input id="pool" placeholder="Club pool: a contact, name*domain or G address" hidden aria-label="Club pool address">
         </div>
         <details>
           <summary>Advanced: witness and pace limit</summary>
           <label>Witness: who sends a missed stake to its destination<input id="witness" placeholder="G…"></label>
+          <p class="hint">Pick a witness from your contacts, or type a name, a name*domain (Stellar federation) or a G address. <button type="button" class="btn link inline-link" data-contacts="1">My contacts</button></p>
           <label>Fastest allowed pace
             <select id="pace">
               <option value="50" selected>3:20 min/km (5.0 m/s), for most runners</option>
@@ -249,6 +291,12 @@
         <button class="btn primary wide" id="go">Stake and start</button>
         <p class="hint center">Varial asks you to sign 3 times: create the escrow, deposit the stake, register the challenge.</p>
       </form>
+    </section>
+
+    <section id="activities" class="activities" hidden>
+      <div class="sec-head"><h2>Recent activities</h2><span class="hint">Strava</span></div>
+      <div id="actList" class="act-list"></div>
+      <p class="hint act-garmin">On Garmin? Garmin has no public API we can use, so link Garmin Connect to Strava (Garmin Connect app → Settings → Connected apps → Strava) and your runs show up here. Coros, Polar and Apple Watch sync to Strava too.</p>
     </section>
 
     <section id="events" class="events">

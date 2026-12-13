@@ -20,8 +20,8 @@ export const EARLY = { from: "05:00", to: "07:30" };
 export const PACE_ROOM = 0.8;
 
 const L = {
-  es: { run: "Correr", walk: "Caminar", bike: "Bici", tt: "Contrarreloj", early: "Madrugador", in: "en", today: "hoy", tomorrow: "mañana", after: "pasado mañana" },
-  en: { run: "Run", walk: "Walk", bike: "Bike", tt: "Time trial", early: "Early bird", in: "in", today: "today", tomorrow: "tomorrow", after: "day after tomorrow" },
+  es: { run: "Correr", walk: "Caminar", bike: "Bici", tt: "Contrarreloj", early: "Madrugada", in: "en", today: "hoy", tomorrow: "mañana", after: "pasado mañana" },
+  en: { run: "Run", walk: "Walk", bike: "Bike", tt: "Time trial", early: "Early morning", in: "in", today: "today", tomorrow: "tomorrow", after: "day after tomorrow" },
 };
 const words = (lang) => L[lang === "es" ? "es" : "en"];
 const kmText = (m, lang) => (m / 1000).toLocaleString(lang === "es" ? "es-CL" : "en", { maximumFractionDigits: 1 });
@@ -64,7 +64,7 @@ function relDay(dayStr, lang, nowMs = Date.now()) {
 /**
  * The label of a challenge's goal type, or null for a plain distance goal.
  *   "Contrarreloj · 5 km en 25:00" / "Time trial · 5 km in 25:00"
- *   "Madrugador · mañana 05:00–07:30" / "Early bird · tomorrow 05:00–07:30"
+ *   "Madrugada · mañana 05:00–07:30" / "Early morning · tomorrow 05:00–07:30"
  * `c` is a challenge with goal_m and the server's `goal` record ({ type: "tt", time_s } or { type: "early", day, from, to }).
  */
 export function goalLabel(c, lang, nowMs = Date.now()) {
