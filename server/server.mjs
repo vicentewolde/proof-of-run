@@ -56,7 +56,7 @@ const STATIC = [
   ["/zk/vkey.json", join(ROOT, "circuits/build/vkey.json")],
   ["/zk/snarkjs.min.js", join(ROOT, "circuits/node_modules/snarkjs/build/snarkjs.min.js")],
 ];
-const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".wasm": "application/wasm", ".svg": "image/svg+xml", ".png": "image/png", ".gpx": "application/gpx+xml" };
+const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".wasm": "application/wasm", ".svg": "image/svg+xml", ".png": "image/png", ".gpx": "application/gpx+xml", ".webmanifest": "application/manifest+json", ".ico": "image/x-icon", ".woff2": "font/woff2" };
 
 class Bad extends Error {}
 const need = (ok, msg) => { if (!ok) throw new Bad(msg); };
@@ -323,9 +323,12 @@ async function servePage(res, id) {
   res.writeHead(v ? 200 : 404, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "public, max-age=30" }).end(html);
 }
 
+const DIST_ASSETS = join(ROOT, "web/dist/assets/"), SW = join(ROOT, "web/dist/sw.js");
 function serveFile(res, file) {
   if (!existsSync(file) || !statSync(file).isFile()) return false;
-  res.writeHead(200, { "Content-Type": TYPES[extname(file)] ?? "application/octet-stream", "Content-Length": statSync(file).size, "Cache-Control": file.endsWith(".zkey") || file.endsWith(".wasm") ? "public, max-age=86400" : "no-cache" });
+  // Vite's hashed files never change; the service worker (web/public/sw.js) is always revalidated and may control "/"
+  const cache = file.startsWith(DIST_ASSETS) ? "public, max-age=31536000, immutable" : file.endsWith(".zkey") || file.endsWith(".wasm") ? "public, max-age=86400" : "no-cache";
+  res.writeHead(200, { "Content-Type": TYPES[extname(file)] ?? "application/octet-stream", "Content-Length": statSync(file).size, "Cache-Control": cache, ...(file === SW ? { "Service-Worker-Allowed": "/" } : {}) });
   createReadStream(file).pipe(res);
   return true;
 }

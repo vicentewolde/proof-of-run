@@ -28,7 +28,7 @@
 .board-brand a { color: var(--accent); text-decoration: none; border-bottom: 1px solid color-mix(in srgb, var(--accent) 40%, transparent); }
 
 /* the page /r */
-.rk-page { max-width: 760px; padding-block: 28px 8px; display: grid; gap: 20px; }
+.rk-page { max-width: 760px; padding-block: 28px 8px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
 .rk-page h1 { font-size: clamp(3.4rem, 14vw, 6rem); }
 .rk-page .rk-sub { color: var(--muted); }
 .rk-page .rk-sub b { color: var(--ink); }

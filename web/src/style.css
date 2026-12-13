@@ -418,3 +418,35 @@ form label.check input { width: 18px; height: 18px; flex: none; margin: 2px 0 0;
 .passlink { display: inline-block; margin-top: 6px; font-size: .78rem; color: var(--accent); text-decoration: none; border-bottom: 1px solid color-mix(in srgb, var(--accent) 50%, transparent); }
 .ev-poolbox { border-left: 2px solid var(--accent); padding-left: 12px; }
 .ev-poolline { margin: 0; font-size: .82rem; }
+
+/* ---------- installable app and phones (#23) ---------- */
+/* the installed iOS app draws under a translucent status bar: start the page below it (0 in a normal browser tab) */
+body { padding-top: env(safe-area-inset-top, 0px); }
+.lang.install { display: inline-flex; align-items: center; gap: 6px; color: var(--accent); border-color: color-mix(in srgb, var(--accent) 45%, transparent); white-space: nowrap; }
+.brand { white-space: nowrap; }
+@media (display-mode: standalone) { .lang.install { display: none; } }
+@media (max-width: 480px) {
+  .top-right { gap: 6px; }
+  .brand { font-size: 1.45rem; gap: 7px; }
+  #connect { padding-inline: 10px; font-size: .84rem; white-space: nowrap; }
+  /* icon only on phones; the text stays for screen readers */
+  .lang.install span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
+@media (max-width: 400px) {
+  .brand { font-size: 1.2rem; gap: 6px; } .brand .mark svg { width: 22px; height: 22px; }
+  .top-right { gap: 5px; }
+  #connect { font-size: .76rem; padding-inline: 8px; letter-spacing: 0; }
+  .sh-cta-btns .btn { white-space: normal; text-align: center; max-width: 100%; }
+}
+/* touch screens: controls at least 44 px tall; small text links get a taller hit area without moving the layout */
+@media (pointer: coarse) {
+  .lang, .who, .addr, .btn, .board-tabs button, .rk-tabs button, .chips button { min-height: 44px; }
+  .lang, .top-right .btn.sm { min-width: 44px; justify-content: center; }
+  .brand { min-height: 44px; }
+  .addr { display: inline-flex; align-items: center; }
+  summary { padding-block: 11px; }
+  .ch .links .btn.link { min-height: 0; }
+  :is(.ch .links a, .ch .links .btn.link, .foot a, .passlink, .board-brand a, .sh .links a, .sh-spon a, .sh dd a, a.mono) { position: relative; }
+  :is(.ch .links a, .ch .links .btn.link, .foot a, .passlink, .board-brand a, .sh .links a, .sh-spon a, .sh dd a, a.mono)::after { content: ""; position: absolute; inset: -12px -4px; }
+  .ch .links, .foot-row .row { row-gap: 14px; }
+}

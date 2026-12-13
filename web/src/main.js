@@ -14,6 +14,7 @@ import { bountyCard, bountyStatus } from "./bounty-app.js";
 import { setupBoardRanking } from "./ranking-view.js";
 import { challengeTag, sportName, sportOf } from "./goals.js";
 import { formGoal, formProblem, formSport, formTerms, formTitle, goalSummary, resetGoalForm, setupGoalForm } from "./goal-form.js";
+import { registerSW, setupInstall, shareLabel, shareLink } from "./pwa.js";
 
 const $ = (id) => document.getElementById(id);
 const horizon = new Horizon.Server("https://horizon-testnet.stellar.org");
@@ -419,7 +420,7 @@ function card(c) {
     ${mine && isLatestSettled(c) ? repeatActs(c) : ""}
     ${canResolve ? `<div class="acts"><button class="btn primary" data-resolve="${c.id}">${t("Send the stake to {to}", { to })}</button></div>` : ""}
     <div class="spon-line" data-spon="${c.id}" hidden></div>
-    <div class="links"><span>#${c.id}</span><a href="/c/${c.id}" target="_blank" rel="noopener">${t("Share ↗")}</a><a href="${EXPERT}/contract/${c.escrow}" target="_blank" rel="noopener">Escrow ↗</a><a href="${EXPERT}/contract/${REGISTRY}" target="_blank" rel="noopener">${t("Run registry ↗")}</a></div>
+    <div class="links"><span>#${c.id}</span><button type="button" class="btn link" data-share="/c/${c.id}">${shareLabel(t)}</button><a href="/c/${c.id}" target="_blank" rel="noopener">${t("Public page ↗")}</a><a href="${EXPERT}/contract/${c.escrow}" target="_blank" rel="noopener">Escrow ↗</a><a href="${EXPERT}/contract/${REGISTRY}" target="_blank" rel="noopener">${t("Run registry ↗")}</a></div>
   </article>`;
 }
 
@@ -947,12 +948,14 @@ function setupEvents() {
   $("evShare").addEventListener("click", copyClick);
   evSummary();
 }
+/** A share/copy button (data-copy or data-share): the phone's share sheet where there is one, else the clipboard. */
 async function copyClick(e) {
-  const b = e.target.closest("button[data-copy]");
+  const b = e.target.closest("button[data-copy],button[data-share]");
   if (!b) return;
-  try { await navigator.clipboard.writeText(b.dataset.copy); b.textContent = t("Link copied!"); }
-  catch { toast(b.dataset.copy, "", 10000); }
-  setTimeout(() => (b.textContent = t("Copy")), 2000);
+  const url = new URL(b.dataset.copy ?? b.dataset.share, location.origin).href;
+  try { if ((await shareLink(url)) === "copied") b.textContent = t("Link copied!"); }
+  catch { toast(url, "", 10000); }
+  setTimeout(() => (b.textContent = shareLabel(t)), 2000);
 }
 async function createEvent() {
   const name = $("evName").value.trim(), { starts, ends, hours } = evTimes();
@@ -972,7 +975,7 @@ async function createEvent() {
     $("evShare").innerHTML = `<div class="kicker">${t("Event created")} · #${ev.id}</div>
       <h3>${esc(ev.name)}</h3><p class="hint">${esc(evLine(ev))}</p>
       <p>${ev.stake ? t("Share the invite link. Each runner stakes {n} USDC in their own escrow (three Varial signatures), runs it, proves it, and gets a stamp. Finishers split the stakes of those who don't finish.", { n: money(ev.stake) }) : t("Share the invite link. Each runner joins with one Varial signature, runs it, proves it, and gets a stamp.")}</p>
-      <div class="ev-link"><input readonly value="${esc(eventUrl(ev))}" aria-label="${t("Invite link")}" onclick="this.select()"><button type="button" class="btn dark" data-copy="${esc(eventUrl(ev))}">${t("Copy")}</button></div>
+      <div class="ev-link"><input readonly value="${esc(eventUrl(ev))}" aria-label="${t("Invite link")}" onclick="this.select()"><button type="button" class="btn dark" data-copy="${esc(eventUrl(ev))}">${shareLabel(t)}</button></div>
       <div class="row"><a class="btn wa" href="${esc(waLink(ev))}" target="_blank" rel="noopener">${t("Share on WhatsApp")}</a><a class="btn link" href="${esc(eventUrl(ev))}" target="_blank" rel="noopener">${t("Open the invite page ↗")}</a></div>
       <p class="hint">${t("Running it too? Open the invite page and join like everyone else.")}</p>`;
     $("evShare").hidden = false;
@@ -1012,7 +1015,7 @@ function eventItem(ev) {
       ${ev.pool ? `<div><dt>${t("Pool")}</dt><dd>${money(ev.pool.stake)} USDC × ${ev.pool.staked}</dd></div>` : ""}
     </dl>
     ${ev.pool ? evPoolNote(ev) : ""}
-    <div class="links"><span>#${ev.id}</span><a href="${esc(url)}" target="_blank" rel="noopener">${t("Invite page ↗")}</a><button type="button" class="btn link" data-copy="${esc(url)}">${t("Copy")}</button><a href="${esc(waLink(ev))}" target="_blank" rel="noopener">WhatsApp ↗</a></div>
+    <div class="links"><span>#${ev.id}</span><a href="${esc(url)}" target="_blank" rel="noopener">${t("Invite page ↗")}</a><button type="button" class="btn link" data-copy="${esc(url)}">${shareLabel(t)}</button><a href="${esc(waLink(ev))}" target="_blank" rel="noopener">WhatsApp ↗</a></div>
   </article>`;
 }
 /** The pool line on an event in the list: its rule before, the result after settlement. */
@@ -1036,6 +1039,8 @@ async function loadEvents(render = true) {
 // ---------- boot ----------
 async function boot() {
   translatePage();
+  registerSW();
+  setupInstall($("installBtn"), toast, t);
   $("langBtn")?.addEventListener("click", () => setLang(lang === "es" ? "en" : "es"));
   if ($("langBtn")) $("langBtn").textContent = lang === "es" ? "EN" : "ES";
   loadBoard();
@@ -1062,6 +1067,7 @@ async function boot() {
     if (inp) inp.value = "";
   });
   $("list").addEventListener("click", (e) => {
+    if (e.target.closest("button[data-share]")) return copyClick(e);
     const ics = e.target.closest("button[data-ics]");
     if (ics) return downloadIcs(rows.find((c) => c.id === Number(ics.dataset.ics)));
     const rp = e.target.closest("button[data-repeat]");

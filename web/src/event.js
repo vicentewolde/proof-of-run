@@ -8,6 +8,8 @@ import "./share.css";
 import "./event.css";
 import { getAddress, isAllowed, isConnected, requestAccess, getNetwork, signTransaction } from "@stellar/varial-sdk";
 import { NETWORK, explain, openTx, send, server } from "./registry.js";
+import { registerSW, shareLink } from "./pwa.js";
+registerSW();
 
 const EXPERT = "https://stellar.expert/explorer/testnet";
 
@@ -29,7 +31,7 @@ const T = {
     noWallet: "Varial no está instalada en este navegador. Instálala desde varialwallet.com, pásala a Testnet y vuelve.",
     wrongNet: "Varial está en otra red. Abre Varial → Settings → Network → Testnet y vuelve a intentar.",
     declined: "Rechazaste la firma en Varial.", failed: "No se pudo unir: ",
-    copy: "Copiar invitación", copied: "¡Link copiado!", copyFail: "No se pudo copiar: ", whatsapp: "WhatsApp",
+    copy: "Copiar invitación", share: "Compartir invitación", copied: "¡Link copiado!", copyFail: "No se pudo copiar: ", whatsapp: "WhatsApp",
     invite: (line) => `Corre conmigo: ${line}. Únete en Run or Pay:`,
     locked: "Evento privado", lockedText: "Este evento solo se abre con su link de invitación. Pídeselo a quien organiza.",
     notFound: "Evento no encontrado", notFoundText: (id) => `No hay un evento #${id}.`, error: "No se pudo cargar el evento: ",
@@ -72,7 +74,7 @@ const T = {
     noWallet: "Varial is not installed in this browser. Install it from varialwallet.com, switch it to Testnet, and come back.",
     wrongNet: "Varial is on another network. Open Varial → Settings → Network → Testnet, then try again.",
     declined: "You declined the signature in Varial.", failed: "Could not join: ",
-    copy: "Copy invite", copied: "Link copied!", copyFail: "Could not copy: ", whatsapp: "WhatsApp",
+    copy: "Copy invite", share: "Share invite", copied: "Link copied!", copyFail: "Could not copy: ", whatsapp: "WhatsApp",
     invite: (line) => `Run with me: ${line}. Join on Run or Pay:`,
     locked: "Private event", lockedText: "This event only opens with its invite link. Ask the organizer for it.",
     notFound: "Event not found", notFoundText: (id) => `There is no event #${id}.`, error: "Could not load the event: ",
@@ -254,20 +256,11 @@ function message(title, text) {
     <section class="sh-cta"><div class="sh-cta-btns"><a class="btn primary big" href="/">${esc(t.openApp)}</a></div></section>`;
 }
 
-async function copyText(s) {
-  try { await navigator.clipboard.writeText(s); return; } catch { /* fall back below */ }
-  const ta = document.createElement("textarea");
-  ta.value = s; ta.setAttribute("readonly", ""); ta.style.cssText = "position:fixed;top:-1000px;opacity:0";
-  document.body.append(ta); ta.select();
-  const ok = document.execCommand("copy");
-  ta.remove();
-  if (!ok) throw new Error(s);
-}
-
 function wire() {
   const cb = $("copyBtn");
+  if (cb && navigator.share) cb.textContent = t.copy = t.share; // phones: the share sheet; elsewhere: copy
   cb?.addEventListener("click", async () => {
-    try { await copyText(inviteUrl()); cb.textContent = t.copied; cb.classList.add("done"); }
+    try { if ((await shareLink(inviteUrl(), document.title)) !== "copied") return; cb.textContent = t.copied; cb.classList.add("done"); }
     catch (e) { cb.textContent = t.copyFail + e.message; }
     setTimeout(() => { cb.textContent = t.copy; cb.classList.remove("done"); }, 2200);
   });

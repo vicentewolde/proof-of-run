@@ -3,9 +3,11 @@
 // it from /api/passport. On-chain stamps (the stamps contract) carry an "ON-CHAIN · NFT" mark; met challenges with no
 // stamp minted yet still show, as "verified" stamps: the run registry already proved them on chain.
 import "./style.css";
+import { registerSW } from "./pwa.js";
 import "./share.css";
 import "./passport.css";
 import { challengeTag } from "./goals.js";
+registerSW();
 
 const EXPERT = "https://stellar.expert/explorer/testnet";
 

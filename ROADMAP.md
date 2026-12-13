@@ -53,7 +53,7 @@ Status of every idea on the list (Dec 12, 2026). ✅ live · 🛠 being built ·
 |---|---|---|
 | 21 | Passkeys (Face ID, no extension) | 💡 |
 | 22 | Lighter proving key for phones | 💡 |
-| 23 | Mobile app with Apple Health / Google Fit | 💡 |
+| 23 | Mobile app with Apple Health / Google Fit | ✅ partial: installable PWA ("Instalar app", manifest and icons, iOS home-screen meta) with an offline shell (service worker: cached pages and hashed assets, a "Sin conexión" fallback, `/api` never cached), Web Share for challenge, event and duel links, phone polish at 360–390 px. A wallet on the phone itself still needs passkeys (#21); Apple Health / Google Fit 💡 |
 | 24 | WhatsApp / Telegram bot | ✅ Telegram: [@RunOrPayChileBot](https://t.me/RunOrPayChileBot), link from the app, `/estado` `/pasaporte` `/eventos`, notifications (runs, goals, 48 h / 12 h reminders, witness, sponsors, duels, events, stamps). WhatsApp 💡 |
 | 25 | Yield on stakes (Blend) | 💡 |
 | 26 | Mainnet with real USDC | 💡 |

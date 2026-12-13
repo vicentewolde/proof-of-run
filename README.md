@@ -45,6 +45,7 @@ Run or Pay removes both:
 | Brand bounties (`server/bounties.mjs`) | Done: "Lucky Run Store pays 5 USDC to each of the first 10 runners who prove 21.1 km", one escrow per bounty, paid in order of completion by the judge (see below) |
 | Ranking (`server/ranking.mjs`) | Done: public ranking by km proven at `/r` and in the landing's "Ranking" tab (see below) |
 | Telegram bot (`server/telegram.mjs`) | Done: [@RunOrPayChileBot](https://t.me/RunOrPayChileBot) links to your wallet from the app; `/estado`, `/pasaporte`, `/eventos`, and notifications for runs, goals, deadlines, sponsors, duels, events and stamps (see below) |
+| Installable app (PWA) | Done: "Instalar app" on Android / desktop Chrome (the browser's install prompt) and a "Compartir → Agregar a pantalla de inicio" hint on iPhone; manifest and icons in `web/public/`. The service worker (`web/public/sw.js`) keeps hashed `/assets/*` cache-first and pages stale-while-revalidate, serves a "Sin conexión" page when offline, never caches `/api/*` or wallet / Stellar traffic, and reuses the proving key the app already keeps in Cache Storage (`run-or-pay-zk-v1`, never stored twice). Share buttons use the phone's share sheet (Web Share API) and copy elsewhere. Proving and signing still need the network and a wallet: on a phone that means passkeys (#21) |
 | Passkey onboarding | Not yet: Varial (formerly Freighter) for now |
 
 Testnet run registry: `CDEX6HMZ35POWVDAQH6IDALPEFQNIEPCPOI3FWCMS4JM5WV5GTVKY2UI`
