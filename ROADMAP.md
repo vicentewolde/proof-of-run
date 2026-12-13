@@ -26,7 +26,7 @@ Status of every idea on the list (Dec 12, 2026). ✅ live · 🛠 being built ·
 | 8 | 1-to-1 duels | ✅ (invite link `/d/<id>`, one escrow per runner, settled by the judge) |
 | 9 | Weekly goals that renew, with streaks | ✅ "Repeat for next week" on the latest settled challenge; streak badge (met in a row, ≤ 3 days apart) in the app and passport |
 | 10 | Sponsor per kilometre (friends or brands pledge to a cause) | ✅ (panel on `/c/<id>`, escrow per pledge, settled by the judge) |
-| 11 | Brand bounties for finishers | ✅ `/b/<id>`: a brand deposits reward × runners into one Trustless Work escrow; the first N finishers are paid in order and the rest goes back to the brand, settled by the judge; bounty stamp (kind 4). Brands post one at `/b/new` |
+| 11 | Brand bounties for finishers | ✅ `/b/<id>`: a brand deposits reward × runners into one Trustless Work escrow; the first N finishers are paid in order and the rest goes back to the brand, settled by the judge; bounty stamp (kind 4). Brands post one at `/b/new`, with their logo and colour, and pick the goal: total in the period, in a single run (enforced from the proofs) or a time trial |
 | 12 | More goal types: pace, elevation, streak days, early runs, inside a district | ✅ partial: distance, time trial ("5 km in 25:00", the window is the clock) and early bird (05:00–07:30 slot), same circuit. Streak days are #9; elevation and geofence need a new circuit 💡 |
 | 13 | Coach as witness | ✅ (any address can be the witness) |
 
@@ -55,6 +55,9 @@ Status of every idea on the list (Dec 12, 2026). ✅ live · 🛠 being built ·
 | 22 | Lighter proving key for phones | ✅ on testnet v2, switch pending: 28,299 constraints vs 77,017, key 22.3 MB vs 79.6 MB, a 10 km proof in ~2.2 s vs ~9.6 s in Node. v2 also counts whole decimetres per segment instead of whole metres (the sample 10 km run: 10,156 m vs 10,074 m in v1) |
 | 23 | Mobile app with Apple Health / Google Fit | ✅ partial: installable PWA ("Instalar app", manifest and icons, iOS home-screen meta) with an offline shell (service worker: cached pages and hashed assets, a "Sin conexión" fallback, `/api` never cached), Web Share for challenge, event and duel links, phone polish at 360–390 px. A wallet on the phone itself: the passkey wallet (#21); Apple Health / Google Fit 💡 |
 | 24 | WhatsApp / Telegram bot | ✅ Telegram: [@RunOrPayChileBot](https://t.me/RunOrPayChileBot), link from the app, `/estado` `/pasaporte` `/eventos`, notifications (runs, goals, 48 h / 12 h reminders, witness, sponsors, YES bets, duels, events, stamps). WhatsApp 💡 |
+| — | Mi agenda: everything you are in, with dates, what is next and .ics; "Próximo" strip; a top bar to the passport on every page | ✅ |
+| — | Agregar a mi wallet: a challenge or event as a ticket asset (RUN11, EVT3) in the runner's wallet | ✅ testnet; the name and icon from stellar.toml need the app on port 443 |
+| — | Events on a map (Leaflet + OpenStreetMap, address search with Nominatim), "Cómo llegar" | ✅ |
 | 25 | Yield on stakes (Blend) | 💡 |
 | 26 | Mainnet with real USDC | 💡 |
 
