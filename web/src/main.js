@@ -1019,6 +1019,18 @@ async function copyClick(e) {
   const b = e.target.closest("button[data-copy],button[data-share]");
   if (!b) return;
   const url = new URL(b.dataset.copy ?? b.dataset.share, location.origin).href;
+  const cid = /^\/c\/(\d+)$/.exec(b.dataset.share ?? "")?.[1];
+  const c = cid && rows.find((r) => r.id === Number(cid));
+  if (c) {
+    const done = Boolean(c.met || c.flags?.released), es = lang === "es";
+    const { shareSheet } = await import("./social.js");
+    return shareSheet({ url, lang, title: `Run or Pay · ${km(c.goal_m)} km`,
+      text: es ? `Me comprometí a ${km(c.goal_m)} km. Sígueme, patrocíname o apuesta si lo cumplo:` : `I committed to ${km(c.goal_m)} km. Follow, sponsor me or bet on it:`,
+      story: { kicker: `${es ? "DESAFÍO" : "CHALLENGE"} #${c.id} · RUN OR PAY`, big: km(c.proven_m ?? 0), unit: "KM",
+        line: es ? `de ${km(c.goal_m)} km` : `of ${km(c.goal_m)} km`, progress: Math.min(1, (c.proven_m ?? 0) / c.goal_m),
+        who: short(c.runner ?? me), status: done ? (es ? "CUMPLIDO" : "DONE") : (es ? "EN CURSO" : "IN PROGRESS"), url,
+        foot: es ? "Probado en Stellar con conocimiento cero" : "Proven on Stellar with zero knowledge" } });
+  }
   try { if ((await shareLink(url)) === "copied") b.textContent = t("Link copied!"); }
   catch { toast(url, "", 10000); }
   setTimeout(() => (b.textContent = shareLabel(t)), 2000);
