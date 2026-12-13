@@ -22,9 +22,20 @@ A proof for one registry never verifies in the other (different keys, different 
 
 ## Steps
 
-1. **Proving key.** Publish `circuits/build_v2/run_v2.zkey` (sha256
-   `ace94e4b3e64efd7f0b53456a61cb74b277d72251bbc4a697b6fa6bebdbfa62e`) as a release asset next to `run.zkey`, and add
-   its download to "Run it yourself". It is not in git, like v1's.
+1. **Proving key: the ceremony's final key.** The single-party `circuits/build_v2/run_v2.zkey` (sha256
+   `ace94e4b3e64efd7f0b53456a61cb74b277d72251bbc4a697b6fa6bebdbfa62e`) is only the ceremony's starting point (#0).
+   Close the ceremony (`POST /api/ceremony/beacon` with a testnet ledger closed after the last contribution, README
+   "Ceremony"), check it with `node circuits/ceremony-check-final.mjs final.zkey final_vkey.json`, then:
+   - copy `DATA_DIR/ceremony/final.zkey` to `circuits/build_v2/run_v2.zkey` and `final.vkey.json` to
+     `circuits/build_v2/vkey.json`. Commit the vkey; publish the zkey as a release asset next to `run.zkey` with the
+     sha256 that `/api/ceremony` reports, and add its download to "Run it yourself" (it is not in git, like v1's).
+   - **Deploy registry v2 again.** Its verifying key is passed to the constructor (`__constructor(env, vk)`) and
+     stored with no way to change it, so the deployed `CDUBP77Q…TQ36` only accepts proofs from the single-party key.
+     Regenerate the test fixtures from the new key (`node circuits/fixture-rs-v2.mjs`), run
+     `cargo test -p run-registry-v2`, deploy a new instance with the new vk (`encodeVk(vkey.json)`) and use **its**
+     id as the v2 id in the steps below; update the README's v2 table. The old v2 instance only holds the e2e
+     challenges and can stay as it is.
+   - Rerun `node server/e2e-v2.mjs` against the new contract.
 2. **Registry constant.** In `web/src/registry.js` set `REGISTRY` to the v2 id and give `openTx` / `submitTx` the v2
    arguments (or re-export them from `registry-v2.js`), add `6: "this run overlaps in time with a run already
    counted"` to `REGISTRY_ERRORS`. Every module that imports `REGISTRY` (`server/server.mjs`, `duels.mjs`,

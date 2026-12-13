@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Run or Pay · Ceremonia</title>
+  <meta name="description" content="Open trusted-setup ceremony for Run or Pay's v2 proving key: add your own randomness from the browser.">
+  <meta name="theme-color" content="#050810">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Run or Pay">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta property="og:title" content="Run or Pay · Trusted-setup ceremony">
+  <meta property="og:description" content="If at least one person was honest and threw their randomness away, nobody can forge proofs. Add yours from the browser.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Oswald:wght@700&family=Space+Mono:ital,wght@0,400;0,700;1,700&display=swap">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2339ff14'/%3E%3Cpath d='M9 22l5-12 4 7 2-3 3 8' stroke='%23050810' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+</head>
+<body class="cer">
+  <header class="top">
+    <div class="wrap top-row">
+      <a class="brand" href="/" aria-label="Run or Pay"><span class="mark" aria-hidden="true">
+        <svg viewBox="0 0 32 32" width="26" height="26"><rect width="32" height="32" rx="7" fill="currentColor"/><path d="M9 22l5-12 4 7 2-3 3 8" stroke="#050810" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </span>Run or Pay</a>
+      <div class="top-right">
+        <span class="net" data-t="testnet">Testnet</span>
+        <a class="btn sm dark" id="langBtn" href="?lang=en">EN</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap cer-main" id="main">
+    <section class="cer-hero">
+      <p class="kicker" data-t="kicker">Clave de pruebas v2 · ceremonia abierta</p>
+      <h1 data-t="title">Ceremonia</h1>
+      <ol class="cer-why">
+        <li data-t="why1"></li>
+        <li data-t="why2"></li>
+        <li data-t="why3"></li>
+      </ol>
+    </section>
+
+    <section class="card cer-act" id="act" aria-live="polite">
+      <div class="skeleton"></div>
+    </section>
+
+    <section class="cer-chain-wrap">
+      <div class="row between"><h2 data-t="chainTitle">La cadena</h2><span class="hint" id="chainMeta"></span></div>
+      <div id="final"></div>
+      <ol class="cer-chain" id="chain" reversed></ol>
+    </section>
+
+    <section class="card cer-how">
+      <p class="kicker" data-t="howTitle">Cómo se verifica</p>
+      <ul>
+        <li data-t="how1"></li>
+        <li data-t="how2"></li>
+        <li data-t="how3"></li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <div class="wrap foot-row">
+      <span data-t="foot">Run or Pay · Build Your Bridge · testnet</span>
+      <span class="row"><a href="/" data-t="home">App</a><a href="https://github.com/vicentewolde/run-or-pay" target="_blank" rel="noopener" data-t="source">Source ↗</a></span>
+    </div>
+  </footer>
+  <script type="module" src="/src/ceremony.js"></script>
+</body>
+</html>

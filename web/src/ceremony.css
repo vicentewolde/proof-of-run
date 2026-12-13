@@ -1,0 +1,65 @@
+/* The trusted-setup ceremony page (/ceremonia). Builds on style.css and its tokens. */
+.cer-main { max-width: 860px; padding-block: 32px 8px; display: grid; gap: 28px; }
+.mono { font-family: var(--mono); }
+.cer-hero { display: grid; gap: 14px; }
+.cer-hero .kicker { margin: 0; color: var(--accent); }
+.cer-why { margin: 6px 0 0; padding: 0; list-style: none; counter-reset: w; display: grid; gap: 10px; max-width: 64ch; }
+.cer-why li { counter-increment: w; display: grid; grid-template-columns: 28px 1fr; gap: 12px; color: var(--muted); }
+.cer-why li::before { content: counter(w); width: 26px; height: 26px; border-radius: 50%; border: 1px solid var(--accent); color: var(--accent); font: 700 .78rem/24px var(--body); text-align: center; }
+.cer-why li:last-child { color: var(--ink); font-weight: 700; }
+.cer-why li:last-child::before { background: var(--accent); color: var(--accent-ink); box-shadow: 0 0 18px -2px rgb(57 255 20 / .6); }
+
+/* the action card */
+.cer-act { display: grid; gap: 18px; box-shadow: var(--glow), var(--shadow); border-color: color-mix(in srgb, var(--accent) 40%, var(--line)); }
+.cer-act .skeleton { height: 220px; }
+.cer-form { display: grid; gap: 12px; }
+.cer-field { display: grid; gap: 6px; }
+.cer-field input { font: 1rem var(--mono); color: var(--ink); background: var(--soft); border: 1px solid var(--line); border-radius: 2px; padding: 11px 12px; width: 100%; }
+.cer-field input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.cer-meter-row { display: flex; justify-content: space-between; align-items: baseline; margin-top: 4px; }
+.cer-meter { --p: 0%; height: 8px; background: var(--track); border-radius: 2px; overflow: hidden; }
+.cer-meter i { display: block; height: 100%; width: var(--p); background: linear-gradient(90deg, var(--accent), var(--volt)); box-shadow: 0 0 14px rgb(57 255 20 / .6); transition: width .2s; }
+.cer-go { width: 100%; padding: 20px 18px; font-size: clamp(1.5rem, 5vw, 2rem); white-space: normal; }
+.cer-status { font-size: .95rem; }
+.cer-step { display: grid; gap: 8px; }
+.cer-bar { height: 12px; background: var(--track); border-radius: 2px; overflow: hidden; position: relative; }
+.cer-bar i { display: block; height: 100%; background: var(--accent); box-shadow: 0 0 16px rgb(57 255 20 / .7); transition: width .15s; }
+.cer-bar.indet i { width: 35%; position: absolute; animation: cer-slide 1.2s ease-in-out infinite; }
+@keyframes cer-slide { from { left: -35%; } to { left: 100%; } }
+.cer-err { color: var(--bad); overflow-wrap: anywhere; }
+.cer-done { display: grid; gap: 12px; }
+.cer-done .kicker { margin: 0; color: var(--accent); }
+.cer-save { color: var(--warn); font-weight: 700; }
+.cer-closed { display: grid; gap: 12px; }
+.cer-closed .kicker { margin: 0; color: var(--accent); }
+
+/* the chain */
+.cer-chain-wrap { display: grid; gap: 14px; }
+.cer-chain { list-style: none; margin: 0; padding: 0 0 0 18px; display: grid; gap: 12px; border-left: 2px solid color-mix(in srgb, var(--accent) 45%, transparent); }
+.cer-link { position: relative; background: var(--card); border: 1px solid var(--line); border-radius: 2px; padding: 14px 16px; display: grid; gap: 8px; min-width: 0; }
+.cer-chain .cer-link::before { content: ""; position: absolute; left: -26px; top: 18px; width: 12px; height: 12px; border-radius: 50%; background: var(--bg); border: 2px solid var(--accent); }
+.cer-link.mine { border-color: var(--accent); box-shadow: var(--glow); }
+.cer-link.mine::before { background: var(--accent); }
+.cer-link.start { opacity: .8; }
+.cer-link.beacon { border-color: var(--witness); box-shadow: 0 0 0 1px rgb(58 215 255 / .3), 0 0 24px -6px rgb(58 215 255 / .5); }
+.cer-link-head { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+.cer-link-head b { overflow-wrap: anywhere; }
+.cer-link-head .hint { margin-left: auto; }
+.cer-idx { font: italic 400 1.5rem/1 var(--display); color: var(--accent); }
+.beacon .cer-idx { color: var(--witness); }
+.cer-you { font-size: .7rem; text-transform: uppercase; letter-spacing: .08em; color: var(--accent-ink); background: var(--accent); padding: 2px 7px; border-radius: 2px; }
+.cer-hash { margin: 0; font: .78rem/1.5 var(--mono); color: var(--muted); white-space: pre-wrap; overflow-wrap: anywhere; }
+.cer-hash.big { font-size: .92rem; color: var(--accent); background: var(--soft); border: 1px dashed color-mix(in srgb, var(--accent) 50%, transparent); padding: 12px 14px; user-select: all; }
+.cer-ok { color: var(--ok); }
+.cer-link a { color: var(--muted); }
+.cer-how ul { margin: 0; padding-left: 18px; display: grid; gap: 8px; color: var(--muted); font-size: .9rem; }
+.cer-how .kicker { color: var(--accent); }
+
+@media (max-width: 560px) {
+  .cer-main { padding-block: 22px 4px; gap: 22px; }
+  .cer-hash { font-size: .7rem; }
+  .cer-hash.big { font-size: .78rem; padding: 10px; }
+  .cer-link { padding: 12px; }
+}
+.cer-main > *, .cer-chain-wrap > * { min-width: 0; }
+.cer-link p, .cer-closed p { overflow-wrap: anywhere; }

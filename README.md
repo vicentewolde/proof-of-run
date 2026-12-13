@@ -95,8 +95,9 @@ a registry challenge whose terms differ, so a runner cannot point an easier chal
 
 - The proof shows what the file says, not that the file is genuine. The pace limit and a human witness (a friend or
   the club, who resolves disputes) are the mitigations.
-- The trusted setup (`run.zkey`) is a single-party hackathon setup on top of a local powers-of-tau. A production
-  version needs a multi-party ceremony.
+- The trusted setup (`run.zkey`) is a single-party hackathon setup on top of a local powers-of-tau. The v2 key has an
+  open multi-party ceremony running ([Ceremony](#ceremony-open-trusted-setup-for-the-v2-key)), not switched on yet;
+  its phase 1 (the powers of tau) is still the local one, not a public ceremony like the Perpetual Powers of Tau.
 - The witness is trusted to resolve a failed challenge to the agreed cause or pool. In a club pool the server holds
   that role (the pool resolver key) and splits missed stakes only among runners the registry marks met.
 - The live registry (v1) refuses the same file twice, but not two different files that cover the same hours. Registry
@@ -139,7 +140,7 @@ What v2 adds:
   comparators. The commitment packs a point into one field element (`x + 2²⁴·y + 2⁴⁸·t`), 15 points per Poseidon
   instead of 5. Result: a third of the constraints and a quarter of the key.
 
-Trusted setup, the same single-party way as v1 (a multi-party ceremony is still #20): phase 2 on top of v1's local
+Trusted setup, the same single-party way as v1 (now the starting point of the open [ceremony](#ceremony-open-trusted-setup-for-the-v2-key), #20): phase 2 on top of v1's local
 powers of tau (`pot17_final.ptau`, 2^17), one contribution with 64 random bytes that were never stored
 (`circuits/setup-v2.mjs`), checked with `snarkjs zkey verify` ("ZKey Ok!"). `run_v2.zkey` sha256
 `ace94e4b3e64efd7f0b53456a61cb74b277d72251bbc4a697b6fa6bebdbfa62e`.
@@ -170,6 +171,58 @@ End to end on testnet (`server/e2e-v2.mjs`, runner `run-corredor`, registry depl
 
 The refused submissions are sent on purpose with a hand-built footprint (simulation would stop them first), so the
 refusal is a failed transaction anyone can look up.
+
+## Ceremony: open trusted setup for the v2 key
+
+A Groth16 key is born from secret random numbers; whoever knew them could forge proofs. The public page
+**`/ceremonia`** (`/ceremony`) lets anyone add a phase-2 contribution to the v2 key from the browser: **if at least one
+person was honest and deleted their randomness, nobody can forge proofs** (roadmap #20).
+
+A contribution (`web/ceremony.html`, `web/src/ceremony.js`, `web/src/ceremony-worker.js`):
+
+1. "Aportar mi aleatoriedad" takes a **turn** (`POST /api/ceremony/lock`): one person at a time, 10 minutes; everyone
+   else waits in a queue and sees their position.
+2. The browser downloads the latest key (`GET /api/ceremony/latest.zkey`, ~20 MB, progress bar).
+3. Entropy: 64 bytes of `crypto.getRandomValues`, the timing and position of mouse/touch/keyboard events and an
+   optional phrase, hashed together (SHA-512); snarkjs mixes in its own random bytes too. Nothing is stored.
+4. `snarkjs.zKey.contribute(prev, next, name, entropy)` runs in a **Web Worker**, in memory (~5 s in Chrome).
+5. The new key is uploaded (`POST /api/ceremony/contribute`, raw body ≤ 30 MB, header `X-Ceremony-Token`), and the page
+   shows the contribution hash: "guarda este hash: con él puedes comprobar que tu aporte está en la clave final".
+
+The server's check (`server/ceremony.mjs`, run in a child process, `server/ceremony-check.mjs`, so the server stays
+responsive): `snarkjs zkey verify` of the **whole chain** from the zero-contribution key (rebuilt once from
+`run_v2.r1cs` and `pot17_final.ptau`, ~70 s on first start) against the circuit and the powers of tau, and that the
+upload is **the latest key plus exactly one new contribution** (same transcripts for every earlier one). Random bytes,
+an older key or a beacon are refused (HTTP 422) and the turn ends. About 2 s per check.
+
+`DATA_DIR/ceremony/` keeps `0000.zkey` (the single-party v2 key, the starting point), `0001.zkey`, … and
+`ceremony.json` (index, name ≤ 40 chars, contribution hash, time, verification result, sha256). Every key is public at
+`/api/ceremony/zkey/<n>`, so anyone can repeat the check.
+
+**Closing it.** The admin (`Authorization: Bearer $CEREMONY_ADMIN`, from `.env`) calls `POST /api/ceremony/beacon`
+with `{"ledger": <sequence>}`: the server reads that Stellar **testnet ledger's hash** from Horizon, requires the ledger
+to have closed **after** the last contribution (nobody could know it while contributing), applies it as a snarkjs
+beacon (2^10 iterations), verifies the result and exports the final verification key (`/api/ceremony/final.zkey`,
+`/api/ceremony/vkey.json`). After that the ceremony takes no more contributions.
+
+Check a final key yourself (full verification from the r1cs printing every contribution hash and the beacon, then a
+real proof checked with the final vkey):
+
+```bash
+cd circuits
+circom run_v2.circom --r1cs --O2 -o build_v2       # if build_v2/run_v2.r1cs is missing
+curl -o final.zkey https://<host>/api/ceremony/final.zkey
+curl -o final_vkey.json https://<host>/api/ceremony/vkey.json
+node ceremony-check-final.mjs final.zkey final_vkey.json
+```
+
+Tested end to end on a test server with headless Chrome: two contributions through the page (1280 px and a 390 px
+phone viewport, ~8 s each from the click to "in the chain": download 0.2 s, contribution ~5 s, upload and server check
+~2.5 s), random bytes refused, an older key refused, the queue, then the beacon from testnet ledger 6219785 (8 s) and a
+10 km proof made with the final key that verifies with the final vkey (and not with the single-party one).
+
+Switching the app to a ceremony key means deploying registry v2 again with the new verifying key: see
+[MIGRATION.md](MIGRATION.md).
 
 ## Goal types and sports
 

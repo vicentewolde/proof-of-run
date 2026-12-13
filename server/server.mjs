@@ -21,6 +21,7 @@ import { bountyFor, bountyRoutes, sawRun } from "./bounties.mjs";
 import { rankingRoutes } from "./ranking.mjs";
 import { startTelegram } from "./telegram.mjs";
 import { agentRoutes } from "./agent.mjs";
+import { ceremonyRoutes } from "./ceremony.mjs";
 import { challengeTag, checkGoal, goalLabel, SPORTS } from "../web/src/goals.js";
 
 const ROOT = new URL("..", import.meta.url).pathname;
@@ -241,6 +242,8 @@ startTelegram({ api, db, view, env, dataDir: DATA, publicUrl: PUBLIC_URL, need, 
 // AI agents (AgentPey, MCP clients): manifest at /.well-known/run-or-pay.json and /api/agent, MCP at /api/mcp;
 // read-only tools plus prepare_sponsor, which returns an unsigned transaction (server/agent.mjs)
 const agent = agentRoutes({ api, publicUrl: PUBLIC_URL, registry: REGISTRY, usdcIssuer: USDC.getIssuer(), judge: () => judgeKey().publicKey(), stamps: stampsContract, Bad, explain });
+// the open trusted-setup ceremony for the v2 proving key: /ceremonia and /api/ceremony* (server/ceremony.mjs)
+const cer = ceremonyRoutes({ dataDir: DATA, root: ROOT, admin: () => process.env.CEREMONY_ADMIN || env.CEREMONY_ADMIN });
 
 // the judge: every 30 s, and right after a run lands
 const busy = new Set();
@@ -361,6 +364,7 @@ createServer(async (req, res) => {
   if (page) return servePage(res, Number(page[1])).catch((e) => { console.error("share", e.message); if (!res.headersSent) res.writeHead(500).end("error"); });
   if (pass.route(req, res, url)) return;
   if (agent.route(req, res, url)) return;
+  if (cer.route(req, res, url)) return;
   // the page for companies, insurers, municipalities and clubs (web/orgs.html)
   if (req.method === "GET" && /^\/(empresas|orgs)\/?$/.test(url.pathname) && serveFile(res, join(ROOT, "web/dist/orgs.html"))) return;
   if (duel.route(req, res, url, { root: ROOT, publicUrl: PUBLIC_URL, registry: REGISTRY })) return;

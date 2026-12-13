@@ -45,7 +45,7 @@ Status of every idea on the list (Dec 12, 2026). ✅ live · 🛠 being built ·
 | 17 | Heart rate inside the proof | ✅ on testnet v2, switch pending: optional `min_hr` per challenge; the circuit checks the average heart rate of the used points, so a file without heart rate cannot meet it |
 | 18 | Signed watch data (Garmin, Apple) | 💡 |
 | 19 | No judge or witness: the contract settles by itself | 💡 |
-| 20 | Multi-party trusted setup ceremony | 💡 |
+| 20 | Multi-party trusted setup ceremony | ✅ ceremony running on testnet for the v2 key: public page `/ceremonia`, anyone adds a phase-2 contribution from the browser (Web Worker), one at a time with a queue; the server verifies the whole chain (snarkjs zkey verify) before accepting it. Final beacon (a testnet ledger hash) and the switch to the ceremony key pending |
 
 ## Product
 
