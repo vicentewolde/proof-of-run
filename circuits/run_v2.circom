@@ -1,0 +1,149 @@
+pragma circom 2.1.6;
+
+include "node_modules/circomlib/circuits/comparators.circom";
+include "node_modules/circomlib/circuits/bitify.circom";
+include "node_modules/circomlib/circuits/poseidon.circom";
+
+// Proof of a run, v2. Same idea as run.circom (v1), plus:
+//
+//  - #3  the run's span is public, rounded out to whole minutes: startMin = floor(first point's time / 60) and
+//        endMin = ceil(last used point's time / 60). The registry stores [startMin, endMin) per challenge and refuses a
+//        run that overlaps one already counted, so the same hours cannot be proven twice from two different files.
+//  - #17 an optional heart-rate floor: minHr (public, 0 = off). The circuit sums hr over the used points (0 when the
+//        file has none) and requires hrSum >= minHr * n, which is exactly floor(hrSum / n) >= minHr: the average,
+//        rounded down, reaches the floor. A car ride exported without a heart rate cannot meet it.
+//  - #22 a lighter key: N = 128 points instead of 256; coordinates are no longer range checked per point (only each
+//        used segment's dx, dy, which bounds the squares just as well); and the commitment packs one point per field
+//        element (x + 2^24 y + 2^48 t), 15 points per Poseidon(16) instead of 5.
+//
+// The private input is still the run: up to N points projected to meters (x, y) with their unix time (t), heart rate
+// (hr), and per segment the whole meters d[i] claimed, accepted only if d[i]^2 <= dx^2 + dy^2 and 10 d[i] <= vmax10 dt.
+template RunProofV2(N) {
+    // public inputs
+    signal input goal;        // meters
+    signal input tStart;      // unix seconds
+    signal input tEnd;        // unix seconds
+    signal input vmax10;      // max speed, tenths of m/s
+    signal input minHr;       // minimum average heart rate over the used points, bpm (0 = no floor)
+    signal input challenge;   // the challenge this run counts for
+    // private inputs
+    signal input n;           // points used, 2..N
+    signal input x[N];
+    signal input y[N];
+    signal input t[N];
+    signal input hr[N];
+    signal input d[N - 1];
+    signal input valid[N];
+    // public outputs
+    signal output commit;
+    signal output total;      // meters proven (>= goal)
+    signal output startMin;   // floor(first used time / 60), unix minutes
+    signal output endMin;     // ceil(last used time / 60), unix minutes
+
+    // n in [2, N]
+    component nLow = LessEqThan(16); nLow.in[0] <== 2; nLow.in[1] <== n; nLow.out === 1;
+    component nHigh = LessEqThan(16); nHigh.in[0] <== n; nHigh.in[1] <== N; nHigh.out === 1;
+
+    // valid[i] = (i < n): boolean, ones then zeros, adding up to n
+    var count = 0;
+    for (var i = 0; i < N; i++) {
+        valid[i] * (1 - valid[i]) === 0;
+        if (i > 0) { valid[i] * (1 - valid[i - 1]) === 0; }
+        count += valid[i];
+    }
+    count === n;
+
+    // the time window, on the first and last used points (time only moves forward in between, checked below)
+    signal lastPart[N]; var tLastSum = 0;
+    for (var i = 0; i < N; i++) {
+        var nextValid = i + 1 < N ? valid[i + 1] : 0;
+        lastPart[i] <== (valid[i] - nextValid) * t[i];
+        tLastSum += lastPart[i];
+    }
+    signal tLast; tLast <== tLastSum;
+    component t0b = Num2Bits(32); t0b.in <== t[0];
+    component tLb = Num2Bits(32); tLb.in <== tLast;
+    component afterStart = LessEqThan(32); afterStart.in[0] <== tStart; afterStart.in[1] <== t[0]; afterStart.out === 1;
+    component beforeEnd = LessEqThan(32); beforeEnd.in[0] <== tLast; beforeEnd.in[1] <== tEnd; beforeEnd.out === 1;
+    component vb = Num2Bits(8); vb.in <== vmax10;
+
+    // #3: the span in whole minutes, rounded outwards. t[0] = 60 startMin + r0 and tLast + r1 = 60 endMin, with
+    // r0, r1 in [0, 60) and both minutes range checked, so these are integer equations (no wrap in the field).
+    signal r0; signal r1;
+    r0 <-- t[0] % 60;
+    startMin <-- (t[0] - r0) \ 60;
+    r1 <-- (60 - tLast % 60) % 60;
+    endMin <-- (tLast + r1) \ 60;
+    t[0] === 60 * startMin + r0;
+    tLast + r1 === 60 * endMin;
+    component r0b = LessThan(6); r0b.in[0] <== r0; r0b.in[1] <== 60; r0b.out === 1;
+    component r1b = LessThan(6); r1b.in[0] <== r1; r1b.in[1] <== 60; r1b.out === 1;
+    component sMb = Num2Bits(32); sMb.in <== startMin;
+    component eMb = Num2Bits(32); eMb.in <== endMin;
+
+    // #17: heart rate. hr in [0, 255] on every slot; the sum over used points must reach minHr * n.
+    component hb[N]; signal hrUsed[N]; var hrSum = 0;
+    for (var i = 0; i < N; i++) {
+        hb[i] = Num2Bits(8); hb[i].in <== hr[i];
+        hrUsed[i] <== valid[i] * hr[i];
+        hrSum += hrUsed[i];
+    }
+    component mb = Num2Bits(8); mb.in <== minHr;
+    signal hrNeed; hrNeed <== minHr * n;            // < 2^8 * 2^8
+    component hrOk = LessEqThan(17); hrOk.in[0] <== hrNeed; hrOk.in[1] <== hrSum; hrOk.out === 1;
+
+    // segments: on a used segment dx, dy are in (-2^16, 2^16), so dx^2 + dy^2 < 2^33 and d^2 < 2^32 compare exactly
+    signal dx[N - 1]; signal dy[N - 1]; signal dxm[N - 1]; signal dym[N - 1]; signal dx2[N - 1]; signal sq[N - 1];
+    signal dsq[N - 1]; signal lim[N - 1]; signal dtm[N - 1]; signal dm[N - 1]; signal acc[N];
+    component db[N - 1]; component dxb[N - 1]; component dyb[N - 1]; component dtb[N - 1];
+    component notLonger[N - 1]; component notFaster[N - 1];
+    acc[0] <== 0;
+    for (var i = 0; i < N - 1; i++) {
+        db[i] = Num2Bits(16); db[i].in <== d[i];
+        dx[i] <== x[i + 1] - x[i];
+        dy[i] <== y[i + 1] - y[i];
+        dxm[i] <== valid[i + 1] * dx[i];
+        dym[i] <== valid[i + 1] * dy[i];
+        dxb[i] = Num2Bits(17); dxb[i].in <== dxm[i] + 65536;
+        dyb[i] = Num2Bits(17); dyb[i].in <== dym[i] + 65536;
+        dx2[i] <== dxm[i] * dxm[i];
+        sq[i] <== dx2[i] + dym[i] * dym[i];
+        dsq[i] <== d[i] * d[i];
+        notLonger[i] = LessEqThan(34); notLonger[i].in[0] <== dsq[i]; notLonger[i].in[1] <== sq[i];
+        valid[i + 1] * (1 - notLonger[i].out) === 0;
+
+        dtm[i] <== valid[i + 1] * (t[i + 1] - t[i]);   // time only moves forward on used segments
+        dtb[i] = Num2Bits(20); dtb[i].in <== dtm[i];
+        notFaster[i] = LessEqThan(29); notFaster[i].in[0] <== 10 * d[i]; lim[i] <== vmax10 * dtm[i];
+        notFaster[i].in[1] <== lim[i];
+        valid[i + 1] * (1 - notFaster[i].out) === 0;
+
+        dm[i] <== valid[i + 1] * d[i];
+        acc[i + 1] <== acc[i] + dm[i];
+    }
+    total <== acc[N - 1];
+    component reached = LessEqThan(32); reached.in[0] <== goal; reached.in[1] <== total; reached.out === 1;
+
+    // commitment: a chain of Poseidon(16) over 15 packed points at a time, seeded with the challenge id
+    var PER = 15;
+    var CHUNKS = (N + PER - 1) \ PER;
+    component h[CHUNKS];
+    signal chain[CHUNKS + 1];
+    chain[0] <== challenge;
+    for (var c = 0; c < CHUNKS; c++) {
+        h[c] = Poseidon(16);
+        h[c].inputs[0] <== chain[c];
+        for (var k = 0; k < PER; k++) {
+            var i = c * PER + k;
+            if (i < N) {
+                h[c].inputs[1 + k] <== x[i] + 16777216 * y[i] + 281474976710656 * t[i];
+            } else {
+                h[c].inputs[1 + k] <== 0;
+            }
+        }
+        chain[c + 1] <== h[c].out;
+    }
+    commit <== chain[CHUNKS];
+}
+
+component main { public [goal, tStart, tEnd, vmax10, minHr, challenge] } = RunProofV2(128);

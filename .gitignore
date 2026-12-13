@@ -11,6 +11,13 @@ circuits/build/run.sym
 circuits/build/*.log
 escrow/node_modules/
 circuits/build/e2e.json
+# v2 (circuits/run_v2.circom): same rule, the proving key and big build outputs stay local
+circuits/build_v2/*.ptau
+circuits/build_v2/*.wtns
+circuits/build_v2/*.zkey
+circuits/build_v2/run_v2.r1cs
+circuits/build_v2/run_v2.sym
+circuits/build_v2/*.log
 server/node_modules/
 server/data/
 web/node_modules/

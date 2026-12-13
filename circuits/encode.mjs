@@ -14,3 +14,8 @@ export function encodeProof(proof) {
 export function encodePublic(signals) {
   return { commit: hex32(signals[0]), meters: Number(signals[1]), goal: Number(signals[2]), tStart: Number(signals[3]), tEnd: Number(signals[4]), vmax10: Number(signals[5]), challenge: Number(signals[6]) };
 }
+/** v2 (run_v2.circom) public signals in circuit order: commit, total, startMin, endMin, goal, tStart, tEnd, vmax10,
+ *  minHr, challenge. startMin / endMin are unix minutes (the run's span, rounded outwards). */
+export function encodePublicV2(signals) {
+  return { commit: hex32(signals[0]), meters: Number(signals[1]), startMin: Number(signals[2]), endMin: Number(signals[3]), goal: Number(signals[4]), tStart: Number(signals[5]), tEnd: Number(signals[6]), vmax10: Number(signals[7]), minHr: Number(signals[8]), challenge: Number(signals[9]) };
+}

@@ -47,7 +47,8 @@ Run or Pay removes both:
 | Telegram bot (`server/telegram.mjs`) | Done: [@RunOrPayChileBot](https://t.me/RunOrPayChileBot) links to your wallet from the app; `/estado`, `/pasaporte`, `/eventos`, and notifications for runs, goals, deadlines, sponsors, duels, events and stamps (see below) |
 | Passkey onboarding | Not yet: Varial (formerly Freighter) for now |
 
-Testnet run registry: `CDEX6HMZ35POWVDAQH6IDALPEFQNIEPCPOI3FWCMS4JM5WV5GTVKY2UI`
+Testnet run registry: `CDEX6HMZ35POWVDAQH6IDALPEFQNIEPCPOI3FWCMS4JM5WV5GTVKY2UI` (v2, deployed but not switched on:
+`CDUBP77QSDU5YH2UEZSPF5PBESAUUKWITICW3KSSWVOYUTLCQG4ITQ36`, see [v2](#v2-ready-not-switched))
 
 ## How the proof works
 
@@ -96,9 +97,77 @@ a registry challenge whose terms differ, so a runner cannot point an easier chal
   version needs a multi-party ceremony.
 - The witness is trusted to resolve a failed challenge to the agreed cause or pool. In a club pool the server holds
   that role (the pool resolver key) and splits missed stakes only among runners the registry marks met.
-- The registry refuses the same file twice, but not two different files that cover the same hours. Binding each run's
-  time span in the registry (no overlaps per challenge) is the next contract change.
+- The live registry (v1) refuses the same file twice, but not two different files that cover the same hours. Registry
+  v2 (below, deployed but not switched on yet) refuses overlapping runs per challenge.
 - Testnet only.
+
+## v2 (ready, not switched)
+
+A second circuit and registry, deployed to testnet **next to** v1. The app still uses v1; switching is a few
+constants plus the new proving key (see [MIGRATION.md](MIGRATION.md)). v1 challenges keep working against v1.
+
+| | v1 (live) | v2 (ready) |
+| --- | --- | --- |
+| Circuit | `circuits/run.circom` | `circuits/run_v2.circom` |
+| GPS points | 256 | 128 |
+| Constraints (circom `--O2`) | 77,017 (75,741 wires) | 25,712 (25,075 wires) |
+| Proving key | `run.zkey` 79.6 MB | `run_v2.zkey` 20.9 MB (`circuits/build_v2/`, local, not in git) |
+| Proving the sample 10 km run, Node (16 threads) | 9.3 to 10.0 s | 2.1 to 2.2 s |
+| Same, headless Chrome (16 threads) | 9.5 to 9.7 s + 0.4 s to load the key | 2.4 s + 0.13 s to load the key |
+| Public signals | commit, meters, goal, window, pace limit, challenge | the same plus the run's span in minutes and the heart-rate floor |
+| Registry on testnet | `CDEX6HMZ…KY2UI` | [`CDUBP77QSDU5YH2UEZSPF5PBESAUUKWITICW3KSSWVOYUTLCQG4ITQ36`](https://lab.stellar.org/r/testnet/contract/CDUBP77QSDU5YH2UEZSPF5PBESAUUKWITICW3KSSWVOYUTLCQG4ITQ36) |
+
+What v2 adds:
+
+- **No overlapping runs (#3).** The proof makes the run's span public, rounded outwards to whole minutes
+  (`startMin` = floor(first point / 60), `endMin` = ceil(last point / 60)), and the circuit ties both to the first
+  and last points it actually used (`t = 60·min + r`, `0 ≤ r < 60`, minutes range checked). The registry keeps the
+  accepted spans per challenge (`spans(id)`) and refuses a run whose span overlaps one of them (`Error::Overlaps`,
+  #6): two different files of the same hours no longer count twice. Only minutes leak, not seconds. Runs closer
+  than a minute apart share a minute and the second is refused.
+- **Heart-rate floor (#17).** A challenge may set `min_hr` (bpm, 0 = off). The circuit sums the heart rate of the
+  used points (0 when the GPX has none) and requires `hrSum ≥ minHr · n`, which is exactly "average rounded down
+  ≥ minHr" without a division. A car ride exported without heart rate cannot be proven against a floor. Like the
+  rest of the file, the heart rate is what the GPX says: it raises the bar for a casual cheat, not for someone who
+  edits the file.
+- **Lighter key (#22).** 128 points instead of 256 (the bound "meters ≤ pace limit × time" and "≤ straight line"
+  do not depend on N; fewer points only under-count curves: the sample run proves 10,106 m with v2 vs 10,074 m with
+  v1, because each segment's pace check spans more time). Instead of a 24-bit check on every coordinate, only each
+  used segment's `dx`, `dy` is checked to be within ±65 km, which bounds the squares the same way with smaller
+  comparators. The commitment packs a point into one field element (`x + 2²⁴·y + 2⁴⁸·t`), 15 points per Poseidon
+  instead of 5. Result: a third of the constraints and a quarter of the key.
+
+Trusted setup, the same single-party way as v1 (a multi-party ceremony is still #20): phase 2 on top of v1's local
+powers of tau (`pot17_final.ptau`, 2^17), one contribution with 64 random bytes that were never stored
+(`circuits/setup-v2.mjs`), checked with `snarkjs zkey verify` ("ZKey Ok!"). `run_v2.zkey` sha256
+`ace94e4b3e64efd7f0b53456a61cb74b277d72251bbc4a697b6fa6bebdbfa62e`.
+
+```bash
+cd circuits
+circom run_v2.circom --r1cs --wasm --sym --O2 -o build_v2
+ln -s ../build/pot17_final.ptau build_v2/pot17_final.ptau
+npx snarkjs groth16 setup build_v2/run_v2.r1cs build_v2/pot17_final.ptau build_v2/run_v2_0.zkey
+node setup-v2.mjs                      # contribution + build_v2/vkey.json
+node witness-test-v2.mjs               # honest run, hr floor, car file, tampered inputs (no key needed)
+node fixture-rs-v2.mjs                 # real proofs -> contracts/contracts/run-registry-v2/src/fixture.rs
+cd ../contracts && cargo test -p run-registry-v2     # 7 tests, real proofs
+cd .. && node server/e2e-v2.mjs        # testnet: two runs accepted, an overlap and a no-HR file refused
+```
+
+End to end on testnet (`server/e2e-v2.mjs`, runner `run-corredor`, registry deployed by `corre-juez`):
+
+| Step | Result | Transaction |
+| --- | --- | --- |
+| Open challenge 3 (40 km, no floor) | ok | [`784119d9…`](https://stellar.expert/explorer/testnet/tx/784119d9a6f78db4835a974e9c4e4e3d508555ba0ad7b44705e7644e46db8300) |
+| Run A, 2,945 m, 08:00 | accepted | [`8475bcd1…`](https://stellar.expert/explorer/testnet/tx/8475bcd1e9c7ad000d48bfb4920a4f0b7cd40bf030c020caca11f81ff124f6dd) |
+| Run B, 2,449 m, 18:00 | accepted | [`2f6906b3…`](https://stellar.expert/explorer/testnet/tx/2f6906b31596e379f0cef8f936ee0c06db48dd44c7067dff5cb18748caf949b5) |
+| Run C, another file, 08:10 (overlaps A) | refused, `Error(Contract, #6)` | [`d7a25b73…`](https://stellar.expert/explorer/testnet/tx/d7a25b73f18fb66f31614ea3326cdb511afadc904886e559f7037556c202ed43) |
+| Open challenge 4 (floor 140 bpm) | ok | [`3d926eb4…`](https://stellar.expert/explorer/testnet/tx/3d926eb4dcb5a583e9ce846a2824ae6abd47fff6fdb11b43011b160f38a1c537) |
+| A file without heart rate | cannot be proven with the floor; its proof without the floor is refused, `Error(Contract, #4)` | [`a6ae36c8…`](https://stellar.expert/explorer/testnet/tx/a6ae36c81f29450037e0dfc188f75d9b816ae6882ee3d862608c5114b3d40708) |
+| A run with heart rate (average 143 bpm) | accepted | [`439a378a…`](https://stellar.expert/explorer/testnet/tx/439a378adbe3d25cb1e536fc57d2f63e49ee10bb2a546bd3eb8a262e33320466) |
+
+The refused submissions are sent on purpose with a hand-built footprint (simulation would stop them first), so the
+refusal is a failed transaction anyone can look up.
 
 ## Goal types and sports
 
@@ -367,8 +436,8 @@ cd ../escrow && npm install && node --test && node e2e.mjs
 ## Layout
 
 ```
-circuits/   run.circom, GPX parsing, proving and encoding for Soroban, sample run
-contracts/  Soroban workspace with the run-registry contract
+circuits/   run.circom (v1) and run_v2.circom, GPX parsing, proving and encoding for Soroban, sample run
+contracts/  Soroban workspace: run-registry (v1, live), run-registry-v2 (ready), stamps
 escrow/     Trustless Work escrow client, the judge, end-to-end script
 web/        the app (Vite, Varial wallet, snarkjs in the browser)
 server/     API that keeps the Trustless Work key, pays proof fees and runs the judge (and settles sponsors), AI coach, agent API + MCP

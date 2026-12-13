@@ -8,7 +8,7 @@ Status of every idea on the list (Dec 12, 2026). ✅ live · 🛠 being built ·
 |---|---|---|
 | 1 | Spanish and English (ES/EN switch) | ✅ |
 | 2 | Public challenge page to share (`/c/<id>`) with link previews | ✅ |
-| 3 | Contract refuses runs that overlap in time | 💡 needs the run's start and end as public signals: new circuit, new key, new registry |
+| 3 | Contract refuses runs that overlap in time | ✅ on testnet v2, switch pending: the run's span in minutes is a public signal of `run_v2.circom`; registry v2 `CDUBP77Q…TQ36` keeps the spans per challenge and refuses an overlap (error #6). See README "v2" and MIGRATION.md |
 | 4 | Notify the witness when a challenge is missed | ✅ in-app inbox: banner "1 challenge to settle as a witness" jumps to the card; witness-only cards tagged |
 | 5 | Countdown and reminders ("2 days and 6 km left") | ✅ km left and km per day on each card (amber in the last 24 h); .ics with deadline, evening before and halfway |
 | 6 | Finisher badge on chain | ✅ soulbound stamps contract `CDN35M6Y…NCDM`, minted by the judge |
@@ -42,7 +42,7 @@ Status of every idea on the list (Dec 12, 2026). ✅ live · 🛠 being built ·
 
 | # | Idea | Status |
 |---|---|---|
-| 17 | Heart rate inside the proof | 💡 |
+| 17 | Heart rate inside the proof | ✅ on testnet v2, switch pending: optional `min_hr` per challenge; the circuit checks the average heart rate of the used points, so a file without heart rate cannot meet it |
 | 18 | Signed watch data (Garmin, Apple) | 💡 |
 | 19 | No judge or witness: the contract settles by itself | 💡 |
 | 20 | Multi-party trusted setup ceremony | 💡 |
@@ -52,7 +52,7 @@ Status of every idea on the list (Dec 12, 2026). ✅ live · 🛠 being built ·
 | # | Idea | Status |
 |---|---|---|
 | 21 | Passkeys (Face ID, no extension) | 💡 |
-| 22 | Lighter proving key for phones | 💡 |
+| 22 | Lighter proving key for phones | ✅ on testnet v2, switch pending: 25,712 constraints vs 77,017, key 20.9 MB vs 79.6 MB, a 10 km proof in ~2.4 s vs ~9.6 s in Chrome |
 | 23 | Mobile app with Apple Health / Google Fit | 💡 |
 | 24 | WhatsApp / Telegram bot | ✅ Telegram: [@RunOrPayChileBot](https://t.me/RunOrPayChileBot), link from the app, `/estado` `/pasaporte` `/eventos`, notifications (runs, goals, 48 h / 12 h reminders, witness, sponsors, duels, events, stamps). WhatsApp 💡 |
 | 25 | Yield on stakes (Blend) | 💡 |
