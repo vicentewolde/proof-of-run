@@ -21,6 +21,7 @@ import { registerSW, setupInstall, shareLabel, shareLink } from "./pwa.js";
 import { apiJson } from "./net.js";
 import { drawAgenda, loadAgenda, setupAgenda } from "./agenda.js";
 import { addTicket } from "./ticket-app.js";
+import { pickPlace } from "./place-map.js";
 
 const $ = (id) => document.getElementById(id);
 const horizon = new Horizon.Server("https://horizon-testnet.stellar.org");
@@ -993,9 +994,14 @@ function evSummary() {
     ? t("Creating it needs no signature. Each attendee signs three times to join: their own escrow, the {n} USDC deposit, the event challenge.", { n: money(evStake) })
     : t("Creating it needs no signature. Each attendee signs once to join; nobody stakes anything.");
 }
+let placePicker = null; // the map in the New event form (place-map.js), made the first time the form opens
 function showEvCreate(on) {
   $("evCreate").hidden = !on;
   $("evNewBtn").hidden = on;
+  if (on) {
+    placePicker ??= pickPlace($("evGeo"), { lang, onChange: (g) => { if (g?.address && !$("evPlace").value.trim()) $("evPlace").value = g.address.split(",")[0].slice(0, 80); } });
+    placePicker.refresh();
+  }
   if (on) { $("evShare").hidden = true; $("evCreate").scrollIntoView({ behavior: "smooth", block: "start" }); $("evName").focus({ preventScroll: true }); }
 }
 function setupEvents() {
@@ -1047,7 +1053,7 @@ async function createEvent() {
     const ev = await api("/api/events", {
       organizer: me, name, kind: document.querySelector("input[name=evKind]:checked").value, starts, ends, distance_m: Math.round(evKm * 1000),
       place: $("evPlace").value.trim(), description: $("evDesc").value.trim(), public: $("evPublic").checked, tz,
-      stake: $("evPoolOn").checked ? evStake : 0,
+      stake: $("evPoolOn").checked ? evStake : 0, geo: placePicker?.get() ?? undefined,
     });
     $("evForm").reset(); setupEventsReset();
     showEvCreate(false);
@@ -1068,6 +1074,7 @@ function setupEventsReset() {
   $("evKm").querySelectorAll("button").forEach((x) => x.classList.toggle("on", x.dataset.km === "10"));
   $("evStake").querySelectorAll("button").forEach((x) => x.classList.toggle("on", x.dataset.usdc === "5"));
   $("evPoolBox").hidden = true;
+  placePicker?.reset();
   $("evTime").value = "07:00"; $("evHours").value = "3";
   const d = new Date(); d.setDate(d.getDate() + ((6 - d.getDay() + 7) % 7 || 7));
   $("evDate").value = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;

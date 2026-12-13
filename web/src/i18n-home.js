@@ -69,6 +69,9 @@ export const HOME = {
   "Run or Pay: {title} starts": "Run or Pay: empieza {title}",
   "Run or Pay: {title} is due": "Run or Pay: vence {title}",
 
+  // the New event form's map (place-map.js)
+  "Where on the map (optional)": "Dónde en el mapa (opcional)",
+
   // "Agregar a mi wallet" (ticket-app.js)
   "Add to my wallet": "Agregar a mi wallet",
   "A ticket in your wallet (Varial, LOBSTR) as a reminder": "Un ticket en tu wallet (Varial, LOBSTR) como recordatorio",
