@@ -38,14 +38,19 @@ export function formGoal() {
   return undefined;
 }
 
-/** The challenge terms: `base` (main.js's distance terms) reshaped for a time trial or an early-bird slot. */
+/** The optional heart-rate floor (registry v2's `min_hr`, bpm): 0 when it is off, and always off in a duel. */
+export const formMinHr = () => (!duelMode() && $("hrOn")?.checked ? Math.round(Number($("minHr").value)) : 0);
+
+/** The challenge terms: `base` (main.js's distance terms) reshaped for a time trial or an early-bird slot, plus the
+ *  heart-rate floor when it is on. */
 export function formTerms(base) {
+  const hr = formMinHr(), withHr = (t) => (hr ? { ...t, min_hr: hr } : t);
   if (formType() === "tt") {
     const p = paceLimit(sport, base.goal_m, ttSecs, base.vmax10);
-    return ttTerms({ goal_m: base.goal_m, time_s: ttSecs, vmax10: p.vmax10 ?? base.vmax10 });
+    return withHr(ttTerms({ goal_m: base.goal_m, time_s: ttSecs, vmax10: p.vmax10 ?? base.vmax10 }));
   }
-  if (formType() === "early") return earlyTerms({ goal_m: base.goal_m, day: earlyDay(), vmax10: base.vmax10 });
-  return base;
+  if (formType() === "early") return withHr(earlyTerms({ goal_m: base.goal_m, day: earlyDay(), vmax10: base.vmax10 }));
+  return withHr(base);
 }
 
 /** What is wrong with the goal as typed, or null. */
@@ -55,6 +60,7 @@ export function formProblem(terms) {
     if (paceLimit(sport, terms.goal_m, ttSecs, Number($("pace").value)).error) return t("That pace is faster than this sport allows. Pick a longer time.");
   }
   if (formType() === "early" && terms.t_end <= Date.now() / 1000) return t("Pick a day that has not passed.");
+  if ($("hrOn")?.checked && !duelMode() && !(formMinHr() >= 60 && formMinHr() <= 220)) return t("Type a heart rate between 60 and 220 bpm, or turn the floor off.");
   return null;
 }
 
@@ -123,6 +129,9 @@ function sync() {
   $("ttField").hidden = ty !== "tt";
   $("earlyField").hidden = ty !== "early";
   $("deadlineField").hidden = ty !== "distance";
+  // the heart-rate floor is per challenge on registry v2; a duel's two sides keep the same plain terms
+  $("hrCheck").hidden = duel; $("hrHint").hidden = duel;
+  $("hrField").hidden = duel || !$("hrOn").checked;
   // one line per goal type, the chosen one highlighted
   $("gtypeHelp").querySelectorAll("li").forEach((li) => li.classList.toggle("on", li.dataset.g === ty));
   if (ty === "tt") renderTt();
@@ -162,6 +171,8 @@ export function setupGoalForm(h) {
     $("earlyDays").querySelectorAll("button").forEach((x) => x.classList.toggle("on", x === b));
     hooks.onChange();
   });
+  $("hrOn").addEventListener("change", sync);
+  $("minHr").addEventListener("input", () => hooks.onChange());
   $("earlyDate").min = ymd(new Date());
   $("earlyDate").addEventListener("input", () => { $("earlyDays").querySelectorAll("button").forEach((x) => x.classList.remove("on")); hooks.onChange(); });
   renderPace(); renderKm(); sync();

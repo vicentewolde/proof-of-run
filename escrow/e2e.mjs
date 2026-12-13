@@ -7,7 +7,9 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { challengeEscrow, cliKey, deploy, ensureUsdc, fund, getEscrow, markDone, resolve, usdcBalance } from "./tw.mjs";
-import { judge, REGISTRY } from "./judge.mjs";
+import { judge } from "./judge.mjs";
+// this script drives registry v1 with the Stellar CLI (v1 arguments, v1 circuit); v1 ids are app ids as they are
+import { REGISTRY_V1 as REGISTRY } from "../web/src/registry.js";
 
 const CIRCUITS = new URL("../circuits/", import.meta.url).pathname;
 const STAKE = 10;

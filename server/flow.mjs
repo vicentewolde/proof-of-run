@@ -1,19 +1,23 @@
 // End to end through the server's HTTP API, doing exactly what the web app does, with testnet CLI keys standing in
-// for the Varial wallet. Needs the server running.   node server/flow.mjs [met|fail|both|tt] [http://localhost:8787]
-//   tt: a time trial, "3 km in 20:00", proven with a generated 3.1 km run at 5:30 min/km that starts just after t_start.
+// for the Varial wallet. Needs the server running.   node server/flow.mjs [met|fail|both|tt|v1] [http://localhost:8787]
+// New challenges open in the current registry (v2); each run is proven with its challenge's own circuit and key
+// (circuits/prove-app.mjs).
+//   met: the sample 10 km run meets a 10 km goal; the same run again and another file of the same hours are refused
+//        (v2: #6, overlaps); the judge releases the stake.
+//   tt:  a time trial, "3 km in 20:00", proven with a generated 3.1 km run at 5:30 min/km that starts just after t_start.
+//   v1:  the same "met" flow on registry v1, as for a challenge opened before the switch.
+// RUNNER=<cli key> picks the runner (default run-corredor; it needs XLM and test USDC).
 import { readFileSync } from "node:fs";
-import { createRequire } from "node:module";
 import { TransactionBuilder } from "@stellar/stellar-sdk";
-import { circuitInput, parseGpx } from "../circuits/gpx.mjs";
-import { encodeProof, encodePublic } from "../circuits/encode.mjs";
+import { parseGpx } from "../circuits/gpx.mjs";
 import { pacedRun } from "../circuits/samples.mjs";
+import { proveForChallenge } from "../circuits/prove-app.mjs";
 import { goalLabel, ttTerms } from "../web/src/goals.js";
 import { cliKey } from "../escrow/tw.mjs";
-import { NETWORK, openTx, send } from "../web/src/registry.js";
+import { NETWORK, openTx, REGISTRIES, send } from "../web/src/registry.js";
 
-const snarkjs = createRequire(new URL("../circuits/", import.meta.url).pathname)("snarkjs");
 const BASE = process.argv[3] ?? "http://localhost:8787";
-const runner = cliKey("run-corredor"), witness = cliKey("run-testigo");
+const runner = cliKey(process.env.RUNNER ?? "run-corredor"), witness = cliKey("run-testigo");
 const CIRCUITS = new URL("../circuits/", import.meta.url).pathname;
 
 async function api(path, body) {
@@ -29,32 +33,46 @@ async function until(id, pred, what, secs = 90) {
   throw new Error(`timed out waiting for ${what}`);
 }
 
-async function create(terms, destination, extra = {}) {
+async function create(terms, destination, extra = {}, reg) {
   const cfg = await api("/api/config");
   const dep = await api("/api/escrow", { runner: runner.publicKey(), terms, amount: 5, destination, ...extra });
   const { contractId } = await api("/api/tw/send", { signedXdr: signXdr(dep.unsignedTransaction, runner) });
   const fund = await api("/api/escrow/fund", { contractId, runner: runner.publicKey(), amount: 5 });
   await api("/api/tw/send", { signedXdr: signXdr(fund.unsignedTransaction, runner) });
-  const tx = await openTx(runner.publicKey(), terms, contractId);
+  const tx = await openTx(runner.publicKey(), terms, contractId, reg);
   const { value: id } = await send(signXdr(tx.toXDR(), runner));
   await api("/api/challenges", { id, destination, ...extra });
-  console.log(`challenge ${id}, escrow ${contractId}, judge ${cfg.judge}`);
+  console.log(`challenge ${id} (registry ${(await api(`/api/challenge?id=${id}`)).registry}), escrow ${contractId}, judge ${cfg.judge}`);
   return id;
 }
 
-async function met() {
-  console.log("\n== met, through the API");
-  const terms = { goal_m: 10000, t_start: Math.floor(Date.now() / 1000) - 60, t_end: Date.parse("2026-12-20T23:59:59-03:00") / 1000, vmax10: 50 };
+async function met(reg) {
+  const v1 = reg?.circuit === 1;
+  console.log(`\n== met, through the API${reg ? ` (registry ${reg.key})` : ""}`);
+  // the sample run is dated Dec 8; the window opens a day before it so the same file proves on any day until Dec 20.
+  // v2: 15 km, so the refusals below (the same run, another file of the same hours) happen before the goal is met
+  const terms = { goal_m: v1 ? 10000 : 15000, t_start: Date.parse("2026-12-07T00:00:00-03:00") / 1000, t_end: Date.parse("2026-12-20T23:59:59-03:00") / 1000, vmax10: 50 };
   const cause = (await api("/api/config")).causes[0].address;
-  const id = await create(terms, { kind: "cause", address: cause });
+  const id = await create(terms, { kind: "cause", address: cause }, {}, reg);
+  const c = await api(`/api/challenge?id=${id}`);
   const pts = parseGpx(readFileSync(CIRCUITS + "sample-10k.gpx", "utf8"));
-  const { input } = circuitInput(pts, { goal: 1000, tStart: terms.t_start, tEnd: terms.t_end, vmax10: 50, challenge: id });
-  const { proof, publicSignals } = await snarkjs.groth16.fullProve(input, CIRCUITS + "build/run_js/run.wasm", CIRCUITS + "build/run.zkey");
-  const pub = encodePublic(publicSignals);
-  const r = await api("/api/runs", { id, public: pub, proof: encodeProof(proof) });
-  console.log(`run verified: ${r.challenge.proven_m} m, met=${r.challenge.met}`);
-  const again = await api("/api/runs", { id, public: pub, proof: encodeProof(proof) }).catch((e) => e.message);
+  const p = await proveForChallenge(id, pts, c);
+  console.log(`proved ${p.provable} m with the ${p.registry} circuit in ${p.ms} ms`);
+  const r = await api("/api/runs", { id, public: p.public, proof: p.proof });
+  console.log(`run verified: ${r.challenge.proven_m} m, met=${r.challenge.met}, tx ${r.hash}`);
+  const again = await api("/api/runs", { id, public: p.public, proof: p.proof }).catch((e) => e.message);
   console.log("same run again ->", again);
+  if (c.circuit === 2) {
+    // another file of the same hours (the sample run without its first 5 s): a new commitment, the same hours
+    const moved = pts.slice(5);
+    const p2 = await proveForChallenge(id, moved, c);
+    const overlap = await api("/api/runs", { id, public: p2.public, proof: p2.proof }).catch((e) => e.message);
+    console.log("another file of the same hours ->", overlap);
+    // a second run the next morning finishes the goal
+    const p3 = await proveForChallenge(id, parseGpx(pacedRun(Date.parse("2026-12-09T08:00:00-03:00") / 1000, 6000, 330, { name: "Second run" })), c);
+    const r3 = await api("/api/runs", { id, public: p3.public, proof: p3.proof });
+    console.log(`second run (Dec 9 08:00): ${r3.challenge.proven_m} m, met=${r3.challenge.met}, tx ${r3.hash}`);
+  }
   const done = await until(id, (c) => c.flags?.released, "the judge to release");
   console.log("judge released:", JSON.stringify(done.flags), "balance", done.balance);
 }
@@ -85,16 +103,16 @@ async function timeTrial() {
   // 3.1 km at 5:30 min/km (17:03), starting 90 s after the window opens: inside the 23-minute window
   const pts = parseGpx(pacedRun(terms.t_start + 90, 3100, 330, { name: "Time trial" }));
   console.log(`run ${new Date(pts[0].time * 1000).toISOString()} .. ${new Date(pts.at(-1).time * 1000).toISOString()}`);
-  const { input, provable } = circuitInput(pts, { goal: 1000, tStart: terms.t_start, tEnd: terms.t_end, vmax10: terms.vmax10, challenge: id });
-  console.log("provable", provable, "m");
-  const { proof, publicSignals } = await snarkjs.groth16.fullProve(input, CIRCUITS + "build/run_js/run.wasm", CIRCUITS + "build/run.zkey");
-  const r = await api("/api/runs", { id, public: encodePublic(publicSignals), proof: encodeProof(proof) });
+  const p = await proveForChallenge(id, pts, stored);
+  console.log("provable", p.provable, "m");
+  const r = await api("/api/runs", { id, public: p.public, proof: p.proof });
   console.log(`run verified: ${r.challenge.proven_m} m of ${r.challenge.goal_m}, met=${r.challenge.met}, tx ${r.hash}`);
   return id;
 }
 
 const which = process.argv[2] ?? "both";
 if (which === "tt") { await timeTrial(); process.exit(0); }
+if (which === "v1") { await met(REGISTRIES.find((r) => r.key === "v1")); process.exit(0); }
 if (which !== "fail") await met();
 if (which !== "met") await fail();
 process.exit(0);

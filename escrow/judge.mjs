@@ -19,7 +19,7 @@ export function decide(c, escrow, judgeAddress, now = Math.floor(Date.now() / 10
   if (r.receiver !== c.runner) return { action: "none", why: "the escrow does not pay this challenge's runner" };
   const t = parseTerms(escrow.engagementId);
   if (!t) return { action: "none", why: "the escrow does not state its challenge terms" };
-  if (t.goal_m !== c.goal_m || t.t_start !== c.t_start || t.t_end !== c.t_end || t.vmax10 !== c.vmax10)
+  if (t.goal_m !== c.goal_m || t.t_start !== c.t_start || t.t_end !== c.t_end || t.vmax10 !== c.vmax10 || (t.min_hr ?? 0) !== (c.min_hr ?? 0))
     return { action: "none", why: "the challenge's terms differ from the ones the stake was made for" };
   if (r.approver !== judgeAddress || r.releaseSigner !== judgeAddress) return { action: "none", why: "this judge does not hold the escrow's approver and release roles" };
   const f = escrow.flags ?? {};

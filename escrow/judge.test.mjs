@@ -31,6 +31,20 @@ test("an easier challenge pointing at the same stake is refused", () => {
   }
 });
 
+test("a heart-rate floor is part of the terms (registry v2's min_hr)", () => {
+  const hr = { ...terms, min_hr: 140 };
+  assert.deepEqual(parseTerms(termsId(hr, "e3n7")), hr);
+  assert.deepEqual(parseTerms(termsId({ ...terms, min_hr: 0 }, 5)), terms);
+  const staked = escrow({ engagementId: termsId(hr, 1) });
+  assert.equal(decide(challenge({ min_hr: 140, met: true }), staked, JUDGE, 1500).action, "release");
+  // a challenge without the floor (or a lower one) cannot point at a stake that promised one, and the other way round
+  assert.equal(decide(challenge({ min_hr: 0, met: true }), staked, JUDGE, 1500).action, "none");
+  assert.equal(decide(challenge({ min_hr: 120, met: true }), staked, JUDGE, 1500).action, "none");
+  assert.equal(decide(challenge({ min_hr: 140, met: true }), escrow(), JUDGE, 1500).action, "none");
+  // v1 challenges have no min_hr at all
+  assert.equal(decide(challenge({ met: true }), escrow(), JUDGE, 1500).action, "release");
+});
+
 test("the judge only pays the challenge's runner and only escrows it controls", () => {
   assert.equal(decide(challenge({ met: true, runner: "GSOMEONE" }), escrow(), JUDGE, 1500).action, "none");
   assert.equal(decide(challenge({ met: true }), escrow(), "GOTHERJUDGE", 1500).action, "none");

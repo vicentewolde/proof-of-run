@@ -1,4 +1,4 @@
-// End-to-end test of registry v2 on testnet (not used by the app yet; see MIGRATION.md):
+// End-to-end test of registry v2 on testnet, by ids on chain (the app's own flow is server/e2e-switch.mjs):
 //  1. open a v2 challenge (no heart-rate floor), prove two runs at different hours -> both accepted
 //  2. prove a third file whose hours overlap the first -> refused on chain (#6, overlaps)
 //  3. open a challenge with a heart-rate floor; a file without heart rate cannot even be proven with the floor, and its
@@ -8,7 +8,7 @@
 // node server/e2e-v2.mjs
 import { execFileSync } from "node:child_process";
 import { Keypair, Networks, Operation, SorobanDataBuilder, TransactionBuilder, nativeToScVal, rpc, xdr, Address } from "@stellar/stellar-sdk";
-import { REGISTRY_V2, explainV2, openTxV2, readSpansV2, send, submitTxV2 } from "../web/src/registry-v2.js";
+import { REGISTRY_V2, chainIdV2, explainV2, openTxV2, readSpansV2, send, submitTxV2 } from "../web/src/registry-v2.js";
 import { proveV2 } from "../circuits/prove-v2.mjs";
 import { pacedRun } from "../circuits/samples.mjs";
 
@@ -26,8 +26,8 @@ const terms = { goal_m: 40000, t_start, t_end, vmax10: 50 };
 
 async function open(extra) {
   const r = await send(sign(await openTxV2(me, { ...terms, ...extra }, "e2e-v2 (no escrow)")));
-  log("opened challenge", r.value, extra, r.hash);
-  return { id: r.value, hash: r.hash };
+  log("opened challenge", chainIdV2(r.value), `(app id ${r.value})`, extra, r.hash);
+  return { id: chainIdV2(r.value), hash: r.hash };
 }
 
 async function submit(id, p) {

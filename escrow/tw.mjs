@@ -59,7 +59,8 @@ const SR = "/escrow/single-release";
  * the judge approves and releases only when the run registry marks the challenge met; the witness resolves a
  * failed challenge to the cause or the club pool.
  *
- * The challenge's terms are written into the escrow's engagementId (`rop-<goal_m>-<t_start>-<t_end>-<vmax10>-<nonce>`),
+ * The challenge's terms are written into the escrow's engagementId (`rop-<goal_m>-<t_start>-<t_end>-<vmax10>-<nonce>`,
+ * plus `-h<min_hr>` before the nonce when the challenge has a heart-rate floor),
  * so the judge can refuse a registry challenge that points at this escrow with easier terms.
  */
 export function challengeEscrow({ terms, nonce = Date.now(), amount, runner, judge, witness, ifFailed = "the cause or pool chosen by the runner", what }) {
@@ -85,11 +86,14 @@ export function challengeEscrow({ terms, nonce = Date.now(), amount, runner, jud
   };
 }
 
-export const termsId = ({ goal_m, t_start, t_end, vmax10 }, nonce) => `rop-${goal_m}-${t_start}-${t_end}-${vmax10}-${nonce}`;
-/** The terms an engagementId commits to, or null. */
+/** A heart-rate floor (registry v2's `min_hr`) is written as `-h<bpm>` before the nonce, only when it is set, so
+ *  `rop-<goal_m>-<t_start>-<t_end>-<vmax10>[-h<min_hr>]-<nonce>`: a challenge without the floor cannot point at a
+ *  stake that promised one. */
+export const termsId = ({ goal_m, t_start, t_end, vmax10, min_hr }, nonce) => `rop-${goal_m}-${t_start}-${t_end}-${vmax10}${min_hr ? `-h${min_hr}` : ""}-${nonce}`;
+/** The terms an engagementId commits to, or null (`min_hr` only when the escrow states one). */
 export function parseTerms(engagementId) {
-  const m = /^rop-(\d+)-(\d+)-(\d+)-(\d+)-\w+$/.exec(engagementId ?? "");
-  return m ? { goal_m: +m[1], t_start: +m[2], t_end: +m[3], vmax10: +m[4] } : null;
+  const m = /^rop-(\d+)-(\d+)-(\d+)-(\d+)(?:-h(\d+))?-\w+$/.exec(engagementId ?? "");
+  return m ? { goal_m: +m[1], t_start: +m[2], t_end: +m[3], vmax10: +m[4], ...(m[5] ? { min_hr: +m[5] } : {}) } : null;
 }
 
 /**

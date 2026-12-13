@@ -2,10 +2,11 @@ import "./style.css";
 import * as W from "./wallet.js";
 import { Asset, Horizon, Operation, TransactionBuilder } from "@stellar/stellar-sdk";
 import { circuitInput, parseGpx, summarize } from "../../circuits/gpx.mjs";
-import { encodeProof, encodePublic } from "../../circuits/encode.mjs";
+import { averageHr, circuitInputV2, N_V2 } from "../../circuits/gpx_v2.mjs";
+import { encodeProof, encodePublic, encodePublicV2 } from "../../circuits/encode.mjs";
 import { carCheat, CHEAT_SECONDS, HONEST_SECONDS, honestRun, pacedRun, pacedSeconds } from "../../circuits/samples.mjs";
 import { isOutdoorActivity, streamsToPoints } from "../../circuits/strava.mjs";
-import { NETWORK, REGISTRY, explain, openTx, send } from "./registry.js";
+import { NETWORK, chainId, currentRegistry, explain, openTx, registryOf, send } from "./registry.js";
 import { lang, locale, setLang, t, translatePage } from "./i18n.js";
 import { openCoach, setupCoach } from "./coach-ui.js";
 import { forgetActivities, renderActivities, renderProfile } from "./profile.js";
@@ -27,8 +28,9 @@ const $ = (id) => document.getElementById(id);
 const horizon = new Horizon.Server("https://horizon-testnet.stellar.org");
 const EXPERT = "https://stellar.expert/explorer/testnet";
 const MIN_RUN_M = 1000;
-/** What to run so the proof clears the goal: the circuit floors each of ~255 stretches, ~1–2% under the GPS. */
-const safeMeters = (goal) => Math.ceil((goal * 1.02 + 100) / 100) * 100;
+/** What to run so the proof clears the goal: the v2 circuit joins 256 points in straight lines and floors each stretch
+ *  to the decimetre, ~0.2–0.5% under the GPS on a normal route (v1 floored to the metre, ~1–2%). */
+const safeMeters = (goal) => Math.ceil((goal * (currentRegistry().circuit === 2 ? 1.01 : 1.02) + 100) / 100) * 100;
 let me = null, cfg = null, usdc = null, rows = [], events = [];
 
 // ---------- small helpers ----------
@@ -269,7 +271,8 @@ function updateSummary() {
   whenHint(terms_, valid);
   const duel = duelMode() && duelSummary({ amount, terms: terms_, valid, causeName: $("cause").selectedOptions[0]?.textContent ?? t("the cause") });
   if (duel) html = duel.html;
-  if (valid && !duel) html += `<span class="tip">${t("Tip: the proof counts about 1–2% less than your GPS (each stretch is rounded down to whole metres). Aim for {km} km.", { km: km(safeMeters(terms_.goal_m), 1) })}</span>`;
+  if (valid && !duel && terms_.min_hr) html += `<span class="tip">${t("Heart-rate floor: average of {hr} bpm or more per run. Your watch's file must include heart rate.", { hr: terms_.min_hr })}</span>`;
+  if (valid && !duel) html += `<span class="tip">${t("Tip: the proof counts a little less than your GPS (about 0.5%: GPS points are joined in straight lines and each stretch is rounded down to the decimetre). Aim for {km} km.", { km: km(safeMeters(terms_.goal_m), 1) })}</span>`;
   if (usdc != null && amount > usdc) html += `<span class="warn">${t("You have {n} USDC. Get test USDC above first.", { n: money(usdc) })}</span>`;
   $("summary").innerHTML = html;
   $("go").textContent = duel ? duel.go : amount ? t("Stake {n} USDC and start", { n: money(amount) }) : t("Stake and start");
@@ -454,6 +457,7 @@ function card(c) {
       <div><dt>${t("Runs")}</dt><dd>${c.runs}</dd></div>
       <div><dt>${t("If missed")}</dt><dd>${c.destination?.kind === "pool" ? t("Club pool") : t("Cause")}</dd></div>
     </dl>
+    ${c.min_hr ? `<p class="hint">♥ ${t("Heart rate: at least {hr} bpm on average per run", { hr: c.min_hr })}</p>` : ""}
     ${running ? countdown(c, mine) : ""}
     ${note}
     ${canRun ? `<div class="newslot" data-new="${c.id}" hidden></div>` : ""}
@@ -463,7 +467,7 @@ function card(c) {
     <div class="spon-line" data-spon="${c.id}" hidden></div>
     <div class="spon-line" data-bets="${c.id}" hidden></div>
     <div class="pub-acts"><a class="btn sm dark" href="/c/${c.id}" target="_blank" rel="noopener">${t("Public page")} ↗</a><button type="button" class="btn sm ghost" data-share="/c/${c.id}">${shareLabel(t)}</button>${mine && (running || upcoming) ? `<button type="button" class="btn sm ghost" data-ticket="${c.id}" title="${esc(t("A ticket in your wallet (Varial, LOBSTR) as a reminder"))}">${t("Add to my wallet")}</button>` : ""}<span class="hint">${t("Friends can follow, sponsor or bet on it there.")}</span></div>
-    <div class="links"><span>#${c.id}</span><a href="${EXPERT}/contract/${c.escrow}" target="_blank" rel="noopener">Escrow ↗</a><a href="${EXPERT}/contract/${REGISTRY}" target="_blank" rel="noopener">${t("Run registry ↗")}</a></div>
+    <div class="links"><span>#${c.id}</span><a href="${EXPERT}/contract/${c.escrow}" target="_blank" rel="noopener">Escrow ↗</a><a href="${EXPERT}/contract/${c.contract ?? registryOf(c.id).contract}" target="_blank" rel="noopener">${t("Run registry ↗")}</a></div>
   </article>`;
 }
 
@@ -500,7 +504,7 @@ function eventCard(c) {
     ${pool && !pool.settled && !pool.settling ? `<p class="hint ev-poolline">${t("Pool: {n} USDC each · {k} joined · finishers split the stakes of those who don't finish.", { n: money(pool.stake), k: pool.staked })}</p>` : ""}
     ${note}
     ${canRun ? `<div class="newslot" data-new="${c.id}" hidden></div>${runActs(c)}` : ""}
-    <div class="links"><span>#${c.id}</span>${full ? `<a href="${esc(eventUrl(full))}" target="_blank" rel="noopener">${t("Event page ↗")}</a>` : ""}<a href="${EXPERT}/contract/${REGISTRY}" target="_blank" rel="noopener">${t("Run registry ↗")}</a></div>
+    <div class="links"><span>#${c.id}</span>${full ? `<a href="${esc(eventUrl(full))}" target="_blank" rel="noopener">${t("Event page ↗")}</a>` : ""}<a href="${EXPERT}/contract/${c.contract ?? registryOf(c.id).contract}" target="_blank" rel="noopener">${t("Run registry ↗")}</a></div>
   </article>`;
 }
 
@@ -873,15 +877,24 @@ async function stravaPicker(id) {
 }
 
 // ---------- proving a run, in the browser ----------
-let zkeyBytes = null;
-async function loadZkey(onProgress) {
-  if (zkeyBytes) return zkeyBytes;
+// Each registry has its prover files (/api/config registries[].zk): v1 /zk/run.wasm + /zk/run.zkey (80 MB), v2
+// /zk/<key>/run.wasm + /zk/<key>/run.zkey?v=<sha> (45 MB). A key is downloaded once, only when a run of one of its
+// challenges is proven, and kept in Cache Storage: "run-or-pay-zk-v1" for v1, "run-or-pay-zk-v2" for v2 keys (the
+// service worker serves those copies and never stores a second one; a stale v2 key is dropped when a new one lands).
+const zkeyBytes = new Map(); // zkey url -> bytes
+const zkOf = (id) => {
+  const reg = registryOf(id), info = cfg?.registries?.find((r) => r.key === reg.key)?.zk;
+  return { reg, ...(info ?? (reg.circuit === 2 ? { wasm: `/zk/${reg.key}/run.wasm`, zkey: `/zk/${reg.key}/run.zkey` } : { wasm: "/zk/run.wasm", zkey: "/zk/run.zkey", bytes: 79_575_750 })) };
+};
+async function loadZkey(zk, onProgress) {
+  if (zkeyBytes.has(zk.zkey)) return zkeyBytes.get(zk.zkey);
+  const cacheName = zk.reg.circuit === 2 ? "run-or-pay-zk-v2" : "run-or-pay-zk-v1";
   let res = null, cache = null;
-  try { cache = await caches.open("run-or-pay-zk-v1"); res = await cache.match("/zk/run.zkey"); } catch { /* no Cache Storage */ }
+  try { cache = await caches.open(cacheName); res = await cache.match(zk.zkey); } catch { /* no Cache Storage */ }
   const fromCache = !!res;
-  if (!res) res = await fetch("/zk/run.zkey");
+  if (!res) res = await fetch(zk.zkey);
   if (!res.ok) throw new Error("could not download the proving key");
-  const total = Number(res.headers.get("Content-Length")) || 79_575_750;
+  const total = Number(res.headers.get("Content-Length")) || zk.bytes || 45_000_000;
   const reader = res.clone().body.getReader();
   const out = new Uint8Array(total);
   let got = 0;
@@ -891,8 +904,15 @@ async function loadZkey(onProgress) {
     out.set(value, got); got += value.length;
     onProgress(got / total, fromCache);
   }
-  if (!fromCache && cache) cache.put("/zk/run.zkey", res).catch(() => {});
-  return (zkeyBytes = out.subarray(0, got));
+  if (!fromCache && cache) {
+    // one copy per registry key: drop an older key of the same registry (another ?v=) before keeping this one
+    const path = zk.zkey.split("?")[0];
+    for (const old of await cache.keys().catch(() => [])) if (new URL(old.url).pathname === path && !old.url.endsWith(zk.zkey)) cache.delete(old).catch(() => {});
+    cache.put(zk.zkey, res).catch(() => {});
+  }
+  const bytes = out.subarray(0, got);
+  zkeyBytes.set(zk.zkey, bytes);
+  return bytes;
 }
 
 async function proveDialog(id, gpxText, source, onProven) {
@@ -911,7 +931,11 @@ async function proveDialog(id, gpxText, source, onProven) {
   if (pts.length < 2) { $("pBody").innerHTML = `<div class="errbox">${t("That file has no track points with times. Export the GPX again from Strava (activity → ⋯ → Export GPX).")}</div>`; return; }
   const s = summarize(pts);
   const inWindow = pts[0].time >= c.t_start && pts[pts.length - 1].time <= c.t_end;
-  const { input, provable } = circuitInput(pts, { goal: MIN_RUN_M, tStart: c.t_start, tEnd: c.t_end, vmax10: c.vmax10, challenge: id });
+  // the circuit of the challenge's registry: v1 challenges (opened before the switch) keep run.circom; v2 ones prove
+  // run_v2.circom, whose `challenge` input is the id on chain (web/src/contracts.js)
+  const zk = zkOf(id), v2 = zk.reg.circuit === 2;
+  const terms_ = { goal: MIN_RUN_M, tStart: c.t_start, tEnd: c.t_end, vmax10: c.vmax10, challenge: chainId(id) };
+  const { input, provable } = v2 ? circuitInputV2(pts, { ...terms_, minHr: c.min_hr ?? 0 }) : circuitInput(pts, terms_);
   const pace = s.paceMinKm ? `${Math.floor(s.paceMinKm)}:${String(Math.round((s.paceMinKm % 1) * 60)).padStart(2, "0")}` : "–";
   const capped = provable < s.meters * 0.95;
   $("pBody").innerHTML = `<dl class="facts">
@@ -922,13 +946,25 @@ async function proveDialog(id, gpxText, source, onProven) {
     </dl>
     ${clipped ? `<div class="warnbox">${t("Only the part inside the challenge window counts ({from} to {to}).", { from: hm(c.t_start), to: hm(c.t_end) })}</div>` : ""}
     ${capped ? `<div class="warnbox">${t("Only {p} of {f} km counts. Stretches faster than the pace limit ({v} m/s) are capped, and long gaps between points count as a straight line.", { p: km(provable, 2), f: km(s.meters, 2), v: (c.vmax10 / 10).toLocaleString(locale, { minimumFractionDigits: 1 }) })}</div>` : ""}
-    ${!capped && provable < s.meters ? `<p class="privacy">${t("The proof counts whole metres per stretch between {n} points, so it is a little less than the file.", { n: 256 })}</p>` : ""}
+    ${!capped && provable < s.meters ? `<p class="privacy">${v2 ? t("The proof joins {n} points in straight lines and counts whole decimetres per stretch, so it is a little less than the file.", { n: N_V2 }) : t("The proof counts whole metres per stretch between {n} points, so it is a little less than the file.", { n: 256 })}</p>` : ""}
     ${(() => { const need = c.goal_m - c.proven_m; return need > provable && need <= s.meters ? `<div class="warnbox">${t("This run leaves {m} m to go: after it, any run of 1 km or more finishes the goal.", { m: Math.ceil(need - provable) })}</div>` : ""; })()}
     <p class="privacy">${t("Read on this device. Only the proof and a commitment are sent; the route stays here.")}</p>`;
   if (!inWindow) { $("pResult").innerHTML = `<div class="errbox">${t("This run is outside the challenge window ({from} to {to}). Only runs after you created the challenge count.", { from: day(c.t_start), to: day(c.t_end) })}</div>`; return; }
   if (provable < MIN_RUN_M) { $("pResult").innerHTML = `<div class="errbox">${t("A run must prove at least 1 km.")}</div>`; return; }
   // a "single run" bounty: a shorter run would only add up (the server refuses it too, see server/bounties.mjs)
   if (c.bounty?.mode === "single" && provable < c.goal_m) { $("pResult").innerHTML = `<div class="errbox">${t("This bounty counts one run of {km} km; this one proves {p} km. Upload the whole run.", { km: km(c.goal_m), p: km(provable, 2) })}</div>`; return; }
+  // v2: say it before proving, instead of letting the proof (heart rate) or the contract (#6, overlap) fail
+  if (v2 && c.min_hr && averageHr(pts) < c.min_hr) {
+    const avg = averageHr(pts);
+    $("pResult").innerHTML = `<div class="errbox">${t("This challenge asks for an average heart rate of at least {hr} bpm per run; this file averages {avg} bpm{none}.", { hr: c.min_hr, avg, none: avg ? "" : t(" (it has no heart rate)") })}</div>`;
+    return;
+  }
+  if (v2) {
+    const span = { startMin: Math.floor(Number(input.t[0]) / 60), endMin: Math.ceil(Number(input.t[Number(input.n) - 1]) / 60) };
+    const spans = await api(`/api/spans?id=${id}`).catch(() => []);
+    const hit = spans.find((x) => span.startMin < x.end_min && x.start_min < span.endMin);
+    if (hit) { $("pResult").innerHTML = `<div class="errbox">${t("This run overlaps in time with a run already counted for this challenge ({from}–{to}). The same hours count once.", { from: hm(hit.start_min * 60), to: hm(hit.end_min * 60) })}</div>`; return; }
+  }
   go.hidden = false;
   go.textContent = t("Prove {km} km", { km: km(provable, 2) });
   go.onclick = async (e) => {
@@ -940,17 +976,18 @@ async function proveDialog(id, gpxText, source, onProven) {
     const bar = $("pBar");
     try {
       $("pBarWrap").hidden = false;
-      const zkey = await loadZkey((f, cached) => { bar.style.width = `${Math.round(f * 100)}%`; $("pKey").textContent = cached ? t("from this browser's cache") : t("downloading 80 MB… {p}%", { p: Math.round(f * 100) }); });
+      const mb = Math.round((zk.bytes ?? (v2 ? 44_566_276 : 79_575_750)) / 1e6);
+      const zkey = await loadZkey(zk, (f, cached) => { bar.style.width = `${Math.round(f * 100)}%`; $("pKey").textContent = cached ? t("from this browser's cache") : t("downloading {mb} MB… {p}%", { mb, p: Math.round(f * 100) }); });
       $("pBarWrap").hidden = true; $("pKey").textContent = t("ready");
       step("pSteps", "key", "done"); cur = "prove"; step("pSteps", "prove", "now");
       const t0 = performance.now();
       const tick = setInterval(() => ($("pProve").textContent = t("in your browser… {s} s", { s: ((performance.now() - t0) / 1000).toFixed(0) })), 500);
       await new Promise((r) => setTimeout(r, 60));
       let res;
-      try { res = await window.snarkjs.groth16.fullProve(input, "/zk/run.wasm", { type: "mem", data: zkey }); } finally { clearInterval(tick); }
+      try { res = await window.snarkjs.groth16.fullProve(input, zk.wasm, { type: "mem", data: zkey }); } finally { clearInterval(tick); }
       $("pProve").textContent = t("done in {s} s", { s: ((performance.now() - t0) / 1000).toFixed(1) });
       step("pSteps", "prove", "done"); cur = "chain"; step("pSteps", "chain", "now");
-      const pub = encodePublic(res.publicSignals);
+      const pub = v2 ? encodePublicV2(res.publicSignals) : encodePublic(res.publicSignals);
       const r = await api("/api/runs", { id, public: pub, proof: encodeProof(res.proof) });
       step("pSteps", "chain", "done");
       onProven?.();

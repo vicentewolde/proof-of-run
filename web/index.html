@@ -286,7 +286,7 @@
           <input id="pool" placeholder="Club pool: a contact, name*domain or G address" hidden aria-label="Club pool address">
         </div>
         <details>
-          <summary>Advanced: witness and pace limit</summary>
+          <summary>Advanced: witness, pace limit and heart rate</summary>
           <label>Witness: who sends a missed stake to its destination<input id="witness" placeholder="G…"></label>
           <p class="hint">Pick a witness from your contacts, or type a name, a name*domain (Stellar federation) or a G address. <button type="button" class="btn link inline-link" data-contacts="1">My contacts</button></p>
           <label>Fastest allowed pace
@@ -297,6 +297,11 @@
             </select>
           </label>
           <p class="hint">Distance covered faster than this (a car, a bike) is capped, so it adds nothing.</p>
+          <label class="check" id="hrCheck"><input type="checkbox" id="hrOn"><span>Minimum heart rate (optional)</span></label>
+          <label id="hrField" hidden>Average heart rate of each run, at least (bpm)
+            <input id="minHr" type="number" min="60" max="220" step="1" value="120" inputmode="numeric" aria-label="Minimum average heart rate, bpm">
+          </label>
+          <p class="hint" id="hrHint">Off by default. When on, a run only counts if its file has a heart rate and its average reaches this number. The check happens inside the zero-knowledge proof on your device: your heart rate is never sent. A car ride, or a file without a watch's heart rate, cannot meet it. It trusts the file, so it stops a casual cheat, not an edited one.</p>
         </details>
         <div class="summary" id="summary"></div>
         <button class="btn primary wide" id="go">Stake and start</button>
@@ -377,10 +382,10 @@
     <section class="explain">
       <details>
         <summary>How the proof works</summary>
-        <p>Your browser reads the GPX and builds a Groth16 proof (circom, 77k constraints) that the run covered <i>N</i> metres
+        <p>Your browser reads the GPX and builds a Groth16 proof (circom, 56k constraints, 256 GPS points) that the run covered <i>N</i> metres
           inside the challenge window without going faster than the pace limit. A Soroban contract verifies it with Stellar's
-          BN254 host functions and refuses the same run twice. Only the proof and a commitment leave your device.</p>
-        <p class="hint">The first proof downloads an 80 MB proving key (kept in the browser cache after that). Use Wi-Fi.</p>
+          BN254 host functions and refuses the same run twice, or two files of the same hours. Only the proof and a commitment leave your device.</p>
+        <p class="hint">The first proof downloads a 45 MB proving key (kept in the browser cache after that). Use Wi-Fi.</p>
       </details>
     </section>
   </main>
@@ -426,7 +431,7 @@
       <div id="pBody"></div>
       <ol class="stepper compact" id="pSteps" hidden>
         <li data-s="read"><b>Read the route on this device</b></li>
-        <li data-s="key"><b>Proving key</b><span id="pKey">80 MB, once</span></li>
+        <li data-s="key"><b>Proving key</b><span id="pKey">45 MB, once</span></li>
         <li data-s="prove"><b>Make the proof</b><span id="pProve">in your browser</span></li>
         <li data-s="chain"><b>Verify on Stellar</b><span>Soroban run registry</span></li>
       </ol>

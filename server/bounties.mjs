@@ -31,7 +31,7 @@ import { join } from "node:path";
 import { nativeToScVal, scValToNative, xdr } from "@stellar/stellar-sdk";
 import { bountyEscrow, call, dispute, getEscrow, HORIZON, parseBounty, resolve, USDC } from "../escrow/tw.mjs";
 import { judgeKey } from "../escrow/judge.mjs";
-import { readChallenge, REGISTRY, server as rpcServer } from "../web/src/registry.js";
+import { chainId, readChallenge, registryOf, server as rpcServer } from "../web/src/registry.js";
 import { paceLimit, TT_LEAD, TT_MARGIN } from "../web/src/goals.js";
 import { approverKey } from "./sponsors.mjs";
 import { eventById } from "./events.mjs";
@@ -72,8 +72,9 @@ export const singleOk = (b, p, c) => c.runs === 1 || (p.best_m ?? 0) >= b.goal_m
 /** The largest single proof on a challenge, from the registry's RunProven events (testnet RPC keeps about a week). */
 export async function bestRunFromEvents(challengeId, rpc = rpcServer) {
   const latest = (await rpc.getLatestLedger()).sequence;
-  const topics = [[xdr.ScVal.scvSymbol("run_proven").toXDR("base64"), nativeToScVal(BigInt(challengeId), { type: "u64" }).toXDR("base64")]];
-  const filters = [{ type: "contract", contractIds: [REGISTRY], topics }];
+  // the event is in the challenge's own registry, keyed by its id on chain (web/src/contracts.js)
+  const topics = [[xdr.ScVal.scvSymbol("run_proven").toXDR("base64"), nativeToScVal(BigInt(chainId(challengeId)), { type: "u64" }).toXDR("base64")]];
+  const filters = [{ type: "contract", contractIds: [registryOf(challengeId).contract], topics }];
   for (const back of [100_000, 17_000]) { // about 6 days, then about 1 day if the node keeps less
     try {
       // the node scans a slice of ledgers per call: follow the cursor until it stops moving

@@ -63,7 +63,7 @@ export function normalizeSummary(input, nowSec = Math.floor(Date.now() / 1000)) 
  * @param {typeof Error} o.Bad  the server's 400 error; anything else is reported as "upstream error"
  * @param {(e: Error) => string} o.explain  turns a Soroban/Trustless Work error into a readable line
  */
-export function agentRoutes({ api, publicUrl, registry, usdcIssuer, judge, stamps, Bad, explain = (e) => e.message }) {
+export function agentRoutes({ api, publicUrl, registry, registries = [], usdcIssuer, judge, stamps, Bad, explain = (e) => e.message }) {
   const q = (o) => new URLSearchParams(Object.entries(o).map(([k, v]) => [k, String(v)]));
   const toolError = (msg) => Object.assign(new Error(msg), { tool: true });
   const callRoute = async (key, b, qs) => {
@@ -210,7 +210,8 @@ export function agentRoutes({ api, publicUrl, registry, usdcIssuer, judge, stamp
       description: "Stake USDC on a running goal and prove every run with a zero-knowledge proof on Stellar. The route never leaves the runner's phone; the chain only learns km. Met: the stake comes back. Missed: it goes to a cause or the club pool. Friends and brands can sponsor per km for a cause.",
       url: publicUrl,
       network: { name: "testnet", passphrase: PASSPHRASE, rpc: "https://soroban-testnet.stellar.org", horizon: "https://horizon-testnet.stellar.org" },
-      contracts: { registry: registry, stamps: stamps() ?? null, escrow: "Trustless Work single-release escrows, one per challenge / pledge", usdc: { code: "USDC", issuer: usdcIssuer } },
+      // registry: where new challenges open; registries: every one the app reads (a challenge id is base + its id on chain)
+      contracts: { registry: registry, registries: registries.map((r) => ({ key: r.key, contract: r.contract, circuit: r.circuit, idBase: r.base })), stamps: stamps() ?? null, escrow: "Trustless Work single-release escrows, one per challenge / pledge", usdc: { code: "USDC", issuer: usdcIssuer } },
       judge: judge(),
       signing: {
         rule: "Agents never hold keys. Every write returns an UNSIGNED transaction (base64 XDR) that the human signs in their own wallet; this server never signs for a user.",

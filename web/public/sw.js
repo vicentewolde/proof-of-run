@@ -4,16 +4,17 @@
 //   /assets/*  (Vite's hashed files)                                                               → cache first
 //   pages (/, /c/<id>, /p/<G…>, /e/<id>, /d/<id>, /b/<id>, /r, /empresas)                           → stale-while-revalidate,
 //                                                                                                    offline.html when nothing is cached
-//   /zk/run.zkey                                                                                   → the copy main.js keeps in
-//                                                                                                    "run-or-pay-zk-v1" (never stored twice)
+//   /zk/run.zkey (registry v1), /zk/<key>/run.zkey?v=<sha> (v2)                                    → the copy main.js keeps in
+//                                                                                                    "run-or-pay-zk-v1" / "-v2" (never stored twice)
 //   /zk/* (wasm, snarkjs, vkey)                                                                    → network first, cached copy offline
 //   manifest, icons, offline page                                                                  → stale-while-revalidate
 //
 // Bump VERSION when this file's rules change: activate deletes every older "rop-*" cache (never the proving key's).
-const VERSION = "v1";
+const VERSION = "v2";
 const SHELL = `rop-shell-${VERSION}`; // offline page, manifest, icons, the app's pages
 const ASSETS = `rop-assets-${VERSION}`; // hashed /assets/* files
-const ZK = "run-or-pay-zk-v1"; // shared with web/src/main.js loadZkey(): the 80 MB proving key lives only here
+const ZK = "run-or-pay-zk-v1"; // shared with web/src/main.js loadZkey(): v1's 80 MB proving key lives only here
+const ZK2 = "run-or-pay-zk-v2"; // the same for the v2 keys (45 MB), stored under their ?v=<sha> URL
 const OFFLINE = "/offline.html";
 const PRECACHE = [OFFLINE, "/manifest.webmanifest", "/icons/icon-192.png", "/icons/icon-512.png", "/icons/maskable-512.png", "/icons/icon.svg"];
 const MAX_PAGES = 40, MAX_ASSETS = 120; // pages are per challenge / passport / event, so keep the cache bounded
@@ -39,7 +40,7 @@ self.addEventListener("install", (e) => {
 
 self.addEventListener("activate", (e) => {
   e.waitUntil((async () => {
-    const keep = new Set([SHELL, ASSETS, ZK]);
+    const keep = new Set([SHELL, ASSETS, ZK, ZK2]);
     for (const k of await caches.keys()) if (k.startsWith("rop-") && !keep.has(k)) await caches.delete(k);
     if (self.registration.navigationPreload) await self.registration.navigationPreload.enable().catch(() => {});
     await self.clients.claim();
@@ -53,16 +54,17 @@ self.addEventListener("fetch", (e) => {
   if (url.origin !== self.location.origin) return; // wallet, Horizon, Soroban RPC, Strava, fonts: the browser's own rules
   const p = url.pathname;
   if (p.startsWith("/api/") || p === "/api" || p.startsWith("/.well-known/") || p === "/sw.js") return; // network only
-  if (p === "/zk/run.zkey") return e.respondWith(zkey(req));
-  if (p.startsWith("/zk/")) return e.respondWith(networkFirst(req, ZK));
+  if (p === "/zk/run.zkey") return e.respondWith(zkey(req, ZK, "/zk/run.zkey"));
+  if (/^\/zk\/[a-z0-9]+\/run\.zkey$/.test(p)) return e.respondWith(zkey(req, ZK2, url.pathname + url.search));
+  if (p.startsWith("/zk/")) return e.respondWith(networkFirst(req, /^\/zk\/[a-z0-9]+\//.test(p) ? ZK2 : ZK));
   if (p.startsWith("/assets/")) return e.respondWith(cacheFirst(req));
   if (req.mode === "navigate" || (req.headers.get("accept") ?? "").includes("text/html")) return e.respondWith(page(e));
   e.respondWith(staleWhileRevalidate(req, SHELL, e));
 });
 
-/** The proving key: main.js stores it in the ZK cache after its first download; serve that copy, never store a second. */
-async function zkey(req) {
-  const hit = await caches.open(ZK).then((c) => c.match("/zk/run.zkey")).catch(() => null);
+/** A proving key: main.js stores it in its ZK cache after the first download; serve that copy, never store a second. */
+async function zkey(req, name, key) {
+  const hit = await caches.open(name).then((c) => c.match(key)).catch(() => null);
   return hit ?? fetch(req);
 }
 

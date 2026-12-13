@@ -4,12 +4,14 @@
 //
 //   PORT=8787 node server/server.mjs        (NO_JUDGE=1 for a test server that never touches escrows)
 import { createServer } from "node:http";
+import { createHash } from "node:crypto";
 import { createReadStream, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
 import { StrKey } from "@stellar/stellar-sdk";
 import { call, challengeEscrow, getEscrow, parseTerms, USDC } from "../escrow/tw.mjs";
 import { decide, judge, judgeKey } from "../escrow/judge.mjs";
-import { explain, readChallenge, REGISTRY, send, submitTx } from "../web/src/registry.js";
+import { chainId, explain, readChallenge, readSpans, REGISTRIES, REGISTRY, registryOf, send, submitTx } from "../web/src/registry.js";
+import { currentRegistry } from "../web/src/contracts.js";
 import { passport } from "./passport.mjs";
 import { mintStamp, stampsContract } from "./stamps.mjs";
 import { checkinSoon, eventFor, eventRoutes, serveEventPage } from "./events.mjs";
@@ -67,11 +69,28 @@ const db = existsSync(DB) ? JSON.parse(readFileSync(DB, "utf8")) : { challenges:
 const save = () => writeFileSync(DB, JSON.stringify(db, null, 1));
 
 const STATIC = [
+  // registry v1 (circuits/run.circom), for the challenges opened before the switch
   ["/zk/run.wasm", join(ROOT, "circuits/build/run_js/run.wasm")],
   ["/zk/run.zkey", join(ROOT, "circuits/build/run.zkey")],
   ["/zk/vkey.json", join(ROOT, "circuits/build/vkey.json")],
   ["/zk/snarkjs.min.js", join(ROOT, "circuits/node_modules/snarkjs/build/snarkjs.min.js")],
 ];
+// every v2 registry (circuits/run_v2.circom): /zk/<key>/run.wasm, /zk/<key>/run.zkey (that registry's own proving key,
+// web/src/contracts.js) and /zk/<key>/vkey.json. The browser asks for the key as run.zkey?v=<sha256 prefix>, so a
+// phone never proves with a cached key that another registry's verifying key would refuse.
+const ZK = {};
+for (const r of REGISTRIES.filter((x) => x.circuit === 2)) {
+  const files = { wasm: join(ROOT, "circuits/build_v2/run_v2_js/run_v2.wasm"), zkey: join(ROOT, "circuits/build_v2", r.zkey), vkey: join(ROOT, "circuits/build_v2", r.vkey) };
+  STATIC.push([`/zk/${r.key}/run.wasm`, files.wasm], [`/zk/${r.key}/run.zkey`, files.zkey], [`/zk/${r.key}/vkey.json`, files.vkey]);
+  let sha = null, bytes = null;
+  if (existsSync(files.zkey)) { sha = createHash("sha256").update(readFileSync(files.zkey)).digest("hex"); bytes = statSync(files.zkey).size; }
+  else console.error(`registry ${r.key}: proving key ${files.zkey} is missing, its challenges cannot be proven in the browser`);
+  ZK[r.key] = { wasm: `/zk/${r.key}/run.wasm`, zkey: `/zk/${r.key}/run.zkey?v=${sha?.slice(0, 16) ?? "missing"}`, sha256: sha, bytes };
+}
+const V1_ZKEY = join(ROOT, "circuits/build/run.zkey");
+const zkFor = (r) => (r.circuit === 2 ? ZK[r.key] : { wasm: "/zk/run.wasm", zkey: "/zk/run.zkey", bytes: existsSync(V1_ZKEY) ? statSync(V1_ZKEY).size : null });
+/** The registries for the browser: contract, circuit, id range and prover files. */
+const registriesInfo = () => REGISTRIES.map((r) => ({ key: r.key, contract: r.contract, circuit: r.circuit, base: r.base, current: r.key === currentRegistry().key, zk: zkFor(r) }));
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".wasm": "application/wasm", ".svg": "image/svg+xml", ".png": "image/png", ".gpx": "application/gpx+xml", ".webmanifest": "application/manifest+json", ".ico": "image/x-icon", ".woff2": "font/woff2" };
 
 class Bad extends Error {}
@@ -117,7 +136,7 @@ async function viewFresh(id) {
 let recent = null;
 const api = {
   "GET /api/config": async () => ({
-    registry: REGISTRY, judge: judgeKey().publicKey(), witness: WITNESS, causes: CAUSES, usdc: { code: "USDC", issuer: USDC.getIssuer() }, maxStake: MAX_STAKE, strava: Boolean(STRAVA.id && STRAVA.secret),
+    registry: REGISTRY, registries: registriesInfo(), judge: judgeKey().publicKey(), witness: WITNESS, causes: CAUSES, usdc: { code: "USDC", issuer: USDC.getIssuer() }, maxStake: MAX_STAKE, strava: Boolean(STRAVA.id && STRAVA.secret),
   }),
 
   /** Step 1: the escrow for a new challenge, unsigned (the runner signs; it stakes nothing yet). */
@@ -129,6 +148,9 @@ const api = {
     need(terms.goal_m >= 1000 && terms.goal_m <= 1_000_000 && terms.t_end > terms.t_start && terms.vmax10 > 0 && terms.vmax10 <= 255, "terms out of range");
     // short windows are fine (a time trial, an early-bird slot), but not under 10 minutes
     need(terms.t_end - terms.t_start >= 600, "the challenge window must be at least 10 minutes");
+    // optional average heart-rate floor per run (registry v2 only; 0 or absent = off)
+    need(terms.min_hr == null || (Number.isInteger(terms.min_hr) && terms.min_hr >= 0 && terms.min_hr <= 220), "min_hr must be between 0 and 220 bpm");
+    need(!terms.min_hr || currentRegistry().circuit === 2, "this registry has no heart-rate floor");
     need(sport == null || SPORTS[sport], "sport must be run, walk or bike");
     need(Number(amount) > 0 && Number(amount) <= MAX_STAKE, `stake must be between 0 and ${MAX_STAKE} USDC`);
     need(destination && isG(destination.address) && ["cause", "pool"].includes(destination.kind), "choose where the stake goes if you fail");
@@ -162,7 +184,7 @@ const api = {
     const e = await getEscrow(c.escrow);
     need(e && e.roles?.receiver === c.runner, "the challenge's escrow does not pay its runner");
     const t = parseTerms(e.engagementId);
-    need(t && t.goal_m === c.goal_m && t.t_start === c.t_start && t.t_end === c.t_end && t.vmax10 === c.vmax10, "the challenge does not match its escrow's terms");
+    need(t && t.goal_m === c.goal_m && t.t_start === c.t_start && t.t_end === c.t_end && t.vmax10 === c.vmax10 && (t.min_hr ?? 0) === (c.min_hr ?? 0), "the challenge does not match its escrow's terms");
     need(destination && isG(destination.address), "destination required");
     // optional: the sport (labels and the Strava filter) and the goal type, checked against the on-chain window
     need(sport == null || SPORTS[sport], "sport must be run, walk or bike");
@@ -205,12 +227,18 @@ const api = {
   },
 
   "GET /api/challenge": async (_b, q) => view(Number(q.get("id"))),
+  /** The time spans [start_min, end_min) of the runs counted for a v2 challenge, so the app can warn about an overlap
+   *  before proving ([] for v1, which does not keep them). */
+  "GET /api/spans": async (_b, q) => { const id = Number(q.get("id")); need(Number.isInteger(id) && id > 0, "id required"); return readSpans(id, judgeKey().publicKey()); },
 
   /** A run proof: the server pays the fee and submits it (the registry checks the proof, not the sender). */
   "POST /api/runs": async ({ id, public: pub, proof }) => {
     need(Number.isInteger(id) && pub && proof, "id, public and proof required");
     need(/^[0-9a-f]{64}$/.test(pub.commit) && Number.isInteger(pub.meters) && ["a", "b", "c"].every((k) => /^[0-9a-f]+$/.test(proof[k] ?? "")), "malformed proof");
-    need(pub.challenge === id, "this proof was made for another challenge");
+    // v2 proofs carry the run's span in unix minutes; the registry refuses one that overlaps a counted run
+    if (registryOf(id).circuit === 2) need(Number.isInteger(pub.startMin) && Number.isInteger(pub.endMin) && pub.endMin > pub.startMin, "malformed proof: the run's span is missing");
+    // the circuit's `challenge` input is the id on chain (app id minus its registry's base, web/src/contracts.js)
+    need(pub.challenge === chainId(id), "this proof was made for another challenge");
     const single = runProblem(id, pub.meters); // a "single run" bounty: a shorter run would only add up
     need(!single, single);
     const kp = judgeKey();
@@ -281,7 +309,7 @@ Object.assign(api, tix.api);
 startTelegram({ api, db, view, env, dataDir: DATA, publicUrl: PUBLIC_URL, need, isG, noJudge: NO_JUDGE });
 // AI agents (AgentPey, MCP clients): manifest at /.well-known/run-or-pay.json and /api/agent, MCP at /api/mcp;
 // read-only tools plus prepare_sponsor, which returns an unsigned transaction (server/agent.mjs)
-const agent = agentRoutes({ api, publicUrl: PUBLIC_URL, registry: REGISTRY, usdcIssuer: USDC.getIssuer(), judge: () => judgeKey().publicKey(), stamps: stampsContract, Bad, explain });
+const agent = agentRoutes({ api, publicUrl: PUBLIC_URL, registry: REGISTRY, registries: REGISTRIES, usdcIssuer: USDC.getIssuer(), judge: () => judgeKey().publicKey(), stamps: stampsContract, Bad, explain });
 // the open trusted-setup ceremony for the v2 proving key: /ceremonia and /api/ceremony* (server/ceremony.mjs)
 const cer = ceremonyRoutes({ dataDir: DATA, root: ROOT, admin: () => process.env.CEREMONY_ADMIN || env.CEREMONY_ADMIN });
 
@@ -363,7 +391,7 @@ async function servePage(res, id) {
   const v = await shareView(id);
   const { title, tags } = shareMeta(id, v);
   // the page draws this cached challenge at once, then keeps it fresh from /api/challenge
-  const boot = JSON.stringify({ id, registry: REGISTRY, causes: CAUSES, challenge: v }).replace(/</g, "\\u003c");
+  const boot = JSON.stringify({ id, registry: registryOf(id).contract, causes: CAUSES, challenge: v }).replace(/</g, "\\u003c");
   const html = readFileSync(file, "utf8")
     .replace(/<title>[^<]*<\/title>/, () => `<title>${escHtml(title)}</title>`)
     .replace(/<meta (?:property="og:[^"]*"|name="(?:description|twitter:[^"]*)") content="[^"]*">\s*/g, "")
@@ -434,4 +462,4 @@ createServer(async (req, res) => {
   if (file.startsWith(dist) && serveFile(res, file)) return;
   if (serveFile(res, join(dist, "index.html"))) return;
   res.writeHead(404).end("not found");
-}).listen(PORT, () => console.log(`Run or Pay on http://localhost:${PORT} (registry ${REGISTRY}, judge ${judgeKey().publicKey()})`));
+}).listen(PORT, () => console.log(`Run or Pay on http://localhost:${PORT} (new challenges: registry ${currentRegistry().key} ${REGISTRY}; also reads ${REGISTRIES.filter((r) => r !== currentRegistry()).map((r) => `${r.key} ${r.contract}`).join(", ")}; judge ${judgeKey().publicKey()})`));
