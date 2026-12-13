@@ -170,6 +170,9 @@ const STATIC = {
   "@Challenge type": "Tipo de desafío",
   "Same distance, deadline and stake for both. Whoever misses pays the other. After you sign you get an invite link to send.":
     "Misma distancia, plazo y apuesta para los dos. El que no cumpla le paga al otro. Después de firmar recibes un link de invitación para mandar.",
+  // the installable app (web/src/pwa.js)
+  "Install app": "Instalar app",
+  "@Install Run or Pay on this phone": "Instalar Run or Pay en este teléfono",
 };
 
 /** English → Spanish for text built in main.js. `{name}` placeholders are filled from vars. */
@@ -508,6 +511,12 @@ const DYN = {
   "Duel page ↗": "Página del duelo ↗",
   // brand bounties (web/src/bounty-app.js has the card's own strings)
   "<b>Goal met!</b> {name} pays the finishers in order when the window closes.": "<b>¡Meta cumplida!</b> {name} paga a quienes terminaron, en orden, al cerrar la ventana.",
+  // the installable app and the share sheet (web/src/pwa.js)
+  "Share": "Compartir",
+  "Public page ↗": "Página pública ↗",
+  "Run or Pay is on your home screen.": "Run or Pay ya está en tu pantalla de inicio.",
+  "To install it on iPhone: tap Share (the square with the arrow) → Add to Home Screen.":
+    "Para instalarla en iPhone: toca Compartir (el cuadrado con la flecha) → Agregar a pantalla de inicio.",
 };
 
 export function t(key, vars = {}) {

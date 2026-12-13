@@ -6,6 +6,8 @@ import "./share.css";
 import "./duel.css";
 import { getAddress, isAllowed, isConnected, requestAccess, getNetwork, signTransaction } from "@stellar/varial-sdk";
 import { NETWORK, explain, openTx, send, server } from "./registry.js";
+import { registerSW, shareLink } from "./pwa.js";
+registerSW();
 
 const EXPERT = "https://stellar.expert/explorer/testnet";
 const HORIZON = "https://horizon-testnet.stellar.org";
@@ -33,7 +35,7 @@ const T = {
     soloMet: (w) => `Nadie aceptó. ${w} cumplió y recuperó su apuesta.`, soloMissed: (c) => `Nadie aceptó y el retador no cumplió: su apuesta va a ${c}.`,
     pendingSettle: "El juez liquida las apuestas en un minuto.",
     went: { back: "volvió a su dueño", rival: "pasó al rival", cause: "fue a la causa" },
-    copy: "Copiar invitación", copied: "¡Link copiado!", copyFail: "No se pudo copiar: ", whatsapp: "WhatsApp",
+    copy: "Copiar invitación", share: "Compartir invitación", copied: "¡Link copiado!", copyFail: "No se pudo copiar: ", whatsapp: "WhatsApp",
     invite: (km, s, d) => `Te desafío: ${km} km ${d}, ${s} USDC cada uno. El que no cumpla le paga al otro.`,
     shareTitle: "Manda el desafío", shareView: "Comparte el duelo",
     noWallet: "Varial no está instalada en este navegador. Instálala desde varialwallet.com, pásala a Testnet y vuelve.",
@@ -63,7 +65,7 @@ const T = {
     soloMet: (w) => `Nobody accepted. ${w} made it and got the stake back.`, soloMissed: (c) => `Nobody accepted and the challenger missed: the stake goes to ${c}.`,
     pendingSettle: "The judge settles the stakes within a minute.",
     went: { back: "went back to its owner", rival: "went to the rival", cause: "went to the cause" },
-    copy: "Copy invite", copied: "Link copied!", copyFail: "Could not copy: ", whatsapp: "WhatsApp",
+    copy: "Copy invite", share: "Share invite", copied: "Link copied!", copyFail: "Could not copy: ", whatsapp: "WhatsApp",
     invite: (km, s, d) => `I challenge you: ${km} km ${d}, ${s} USDC each. Whoever misses pays the other.`,
     shareTitle: "Send the challenge", shareView: "Share the duel",
     noWallet: "Varial is not installed in this browser. Install it from varialwallet.com, switch it to Testnet, and come back.",
@@ -207,19 +209,11 @@ function message(title, text) {
     <section class="sh-cta"><div class="sh-cta-btns"><a class="btn primary big" href="/">${esc(t.openApp)}</a></div></section>`;
 }
 
-async function copyText(s) {
-  try { await navigator.clipboard.writeText(s); return; } catch { /* fall back below */ }
-  const ta = document.createElement("textarea");
-  ta.value = s; ta.setAttribute("readonly", ""); ta.style.cssText = "position:fixed;top:-1000px;opacity:0";
-  document.body.append(ta); ta.select();
-  const ok = document.execCommand("copy");
-  ta.remove();
-  if (!ok) throw new Error(s);
-}
 function wire() {
   const cb = $("copyBtn");
+  if (cb && navigator.share) cb.textContent = t.copy = t.share; // phones: the share sheet; elsewhere: copy
   cb?.addEventListener("click", async () => {
-    try { await copyText(inviteUrl()); cb.textContent = t.copied; cb.classList.add("done"); }
+    try { if ((await shareLink(inviteUrl(), document.title)) !== "copied") return; cb.textContent = t.copied; cb.classList.add("done"); }
     catch (e) { cb.textContent = t.copyFail + e.message; }
     setTimeout(() => { cb.textContent = t.copy; cb.classList.remove("done"); }, 2200);
   });

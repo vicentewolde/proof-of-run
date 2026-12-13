@@ -1,10 +1,12 @@
 // The public ranking page (/r): runners ranked by km proven, with goals met and streak. ?period=week|month|all,
 // ?event=<id> ranks one event's attendees (a club's run). A connected wallet sees its own row marked.
 import "./style.css";
+import { registerSW } from "./pwa.js";
 import "./share.css";
 import { getAddress, isAllowed, isConnected } from "@stellar/varial-sdk";
 import { lang } from "./i18n.js";
 import { fetchRanking, periodTabs, rankTable, rt } from "./ranking-view.js";
+registerSW();
 
 const P = {
   es: { kicker: "Run or Pay · testnet", title: "Ranking", sub: (p) => `Corredores por km probados · ${p}`, event: (n) => `Evento: ${n}`, all: "Ver el ranking general", foot: "Run or Pay · Build Your Bridge · solo testnet", source: "Código ↗", app: "Abrir Run or Pay", brands: "Para marcas: crear recompensa →" },

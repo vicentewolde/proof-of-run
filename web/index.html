@@ -6,6 +6,12 @@
   <title>Run or Pay</title>
   <meta name="description" content="Put money on your running goal. Prove every run with zero knowledge on Stellar. Your route never leaves your device.">
   <meta name="theme-color" content="#050810">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Run or Pay">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta property="og:title" content="Run or Pay">
   <meta property="og:description" content="Stake USDC on your running goal. Prove each run with a zero-knowledge proof on Stellar.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -22,6 +28,7 @@
       </span>Run or Pay</a>
       <div class="top-right">
         <span class="net" title="Everything runs on Stellar testnet with test USDC">Testnet</span>
+        <button id="installBtn" class="lang install" hidden title="Install Run or Pay on this phone"><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M8 2v8m-3.5-3.5L8 10l3.5-3.5M3 13.5h10" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Install app</span></button>
         <button id="langBtn" class="lang" aria-label="Language / Idioma">ES</button>
         <button id="connect" class="btn dark">Connect wallet</button>
         <button id="who" class="who" hidden aria-label="Your wallet"><span class="dot"></span><span id="whoAddr"></span><span class="who-bal" id="whoBal"></span></button>

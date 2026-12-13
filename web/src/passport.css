@@ -45,7 +45,7 @@
     repeating-linear-gradient(115deg, rgb(57 255 20 / .022) 0 1px, transparent 1px 7px),
     radial-gradient(ellipse at 50% 0%, rgb(57 255 20 / .06), transparent 60%),
     var(--paper); }
-.pp-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 26px 14px; }
+.pp-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 26px 14px; overflow-x: clip; overflow-clip-margin: 8px; }
 @media (min-width: 560px) { .pp-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (min-width: 900px) {
   .pp-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); column-gap: 30px; }

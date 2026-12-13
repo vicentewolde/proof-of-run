@@ -3,7 +3,9 @@
 // built on pieces that exist (events with pools, sponsors per km, stamps, the passport, the agent API); what does not
 // exist yet is said plainly, and prices are left as placeholders.
 import "./style.css";
+import { registerSW } from "./pwa.js";
 import "./orgs.css";
+registerSW();
 
 const EMAIL = "vicentewolde@gmail.com";
 

@@ -5,11 +5,13 @@
 // window and the escrow string "bounty:<id>" (no stake). The runner proves runs in the app as usual.
 // /b/new: three Varial signatures for the brand: the Trustless Work escrow, the deposit (reward × runners), publish.
 import "./style.css";
+import { registerSW } from "./pwa.js";
 import "./share.css";
 import "./event.css";
 import "./bounty.css";
 import { getAddress, isAllowed, isConnected, requestAccess, getNetwork, signTransaction } from "@stellar/varial-sdk";
 import { NETWORK, explain, openTx, send, server } from "./registry.js";
+registerSW();
 
 const EXPERT = "https://stellar.expert/explorer/testnet";
 

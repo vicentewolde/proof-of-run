@@ -3,6 +3,7 @@
 // itself is duel.js. Strings go through t() (i18n.js DYN).
 import "./duel.css";
 import { t, locale } from "./i18n.js";
+import { shareLabel, shareLink } from "./pwa.js";
 import { openTx, send } from "./registry.js";
 
 const $ = (id) => document.getElementById(id);
@@ -75,13 +76,13 @@ export async function createDuel({ me, api, sign, terms, amount, cause, usdc, to
     step("open", "done");
     $("fDone").innerHTML = `<div class="win du-made"><span class="num acc">${t("Now send it.")}</span>
       <p>${t("Your side of the duel is live (challenge #{id}). Send the invite: your friend accepts with Varial and stakes the same.", { id: challengeId })}</p>
-      <div class="ev-link"><input readonly value="${esc(duelUrl(d))}" aria-label="${esc(t("Invite link"))}" onclick="this.select()"><button type="button" class="btn dark" data-copy="${esc(duelUrl(d))}">${t("Copy")}</button></div>
+      <div class="ev-link"><input readonly value="${esc(duelUrl(d))}" aria-label="${esc(t("Invite link"))}" onclick="this.select()"><button type="button" class="btn dark" data-copy="${esc(duelUrl(d))}">${shareLabel(t)}</button></div>
       <div class="row"><a class="btn wa" href="${esc(waLink(d))}" target="_blank" rel="noopener">${t("Share on WhatsApp")}</a><a class="btn link" href="${esc(duelUrl(d))}" target="_blank" rel="noopener">${t("Open the duel page ↗")}</a></div></div>`;
     $("fDone").hidden = false;
     $("fDone").onclick = async (e) => {
       const b = e.target.closest("button[data-copy]");
       if (!b) return;
-      try { await navigator.clipboard.writeText(b.dataset.copy); b.textContent = t("Link copied!"); } catch { toast(b.dataset.copy, "", 10000); }
+      try { if ((await shareLink(b.dataset.copy)) === "copied") b.textContent = t("Link copied!"); } catch { toast(b.dataset.copy, "", 10000); }
     };
     await done();
   } catch (e) {

@@ -3,8 +3,10 @@
 // it fresh from /api/challenge. Only the "¿Cumplirá?" (bets) and "Sponsor this run" panels use a wallet: Varial and the
 // Stellar SDK are loaded on demand, when a visitor bets, sponsors or asks for test USDC.
 import "./style.css";
+import { registerSW } from "./pwa.js";
 import "./share.css";
 import { challengeTag, goalLabel } from "./goals.js";
+registerSW();
 
 const EXPERT = "https://stellar.expert/explorer/testnet";
 const FALLBACK_REGISTRY = "CDEX6HMZ35POWVDAQH6IDALPEFQNIEPCPOI3FWCMS4JM5WV5GTVKY2UI";
