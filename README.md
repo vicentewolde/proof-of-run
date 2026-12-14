@@ -686,10 +686,81 @@ cause or matched stakes; the company sees totals, never routes), health insurers
 stamps per event) and AI agents, all on pieces that exist today, with what is missing said plainly. No pilots yet;
 prices are placeholders. Linked from the landing's "How it works" and footer.
 
+## Launch mode: `LENIENT`
+
+While the first runners learn the rules, the server runs a looser mode. It is **on by default**; turn it off with
+`LENIENT=0` in the environment or in `.env` and restart the server. The app reads it from `/api/config` (`lenient`).
+
+| With `LENIENT` on (default) | With `LENIENT=0` |
+| --- | --- |
+| A new challenge that starts today opens its window at **00:00 of today**, so a run from earlier that day counts. | The window opens when the challenge is created ("only runs after you created it"). |
+| New events (races too) default to **"All that day"**. | Social runs default to "All that day", races to "Only at that time (3 h)". |
+| The prove dialog explains a clipped run in friendlier words ("Ojo: aquí cuenta lo que corras en el horario…"). | The plain version ("De tus 10,27 km, solo 3,97 km caen en el horario del evento (11:00–14:00)"). |
+
+Nothing on chain changes: `run-registry-v2` `open()` accepts any `t_start < t_end` (no bound against the ledger
+time), the escrow's terms are written from the same `terms`, and the judge only checks that the two match. Duels,
+time trials and early-bird slots keep their own windows. The cost of the loose mode: a runner can stake on a run they
+already did that morning (testnet money). Scheduled challenges ("start next Monday") are unchanged.
+
+## Event windows: which runs count
+
+An event has a **meeting time** and a **window that counts**, chosen in the form: "All that day" (00:00–23:59 of the
+date, the default for social runs), "Only at that time (3 h)", "All week" (that day and the six after) or custom
+hours. The form, the event cards in the app and the invite page say it as "Cuenta lo que corras entre X e Y"; the
+meeting time is stored apart (`meet`, inside the window) and is what the listings and the Telegram bot show.
+
+## Proving: before you click, and once for every challenge
+
+- **The window, before proving.** The prove dialog says how much of the run falls inside the challenge's or event's
+  window ("De tus 10,27 km, solo 3,97 km caen en el horario del evento (11:00–14:00)") and whether that is enough for
+  the goal, before the proof is made.
+- **The Strava picker lists everything** since the window opened (and 6 h before), newest first. Runs that cannot count
+  are greyed out with the reason: under 1 km ("Muy corta: el mínimo por carrera es 1 km"), outside the window, no GPS
+  route, another sport. A run that is only partly inside shows roughly how much counts.
+- **Prove once, count everywhere.** When the same run also fits other open challenges, events or bounties of the
+  runner, the dialog lists them and offers "Probar en los N desafíos donde cuenta": one proof per challenge (each
+  registry and window needs its own, and the v2 commitment is seeded with the challenge id, so the same route is not
+  "already counted" elsewhere), made in a row from the same parsed route, with one progress list. "Solo este" keeps
+  the single-challenge path. The ones that fail can be retried from the same dialog. Event check-ins (which mint
+  stamps) wait until every proof is in, and the server sends judge-account transactions one at a time
+  (`server/judge-lock.mjs`: run proofs and stamp mints), so two of them never take the same sequence number.
+- **New stamps.** The app compares the passport's stamps with the ones this browser has seen (localStorage) and shows
+  "¡Nuevo sello en tu pasaporte!" with a link to the passport; the profile's totals reload after a proof lands (the
+  server drops its cached passport for that runner on every run). The Telegram bot already sends finisher, attendance
+  and organizer stamps.
+- The challenge page (`/c/<id>`) shows "Pulso mínimo: X ppm" when the challenge has a heart-rate floor.
+
+## On your phone: linked phones
+
+Varial is a desktop extension, so a phone usually has no wallet. **"Abrir en mi teléfono"** (in the account box on the
+computer) links a phone to the runner for 30 days:
+
+1. The computer's wallet signs the usual challenge once (SEP-10 style, never submitted: `server/owner.mjs`), which buys
+   a 30-minute owner session.
+2. `POST /api/devices/pair` returns a one-time code (12 letters, 10 minutes), shown as a QR code of
+   `https://<host>/#pair=<code>` and as text. In the fragment, so it never reaches a server log.
+3. The phone opens the link (or, in the installed app on iPhone, which has its own storage, taps "Vincula este teléfono
+   con un código" and types it). `POST /api/devices/claim` swaps the code for a **device token** bound to that one
+   address; the code is gone after one use.
+4. With the token the phone is that runner in the app: challenges, progress, passport, agenda, Strava connected on the
+   phone, and proving runs. Proof submission needs no runner key at all (the registry checks the proof; the server's
+   account pays the fee and submits it), which is why proving from the phone works; a request that carries a device
+   token is held to its runner (403 for anyone else's challenge).
+5. Anything that signs (stakes, bets, sponsoring, new challenges, joining an event) stays on the computer or a passkey
+   wallet: the phone's "wallet" refuses with "Esto se firma desde tu computador (Varial) o con passkey". A passkey
+   wallet on the phone is the way to sign there; it is a separate account.
+
+Security: tokens are 32 random bytes, stored only as SHA-256 hashes (`DATA_DIR/devices.json`, mode 600), never logged;
+claims are rate limited per IP (10 per 10 minutes), pairing per address and IP; at most 5 phones per runner (the oldest
+is unlinked); the computer lists the linked phones and unlinks one or all (`/api/devices/list`, `/api/devices/revoke`),
+and the phone can unlink itself. A revoked or expired token gets 401 and the phone goes back to the landing. Test:
+`node --test server/devices.test.mjs`; end to end on testnet: `node server/e2e-launch.mjs http://localhost:8799` against
+a `NO_JUDGE=1` test server.
+
 ## Passkey wallet
 
 Every page signs through one small module, `web/src/wallet.js`: `available()`, `connect()` → G address, `network()`,
-`sign(xdr)` → signed XDR, and `kind` (`"varial"` or `"passkey"`). The app, the challenge page (sponsors, bets), the
+`sign(xdr)` → signed XDR, and `kind` (`"varial"`, `"passkey"`, or `"device"` for a linked phone, which never signs). The app, the challenge page (sponsors, bets), the
 event, duel and bounty pages and the ranking all go through it, so every flow works with either wallet.
 
 **Entrar con passkey (Face ID / huella)** sits next to **Conectar Varial** in the landing and in "Try it"; on a phone
