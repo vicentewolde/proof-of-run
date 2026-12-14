@@ -28,6 +28,7 @@ import { nameRoutes } from "./names.mjs";
 import { runnerRoutes } from "./runner.mjs";
 import { ticketRoutes } from "./tickets.mjs";
 import { bearer, deviceRoutes } from "./devices.mjs";
+import { withJudgeKey } from "./judge-lock.mjs";
 import { challengeTag, checkGoal, goalLabel, SPORTS } from "../web/src/goals.js";
 
 const ROOT = new URL("..", import.meta.url).pathname;
@@ -251,9 +252,12 @@ const api = {
     const single = runProblem(id, pub.meters); // a "single run" bounty: a shorter run would only add up
     need(!single, single);
     const kp = judgeKey();
-    const tx = await submitTx(kp.publicKey(), id, pub, proof);
-    tx.sign(kp);
-    const r = await send(tx.toXDR());
+    // one judge-account transaction at a time (stamp mints sign with the same key: server/judge-lock.mjs)
+    const r = await withJudgeKey(async () => {
+      const tx = await submitTx(kp.publicKey(), id, pub, proof);
+      tx.sign(kp);
+      return send(tx.toXDR());
+    });
     judgeSoon(id);
     sawRun(id, r.value, pub.meters); // the order brand bounties pay in, and each run's metres ("single run")
     recent = null;

@@ -8,6 +8,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { Address, BASE_FEE, Contract, TransactionBuilder, nativeToScVal, rpc, scValToNative } from "@stellar/stellar-sdk";
 import { judgeKey } from "../escrow/judge.mjs";
+import { withJudgeKey } from "./judge-lock.mjs";
 import { NETWORK, RPC_URL } from "../web/src/registry.js";
 
 // its own RPC client: registry.js resolves another copy of stellar-sdk (web/node_modules), and XDR objects from two
@@ -66,9 +67,12 @@ export async function findStamp(owner, kind, refId, contract = stampsContract())
 
 /** Mints one stamp to `to`. Returns { id, tx } once it is on chain, { id, duplicate: true } if `to` already holds
  *  it, or { pending: true } with no contract set. */
-export async function mintStamp({ to, kind, refId, title, date }) {
+export async function mintStamp(o) {
+  if (!stampsContract()) return { pending: true };
+  return withJudgeKey(() => mintNow(o)); // the judge account signs proofs too: one transaction at a time
+}
+async function mintNow({ to, kind, refId, title, date }) {
   const contract = stampsContract();
-  if (!contract) return { pending: true };
   const kp = judgeKey();
   const t = await tx(contract, "mint", [
     new Address(kp.publicKey()).toScVal(),
