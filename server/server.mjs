@@ -27,6 +27,7 @@ import { ceremonyRoutes } from "./ceremony.mjs";
 import { nameRoutes } from "./names.mjs";
 import { runnerRoutes } from "./runner.mjs";
 import { ticketRoutes } from "./tickets.mjs";
+import { bearer, deviceRoutes } from "./devices.mjs";
 import { challengeTag, checkGoal, goalLabel, SPORTS } from "../web/src/goals.js";
 
 const ROOT = new URL("..", import.meta.url).pathname;
@@ -55,6 +56,11 @@ const env = Object.fromEntries((existsSync(join(ROOT, ".env")) ? readFileSync(jo
 for (const [k, v] of Object.entries(env)) if (/^(STAMPS_CONTRACT|PUBLIC_URL)$/.test(k)) process.env[k] ??= v; // non-secret settings from .env
 const STRAVA = { id: process.env.STRAVA_CLIENT_ID ?? env.STRAVA_CLIENT_ID, secret: process.env.STRAVA_CLIENT_SECRET ?? env.STRAVA_CLIENT_SECRET };
 const PUBLIC_URL = process.env.PUBLIC_URL ?? env.PUBLIC_URL ?? "https://dell-t3600.taila131c0.ts.net:10000";
+/** LENIENT (on unless LENIENT=0 in the environment or .env): looser rules for the first users. New events default to the
+ *  whole day, a new challenge's window opens at 00:00 of the day it is created (a run from earlier that day counts),
+ *  and the prove dialog explains clipped runs in friendlier words. The app reads it from /api/config; contracts and the
+ *  circuit do not change (the registry accepts any t_start, and the escrow carries the same terms). */
+const LENIENT = !/^(0|false|no|off)$/i.test(String(process.env.LENIENT ?? env.LENIENT ?? "1").trim());
 const oauthStates = new Map(); // state -> expiry, against forged callbacks
 const oauthBack = new Map(); // state -> "/p/G…" when the sign-in started on a passport
 async function stravaToken(params) {
@@ -137,6 +143,7 @@ let recent = null;
 const api = {
   "GET /api/config": async () => ({
     registry: REGISTRY, registries: registriesInfo(), judge: judgeKey().publicKey(), witness: WITNESS, causes: CAUSES, usdc: { code: "USDC", issuer: USDC.getIssuer() }, maxStake: MAX_STAKE, strava: Boolean(STRAVA.id && STRAVA.secret),
+    lenient: LENIENT, publicUrl: PUBLIC_URL,
   }),
 
   /** Step 1: the escrow for a new challenge, unsigned (the runner signs; it stakes nothing yet). */
@@ -232,8 +239,10 @@ const api = {
   "GET /api/spans": async (_b, q) => { const id = Number(q.get("id")); need(Number.isInteger(id) && id > 0, "id required"); return readSpans(id, judgeKey().publicKey()); },
 
   /** A run proof: the server pays the fee and submits it (the registry checks the proof, not the sender). */
-  "POST /api/runs": async ({ id, public: pub, proof }) => {
+  "POST /api/runs": async ({ id, public: pub, proof }, _q, req) => {
     need(Number.isInteger(id) && pub && proof, "id, public and proof required");
+    // a linked phone (device token) proves only for its own runner; without a token nothing changes
+    if (bearer(req)) devices.runAllowed(req, (await readChallenge(id, judgeKey().publicKey())).runner);
     need(/^[0-9a-f]{64}$/.test(pub.commit) && Number.isInteger(pub.meters) && ["a", "b", "c"].every((k) => /^[0-9a-f]+$/.test(proof[k] ?? "")), "malformed proof");
     // v2 proofs carry the run's span in unix minutes; the registry refuses one that overlaps a counted run
     if (registryOf(id).circuit === 2) need(Number.isInteger(pub.startMin) && Number.isInteger(pub.endMin) && pub.endMin > pub.startMin, "malformed proof: the run's span is missing");
@@ -248,6 +257,7 @@ const api = {
     judgeSoon(id);
     sawRun(id, r.value, pub.meters); // the order brand bounties pay in, and each run's metres ("single run")
     recent = null;
+    pass.forget(String(r.value?.runner ?? db.challenges[id]?.runner ?? "")); // the passport (km, stamps) changed
     return { hash: r.hash, challenge: r.value };
   },
 
@@ -272,6 +282,9 @@ Object.assign(api, pass.api);
 // the runner profile on the passport: photo, run photos, Strava history, official results (server/runner.mjs)
 const runner = runnerRoutes({ dataDir: DATA, publicUrl: PUBLIC_URL, Bad, serverKey: judgeKey, db, view, chain: !NO_JUDGE || /^(1|true|yes)$/i.test(process.env.ANCHOR ?? "") });
 Object.assign(api, runner.api);
+// linked phones ("Abrir en mi teléfono"): a device token for one runner, made from a desktop owner session (server/devices.mjs)
+const devices = deviceRoutes({ dataDir: DATA, Bad, owners: runner.owners });
+Object.assign(api, devices.api);
 // events: create, join, check in (server/events.mjs); an event challenge is listed with the runner's challenges
 Object.assign(api, eventRoutes({
   dataDir: DATA, need, isG, noJudge: NO_JUDGE,

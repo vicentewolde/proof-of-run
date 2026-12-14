@@ -71,6 +71,8 @@ function pub(ev, { withCode = false } = {}) {
 
 /** One stored event (read-only use: brand bounties attached to an event read its terms and attendees). */
 export const eventById = (id) => store.events[Number(id)] ?? null;
+/** The meeting time shown to people: `meet` when the counting window is wider (the whole day, the whole week), else the start. */
+export const meetOf = (ev) => ev.meet ?? ev.starts;
 
 /** A short summary for a challenge card: the event's name and window, and this runner's stamp. */
 export function eventFor(escrow, runner) {
@@ -80,7 +82,7 @@ export function eventFor(escrow, runner) {
   if (ev.stake && escrow === `event:${id}`) return null; // a staked event only counts challenges on its pool escrows
   const a = ev.attendees.find((x) => x.runner === runner);
   const pool = ev.stake ? { ...poolPub(ev), mine: a?.payout ?? null } : null;
-  return { id, name: ev.name, kind: ev.kind, starts: ev.starts, ends: ev.ends, distance_m: ev.distance_m, place: ev.place, tz: ev.tz ?? null, stamped: a?.stamped ?? null, pool };
+  return { id, name: ev.name, kind: ev.kind, starts: ev.starts, ends: ev.ends, meet: meetOf(ev), distance_m: ev.distance_m, place: ev.place, tz: ev.tz ?? null, stamped: a?.stamped ?? null, pool };
 }
 
 /** "Social run · 10 km · Sat Dec 13 07:00 · Parque Bicentenario", in the organizer's time zone. */
@@ -89,7 +91,7 @@ export function eventLine(ev, lang = "en") {
   const kind = es ? { race: "Carrera", social: "Salida social" }[ev.kind] : KINDS[ev.kind];
   const km = (ev.distance_m / 1000).toLocaleString(es ? "es-CL" : "en", { maximumFractionDigits: 1 });
   const opts = { weekday: "short", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23", ...(ev.tz ? { timeZone: ev.tz } : {}) };
-  const when = new Date(ev.starts * 1000).toLocaleString(es ? "es-CL" : "en-US", opts).replace(/,/g, "").replace(/\./g, "");
+  const when = new Date(meetOf(ev) * 1000).toLocaleString(es ? "es-CL" : "en-US", opts).replace(/,/g, "").replace(/\./g, "");
   return [kind, `${km} km`, when, ev.place].filter(Boolean).join(" · ");
 }
 
@@ -220,6 +222,8 @@ export function eventRoutes({ dataDir, need, isG, track, noJudge }) {
       need(b.ends > b.starts && b.ends - b.starts <= MAX_WINDOW, "the event must last between a minute and 14 days");
       need(b.ends > Date.now() / 1000 + 60, "the event must end in the future");
       need(b.starts > Date.now() / 1000 - 86400 && b.starts < Date.now() / 1000 + 365 * 86400, "the event must start within the next year");
+      // the meeting time, when the window that counts is wider than the run itself (the whole day, the whole week)
+      need(b.meet === undefined || b.meet === null || (Number.isInteger(b.meet) && b.meet >= b.starts && b.meet <= b.ends), "meet must be a time inside the event's window");
       need(Number.isInteger(b.distance_m) && b.distance_m >= 1000 && b.distance_m <= 1_000_000, "distance_m must be between 1000 and 1000000");
       need(place.length <= 80, "place: up to 80 characters");
       need(description.length <= 280, "description: up to 280 characters");
@@ -230,6 +234,7 @@ export function eventRoutes({ dataDir, need, isG, track, noJudge }) {
       try { geo = checkGeo(b.geo); } catch (e) { need(false, e.message); }
       const id = store.next++;
       const ev = { id, code: code10(), organizer: b.organizer, name, kind: b.kind, starts: b.starts, ends: b.ends, distance_m: b.distance_m, place, description, public: b.public ?? false, tz: b.tz ?? null, created: new Date().toISOString(), attendees: [] };
+      if (Number.isInteger(b.meet) && b.meet !== b.starts) ev.meet = b.meet;
       if (b.stake) ev.stake = b.stake;
       if (geo) ev.geo = geo;
       store.events[id] = ev;

@@ -71,5 +71,5 @@ export function runnerRoutes({ dataDir, publicUrl, Bad, serverKey, db, view, cha
     return true;
   }
 
-  return { api, route, settle: results.settle };
+  return { api, route, settle: results.settle, owners };
 }

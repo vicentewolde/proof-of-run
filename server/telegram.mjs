@@ -309,7 +309,7 @@ export function createBot({ tg, file = null, url, botName = "RunOrPayChileBot", 
         const t0 = now(), rows = [];
         for (const a of mine) {
           for (const ev of (await data.events(a).catch(() => [])).filter((e) => e.ends > t0 - 7 * DAY).slice(0, 8)) {
-            rows.push(`<b>${esc(ev.name)}</b> · ${ev.organizer === a ? (es ? "organizas" : "organizer") : (es ? "inscrito" : "joined")} · ${kmT(ev.distance_m, lang)} km · ${whenT(ev.starts, lang)}${ev.place ? ` · ${esc(ev.place)}` : ""} · ${ev.count ?? ev.attendees?.length ?? 0} ${es ? "inscritos" : "signed up"}\n${eventUrl(ev, url)}`);
+            rows.push(`<b>${esc(ev.name)}</b> · ${ev.organizer === a ? (es ? "organizas" : "organizer") : (es ? "inscrito" : "joined")} · ${kmT(ev.distance_m, lang)} km · ${whenT(ev.meet ?? ev.starts, lang)}${ev.place ? ` · ${esc(ev.place)}` : ""} · ${ev.count ?? ev.attendees?.length ?? 0} ${es ? "inscritos" : "signed up"}\n${eventUrl(ev, url)}`);
           }
         }
         return send(chatId, rows.length ? rows.join("\n\n") : (es ? `No tienes eventos próximos. Crea uno en ${url}/` : `No upcoming events. Create one at ${url}/`));

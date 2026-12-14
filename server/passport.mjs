@@ -206,6 +206,8 @@ export function passport({ db, view, source, dataDir, root, publicUrl, Bad }) {
         return get(address);
       },
     },
+    /** Drop a cached passport (a run just landed: its totals and stamps change). */
+    forget(address) { cache.delete(address); },
     /** Serves /p/<G...>; returns false when the path is not a passport. */
     route(req, res, url) {
       const m = req.method === "GET" && /^\/p\/([A-Z0-9]{56})\/?$/.exec(url.pathname);
