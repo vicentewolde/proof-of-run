@@ -164,10 +164,12 @@ What v2 adds:
   What is left is the chord of each segment against a curved path: with 256 points a segment of a 10 km run is
   ~40 m, so very tight bends still lose a little (with 128 points, ~80 m segments, the zig-zag lost 9%).
 
-Trusted setup: phase 1 is the public Perpetual Powers of Tau (PSE, 80 contributions), prepared for 2^17 points
+Trusted setup: phase 1 is the public Perpetual Powers of Tau (PSE, response 0080), prepared for 2^17 points
 (`ppot_0080_17.ptau`, 144 MB, sha256 `f807e065fde53f72f4bf4d57140fab85b26daa6cc95bdfec7cce93622b3a367c`). The
 Hermez `powersOfTau28_hez_final_17.ptau` links that snarkjs lists now answer 403, and PSE publishes no hash for the
-prepared files, so its sha256 is recorded here and `snarkjs powersoftau verify` re-checks its whole chain. Phase 2:
+prepared files, so its sha256 is recorded here and the file was checked with `snarkjs powersoftau verify`: 62
+contributions in the file, the last one carter-feldman (#0080) followed by a beacon (2^31 iterations), "Powers of Tau
+Ok!" (about 40 min on this machine). Phase 2:
 one contribution with 64 random bytes that were never stored (`circuits/setup-v2.mjs`), which is the starting point
 (#0) of the open [ceremony](#ceremony-open-trusted-setup-for-the-v2-key), #20. `run_v2.zkey` sha256
 `1eadd700f0323b82f21c66f03c4ec01e53d06c11aa762d109aaaa76e70726345` (`run_v2.r1cs` sha256
