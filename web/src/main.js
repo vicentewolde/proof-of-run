@@ -884,6 +884,10 @@ const inWindow = (a, c) => { const s = Date.parse(a.start_date) / 1000; return s
 function spanText(a, b, bare = false) {
   return new Date(a * 1000).toDateString() === new Date(b * 1000).toDateString() ? `${bare ? "" : `${day(a)} `}${hm(a)}–${hm(b)}` : `${when(a)} – ${when(b)}`;
 }
+/** In a sentence: "on Mon Dec 14, from 11:00 to 14:00" / "from Mon Dec 14 07:00 to Sun Dec 20 23:59". */
+const spanWords = (a, b) => (new Date(a * 1000).toDateString() === new Date(b * 1000).toDateString()
+  ? t("on {day}, from {from} to {to}", { day: day(a), from: hm(a), to: hm(b) })
+  : t("from {from} to {to}", { from: when(a), to: when(b) }));
 /** "of the event" / "of the challenge" / "of the bounty" (Spanish: del evento, del desafío, de la recompensa). */
 const ofWhat = (c) => (c.event ? t("of the event") : c.bounty ? t("of the bounty") : t("of the challenge"));
 /** The share of a Strava activity inside a window, by time (Strava's summary has no points): metres, roughly. */
@@ -896,7 +900,7 @@ function insideMeters(a, c) {
 /** Why an activity cannot be proven for a challenge (shown on it, greyed out), or "" when it can. */
 function actProblem(a, c) {
   if (!isOutdoorActivity(a, sportOf(c))) return a.manual || a.trainer || !a.start_latlng?.length ? t("No GPS route (treadmill, indoor or manual entry): nothing to prove.") : t("Another sport: this challenge counts {sport} only.", { sport: sportName(sportOf(c), lang).toLowerCase() });
-  if (!inWindow(a, c)) return t("Outside the hours {what}: it counts what you run between {span}.", { what: ofWhat(c), span: spanText(c.t_start, c.t_end) });
+  if (!inWindow(a, c)) return t("Outside the hours {what}: it counts what you run {span}.", { what: ofWhat(c), span: spanWords(c.t_start, c.t_end) });
   if ((a.distance ?? 0) < MIN_RUN_M) return t("Too short: the minimum per run is 1 km.");
   return "";
 }
@@ -909,7 +913,7 @@ async function stravaPicker(id) {
   const c = rows.find((r) => r.id === id);
   const dlg = $("strava");
   $("sList").innerHTML = '<div class="skeleton" style="height:160px"></div>';
-  $("sSub").textContent = t("It counts what you run between {span}. Your route goes from Strava to this browser only.", { span: spanText(c.t_start, c.t_end) });
+  $("sSub").textContent = t("It counts what you run {span}. Your route goes from Strava to this browser only.", { span: spanWords(c.t_start, c.t_end) });
   dlg.showModal();
   try {
     // shorter runs, runs outside the window and other sports are listed too, greyed out with the reason
@@ -1047,7 +1051,7 @@ function alsoCandidates(id, raw, act, sport) {
 }
 
 /** Prove one plan in this browser and submit it. `on(stage, data)`: "key" {f, cached, mb}, "prove" {s}, "proved" {s}, "chain". */
-async function proveOne(p, on) {
+async function proveOne(p, on, { checkin = true } = {}) {
   const mb = Math.round((p.zk.bytes ?? (p.v2 ? 44_566_276 : 79_575_750)) / 1e6);
   const zkey = await loadZkey(p.zk, (f, cached) => on("key", { f, cached, mb }));
   on("prove", { s: 0 });
@@ -1061,7 +1065,7 @@ async function proveOne(p, on) {
   const pub = p.v2 ? encodePublicV2(res.publicSignals) : encodePublic(res.publicSignals);
   const r = await api("/api/runs", { id: p.id, public: pub, proof: encodeProof(res.proof) });
   // an event challenge: check in right away (the server also does it every 30 s)
-  if (r.challenge.met && p.c.event) api("/api/events/checkin", { id: p.c.event.id, runner: me, challengeId: p.id }).catch(() => null).then(() => refresh());
+  if (checkin && r.challenge.met && p.c.event) api("/api/events/checkin", { id: p.c.event.id, runner: me, challengeId: p.id }).catch(() => null).then(() => refresh());
   return { r, pub };
 }
 /** After proofs land: the list, the balance, and the profile (km, stamps) once the judge and the check-in have run. */
@@ -1166,7 +1170,7 @@ async function proveMany(plans, onProven) {
   $("pMulti").innerHTML = `<ol class="multi-run">${plans.map((p) => `<li data-m="${p.id}"><span class="m-name">${chName(p.c)}</span><span class="m-st">${t("waiting")}</span></li>`).join("")}</ol>`;
   const row = (id) => $("pMulti").querySelector(`li[data-m="${id}"]`);
   const say = (id, text, cls = "") => { const li = row(id); li.className = cls; li.querySelector(".m-st").innerHTML = text; };
-  const results = [];
+  const results = [], failed = [];
   for (const p of plans) {
     say(p.id, `<span class="spin"></span> ${t("starting…")}`, "now");
     try {
@@ -1174,18 +1178,30 @@ async function proveMany(plans, onProven) {
         if (stage === "key") { $("pBarWrap").hidden = d.f >= 1; bar.style.width = `${Math.round(d.f * 100)}%`; say(p.id, d.cached ? t("proving key: from this browser's cache") : t("proving key: downloading {mb} MB… {p}%", { mb: d.mb, p: Math.round(d.f * 100) }), "now"); }
         if (stage === "prove") { $("pBarWrap").hidden = true; say(p.id, `<span class="spin"></span> ${t("in your browser… {s} s", { s: d.s.toFixed(0) })}`, "now"); }
         if (stage === "chain") say(p.id, `<span class="spin"></span> ${t("verifying on Stellar…")}`, "now");
-      });
+      }, { checkin: false }); // event check-ins (they mint stamps) wait until every proof is in, see below
       onProven?.(p.id);
       results.push({ p, r, pub });
       const ch = r.challenge;
       say(p.id, `+${km(pub.meters, 2)} km · ${ch.met ? t("goal met ✓") : t("{p} of {g} km", { p: km(ch.proven_m), g: km(ch.goal_m) })} · <a href="${EXPERT}/tx/${r.hash}" target="_blank" rel="noopener">${t("tx ↗")}</a>`, "done");
     } catch (err) {
-      if (/already counted/i.test(explain(err))) onProven?.(p.id);
+      if (/already counted/i.test(explain(err))) { onProven?.(p.id); say(p.id, esc(explain(err)), "done"); continue; }
+      failed.push(p);
       say(p.id, esc(explain(err)), "fail");
     }
   }
   $("pBarWrap").hidden = true;
-  all.hidden = true; $("pClose").textContent = t("Done");
+  $("pClose").textContent = t("Done");
+  // the events met: check in now, one after the other (the server also does it every 30 s)
+  (async () => {
+    for (const x of results) if (x.r.challenge.met && x.p.c.event) await api("/api/events/checkin", { id: x.p.c.event.id, runner: me, challengeId: x.p.id }).catch(() => null);
+    refresh(); refreshProfile();
+  })();
+  // a network hiccup or a slow confirmation: try the ones that failed again (the proofs are made again, the route is here)
+  all.hidden = !failed.length; all.disabled = false;
+  if (failed.length) {
+    all.textContent = failed.length === 1 ? t("Try the one that failed again") : t("Try the {n} that failed again", { n: failed.length });
+    all.onclick = (e) => { e.preventDefault(); proveMany(failed, onProven); };
+  }
   const met = results.filter((x) => x.r.challenge.met);
   $("pResult").innerHTML = results.length
     ? `<div class="win"><span class="num">${results.length === 1 ? t("1 proof") : t("{n} proofs", { n: results.length })}</span><p>${t("The same run now counts in {n} of {m} challenges.", { n: results.length, m: plans.length })}${met.length ? " " + t("<b>Goals met:</b> {list}.", { list: met.map((x) => chName(x.p.c)).join(", ") }) : ""}</p></div>`

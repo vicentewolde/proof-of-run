@@ -510,3 +510,7 @@ body { padding-top: env(safe-area-inset-top, 0px); }
   .ph-grid, .ph-can { grid-template-columns: 1fr; }
   .ph-qr { max-width: 240px; }
 }
+/* long button labels ("Probar en los 3 desafíos donde cuenta") wrap instead of widening the dialog past a phone screen */
+.dlg { grid-template-columns: minmax(0, 1fr); }
+#prove .row.end .btn { white-space: normal; text-align: center; }
+@media (max-width: 480px) { #prove .row.end .btn { flex: 1 1 auto; } }
