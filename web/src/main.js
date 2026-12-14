@@ -18,7 +18,8 @@ import { setupBoardRanking } from "./ranking-view.js";
 import { challengeTag, sportName, sportOf, ymd } from "./goals.js";
 import { formGoal, formProblem, formSport, formTerms, formTitle, formType, goalSummary, resetGoalForm, setupGoalForm } from "./goal-form.js";
 import { addressOf, attachPicker, hydrateNames, lookupName, openContacts, setAddress, who } from "./contacts.js";
-import { registerSW, setupInstall, shareLabel, shareLink } from "./pwa.js";
+import { installed, registerSW, setupInstall, shareLabel, shareLink } from "./pwa.js";
+import { qr } from "./qr.js";
 import { apiJson } from "./net.js";
 import { drawAgenda, loadAgenda, setupAgenda } from "./agenda.js";
 import { addTicket } from "./ticket-app.js";
@@ -34,8 +35,12 @@ const safeMeters = (goal) => Math.ceil((goal * (currentRegistry().circuit === 2 
 let me = null, cfg = null, usdc = null, rows = [], events = [];
 
 // ---------- small helpers ----------
-/** The server's API: GETs are retried once on 502/503/504 with a friendly message (net.js). */
-const api = (path, body) => apiJson(path, body);
+/** The server's API: GETs are retried once on 502/503/504 with a friendly message (net.js). A linked phone sends its
+ *  device token only where it matters (proofs and its own device routes), never to the rest. */
+const api = (path, body) => {
+  const tok = W.deviceToken();
+  return apiJson(path, body, tok && /^\/api\/(runs|devices\/)/.test(path) ? { headers: { Authorization: `Bearer ${tok}` } } : undefined);
+};
 const short = (a) => (a ? `${a.slice(0, 4)}…${a.slice(-4)}` : "");
 const km = (m, d = 1) => (m / 1000).toLocaleString(locale, { minimumFractionDigits: 0, maximumFractionDigits: d });
 const day = (t) => new Date(t * 1000).toLocaleDateString(locale, { weekday: "short", month: "short", day: "numeric" });
@@ -137,8 +142,11 @@ async function enter() {
   $("addr").textContent = short(me) + "  ";
   $("addr").title = `${me} (click to copy)`;
   $("passLink").href = $("navPass").href = `/p/${me}`;
-  $("walletKind").textContent = W.kind === "passkey" ? "Passkey" : "Varial";
+  $("walletKind").textContent = W.kind === "passkey" ? "Passkey" : W.kind === "device" ? t("Linked phone") : "Varial";
   $("signOut").hidden = false;
+  if (W.kind === "device") $("signOut").textContent = t("Unlink this phone");
+  document.body.classList.toggle("phone-link", W.kind === "device");
+  renderPhoneBox();
   $("faucetBox").querySelector("p").textContent = wl($("faucetBox").querySelector("p").textContent);
   window.scrollTo({ top: 0 });
   lookupName(me).then((n) => { if (n) $("whoAddr").textContent = n; });
@@ -158,15 +166,41 @@ let homeOn = false;
 const homeCtx = () => ({ me, api, cfg, stravaFetch, stravaGet, provenGet, rows: () => rows, inWindow, prove: proveActivity });
 function renderHome(fresh = false) {
   if (fresh) forgetActivities();
-  renderProfile(homeCtx(), { fresh }).catch(() => {});
+  renderProfile(homeCtx(), { fresh }).then(stampNotice).catch(() => {});
   renderActivities(homeCtx(), { force: fresh }).catch(() => {});
+}
+/** The profile's totals again (a proof landed), and the new-stamp notice if one appeared. */
+function refreshProfile() { if (me && homeOn) renderProfile(homeCtx(), { fresh: true }).then(stampNotice).catch(() => {}); }
+
+// ---------- "New stamp in your passport": stamps not seen in this browser yet (the passport's book vs localStorage) ----------
+const seenKey = () => `rop-stamps-seen-${me}`;
+const stampId = (b) => `${b.kind}:${b.ref}`;
+function stampNotice(p) {
+  const book = p?.book;
+  if (!me || !Array.isArray(book) || p.address !== me) return;
+  let seen = null;
+  try { seen = JSON.parse(localStorage.getItem(seenKey()) ?? "null"); } catch { /* private mode */ }
+  // the first visit after this feature: only stamps from the last 3 days are news
+  const fresh = book.filter((b) => (Array.isArray(seen) ? !seen.includes(stampId(b)) : Math.max(b.date ?? 0, b.until ?? 0) > now() - 3 * DAY));
+  try { localStorage.setItem(seenKey(), JSON.stringify([...new Set([...(Array.isArray(seen) ? seen : []), ...book.map(stampId)])])); } catch { /* fine */ }
+  if (!fresh.length) return;
+  const b = fresh[0];
+  const name = b.title || (b.kind === "finisher" ? t("{km} km finisher", { km: km(b.goal_m ?? b.distance_m ?? 0) }) : b.kind === "event" ? t("Event") : b.kind === "organizer" ? t("Organizer") : t("Stamp"));
+  document.querySelector(".stamp-toast")?.remove();
+  const el = document.createElement("div");
+  el.className = "toast ok stamp-toast";
+  el.setAttribute("role", "status");
+  el.innerHTML = `<span class="stamp-disc" aria-hidden="true">★</span><p><b>${fresh.length === 1 ? t("New stamp in your passport!") : t("{n} new stamps in your passport!", { n: fresh.length })}</b><span>${esc(name)}${fresh.length > 1 ? ` ${t("and {n} more", { n: fresh.length - 1 })}` : ""}</span></p><a class="btn sm dark" href="/p/${me}">${t("See my passport →")}</a><button aria-label="Dismiss">✕</button>`;
+  el.querySelector("button").onclick = () => el.remove();
+  $("toasts").append(el);
+  setTimeout(() => el.remove(), 20_000);
 }
 /** "Prove →" on a recent activity: its streams from Strava, then the usual proof dialog. */
 async function proveActivity(id, a, btn) {
   if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spin"></span>'; }
   try {
     const streams = await stravaFetch(`/activities/${a.id}/streams?keys=latlng,time,heartrate&key_by_type=true`);
-    await proveDialog(id, streamsToPoints(a, streams), t("Strava: {name}", { name: a.name }), () => { markProven(id, a.id); renderActivities(homeCtx()); });
+    await proveDialog(id, streamsToPoints(a, streams), t("Strava: {name}", { name: a.name }), (cid) => { markProven(cid, a.id); renderActivities(homeCtx()); }, { act: a });
   } catch (err) { toast(err.message, "bad"); }
   finally { if (btn?.isConnected) { btn.disabled = false; btn.textContent = t("Prove →"); } }
 }
@@ -248,7 +282,11 @@ function setWeek(off) {
 }
 function windowStart() {
   const s = startYmd();
-  return s > todayYmd() ? Math.floor(Date.parse(`${s}T00:00:00`) / 1000) : Math.floor(now()) - 60;
+  if (s > todayYmd()) return Math.floor(Date.parse(`${s}T00:00:00`) / 1000);
+  // lenient launch mode (server LENIENT, /api/config): today's window opens at 00:00, so this morning's run counts.
+  // Not for duels: the rival has to start from the same line.
+  if (cfg?.lenient && !duelMode()) return Math.floor(Date.parse(`${todayYmd()}T00:00:00`) / 1000);
+  return Math.floor(now()) - 60;
 }
 function terms() {
   const end = new Date($("deadline").value + "T23:59:59");
@@ -281,9 +319,10 @@ function updateSummary() {
 function whenHint(terms_, valid) {
   const el = $("whenHint");
   if (!el) return;
-  const from = Math.max(terms_.t_start, Math.floor(now()));
+  const from = cfg?.lenient ? terms_.t_start : Math.max(terms_.t_start, Math.floor(now()));
   el.textContent = valid && formType() === "distance" && !duelMode()
     ? t("Runs between {from} and {to} count ({n} days).", { from: when(from), to: when(terms_.t_end), n: Math.max(1, Math.round((terms_.t_end - from) / DAY)) })
+      + (cfg?.lenient && from < now() ? " " + t("A run from earlier today counts too.") : "")
     : "";
 }
 function setupForm() {
@@ -334,6 +373,7 @@ function setupForm() {
   updateSummary();
 }
 function showCreate(on) {
+  if (on && W.kind === "device") return toast(W.phoneSignText(), "", 8000);
   $("create").hidden = !on;
   $("newBtn").hidden = on;
   if (on) $("create").scrollIntoView({ behavior: "smooth", block: "start" });
@@ -491,9 +531,9 @@ function eventCard(c) {
   else if (pool?.settling) note = `<div class="note">${t("Settling the pool on Stellar…")}</div>`;
   else if (ev.stamped) note = `<div class="note ok">${ev.stamped.pending ? t("Stamp ✓ You proved the run. The stamp is minted on Stellar as soon as the stamps contract is live.") : t("Stamp ✓ Your attendance stamp is on Stellar.")}</div>`;
   else if (c.met) note = `<div class="note ok">${t("Proven. Your attendance stamp is on its way.")}</div>`;
-  else if (now() < c.t_start) note = `<div class="note">${t("Run it between {from} and {to}, then prove it here.", { from: when(c.t_start), to: hm(c.t_end) })}</div>`;
+  else if (now() < c.t_start) note = `<div class="note">${t("Run it between {from} and {to}, then prove it here.", { from: when(c.t_start), to: new Date(c.t_start * 1000).toDateString() === new Date(c.t_end * 1000).toDateString() ? hm(c.t_end) : when(c.t_end) })}</div>`;
   return `<article class="ch ev-ch is-${cls}">
-    <div class="head"><div><div class="goal">${km(c.goal_m)}<small>km</small></div><div class="sub"><b class="ev-title">${esc(ev.name ?? t("Event"))}</b> · ${when(c.t_start)}</div></div><span class="tag ${cls}">${label}</span></div>
+    <div class="head"><div><div class="goal">${km(c.goal_m)}<small>km</small></div><div class="sub"><b class="ev-title">${esc(ev.name ?? t("Event"))}</b> · ${when(ev.meet ?? c.t_start)}</div><div class="sub ev-counts">${esc(countsLine(c.t_start, c.t_end))}</div></div><span class="tag ${cls}">${label}</span></div>
     <div class="lane" role="progressbar" aria-valuenow="${Math.round(pct)}" aria-valuemin="0" aria-valuemax="100"><i style="width:${pct}%"></i></div>
     <div class="lane-legend"><span>${km(c.proven_m)} ${t("km proven")}</span><span>${Math.round(pct)}%</span></div>
     <dl class="meta">
@@ -525,6 +565,11 @@ async function refresh() {
     const [all] = await Promise.all([api(`/api/challenges?address=${me}`), loadEvents(), loadDuels(me, api)]);
     rows = all.filter((c) => c.runner === me || c.witness === me);
     loadAgenda({ me, api, rows: () => rows, status }).catch(() => drawAgenda());
+    if (!rows.length && W.kind === "device") {
+      $("mineTitle").textContent = t("Your challenges");
+      list.innerHTML = `<p class="hint">${t("No challenges yet. Create one on your computer (Varial) or with a passkey; it shows up here to prove your runs.")}</p>`;
+      return;
+    }
     if (!rows.length) {
       $("mineTitle").textContent = t("Your first challenge");
       list.innerHTML = "";
@@ -835,6 +880,26 @@ async function stravaNew() {
  *  only the part inside counts, see proveDialog). */
 const STRAVA_LEAD = 6 * 3600;
 const inWindow = (a, c) => { const s = Date.parse(a.start_date) / 1000; return s < c.t_end && s + (a.elapsed_time ?? 0) > c.t_start; };
+/** "11:00–14:00" on one day (with the day unless `bare`), else "Mon Dec 15 07:00 – Sun Dec 21 23:59". */
+function spanText(a, b, bare = false) {
+  return new Date(a * 1000).toDateString() === new Date(b * 1000).toDateString() ? `${bare ? "" : `${day(a)} `}${hm(a)}–${hm(b)}` : `${when(a)} – ${when(b)}`;
+}
+/** "of the event" / "of the challenge" / "of the bounty" (Spanish: del evento, del desafío, de la recompensa). */
+const ofWhat = (c) => (c.event ? t("of the event") : c.bounty ? t("of the bounty") : t("of the challenge"));
+/** The share of a Strava activity inside a window, by time (Strava's summary has no points): metres, roughly. */
+function insideMeters(a, c) {
+  const s = Date.parse(a.start_date) / 1000, e = s + (a.elapsed_time || a.moving_time || 0);
+  if (!(e > s)) return a.distance ?? 0;
+  const o = Math.max(0, Math.min(e, c.t_end) - Math.max(s, c.t_start));
+  return (a.distance ?? 0) * Math.min(1, o / (e - s));
+}
+/** Why an activity cannot be proven for a challenge (shown on it, greyed out), or "" when it can. */
+function actProblem(a, c) {
+  if (!isOutdoorActivity(a, sportOf(c))) return a.manual || a.trainer || !a.start_latlng?.length ? t("No GPS route (treadmill, indoor or manual entry): nothing to prove.") : t("Another sport: this challenge counts {sport} only.", { sport: sportName(sportOf(c), lang).toLowerCase() });
+  if (!inWindow(a, c)) return t("Outside the hours {what}: it counts what you run between {span}.", { what: ofWhat(c), span: spanText(c.t_start, c.t_end) });
+  if ((a.distance ?? 0) < MIN_RUN_M) return t("Too short: the minimum per run is 1 km.");
+  return "";
+}
 async function stravaPicker(id) {
   if (!stravaGet()?.access_token) {
     try { sessionStorage.setItem("rop-after-strava", String(id)); } catch { /* fine */ }
@@ -844,31 +909,36 @@ async function stravaPicker(id) {
   const c = rows.find((r) => r.id === id);
   const dlg = $("strava");
   $("sList").innerHTML = '<div class="skeleton" style="height:160px"></div>';
-  $("sSub").textContent = t("Runs since {date}. Your route goes from Strava to this browser only.", { date: day(c.t_start) });
+  $("sSub").textContent = t("It counts what you run between {span}. Your route goes from Strava to this browser only.", { span: spanText(c.t_start, c.t_end) });
   dlg.showModal();
   try {
-    const acts = (await stravaFetch(`/athlete/activities?after=${c.t_start - STRAVA_LEAD}&per_page=50`)).filter((a) => inWindow(a, c));
-    const runs = acts.filter((a) => isOutdoorActivity(a, sportOf(c)));
-    if (!runs.length) {
-      $("sList").innerHTML = `<div class="empty"><b>${sportOf(c) === "run" ? t("No runs yet") : t("No {sport} activities yet", { sport: sportName(sportOf(c), lang).toLowerCase() })}</b><span>${acts.length ? t("Only activities without a GPS run (treadmill, bike…) since this challenge started.") : t("Nothing on Strava since this challenge started.")}${t(" Go run, let your watch sync to Strava, then come back.")}</span></div>`;
+    // shorter runs, runs outside the window and other sports are listed too, greyed out with the reason
+    const acts = (await stravaFetch(`/athlete/activities?after=${c.t_start - STRAVA_LEAD}&per_page=50`))
+      .sort((x, y) => Date.parse(y.start_date) - Date.parse(x.start_date));
+    if (!acts.length) {
+      $("sList").innerHTML = `<div class="empty"><b>${sportOf(c) === "run" ? t("No runs yet") : t("No {sport} activities yet", { sport: sportName(sportOf(c), lang).toLowerCase() })}</b><span>${t("Nothing on Strava since this challenge started.")}${t(" Go run, let your watch sync to Strava, then come back.")}</span></div>`;
       return;
     }
     const done = provenGet()[id] ?? [];
-    $("sList").innerHTML = runs.map((a) => {
-      const counted = done.includes(String(a.id));
+    const items = acts.map((a) => ({ a, counted: done.includes(String(a.id)), why: actProblem(a, c), inside: insideMeters(a, c) }));
+    const usable = items.filter((x) => !x.counted && !x.why).length;
+    $("sList").innerHTML = (usable ? "" : `<p class="hint act-none">${t("None of these can count for this challenge yet: the reason is under each one.")}</p>`) + items.map(({ a, counted, why, inside }) => {
       const pace = a.distance ? a.moving_time / 60 / (a.distance / 1000) : 0;
-      return `<button class="act${counted ? " counted" : ""}" data-act="${a.id}" ${counted ? "disabled" : ""}><span class="act-main"><b>${esc(a.name)}</b><span>${new Date(a.start_date).toLocaleString(locale, { weekday: "short", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}</span></span>
-        <span class="act-km">${km(a.distance, 2)}<small>km</small></span><span class="act-pace">${counted ? t("counted ✓") : `${Math.floor(pace)}:${String(Math.round((pace % 1) * 60)).padStart(2, "0")} /km`}</span></button>`;
+      const off = counted || why;
+      const part = !off && inside < (a.distance ?? 0) * 0.97
+        ? `<span class="act-why warn">${t("Only about {in} of its {all} km fall within the hours {what}.", { in: km(inside, 1), all: km(a.distance, 1), what: ofWhat(c) })}</span>` : "";
+      return `<button class="act${counted ? " counted" : ""}${why ? " off" : ""}" data-act="${a.id}" ${off ? "disabled" : ""}><span class="act-main"><b>${esc(a.name)}</b><span>${new Date(a.start_date).toLocaleString(locale, { weekday: "short", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}</span>${why ? `<span class="act-why">${esc(why)}</span>` : part}</span>
+        <span class="act-km">${km(a.distance ?? 0, 2)}<small>km</small></span><span class="act-pace">${counted ? t("counted ✓") : pace ? `${Math.floor(pace)}:${String(Math.round((pace % 1) * 60)).padStart(2, "0")} /km` : "–"}</span></button>`;
     }).join("");
     $("sList").onclick = async (e) => {
       const b = e.target.closest("[data-act]");
-      if (!b) return;
-      const a = runs.find((x) => String(x.id) === b.dataset.act);
+      if (!b || b.disabled) return;
+      const a = acts.find((x) => String(x.id) === b.dataset.act);
       b.disabled = true; b.querySelector(".act-pace").innerHTML = '<span class="spin"></span>';
       try {
         const streams = await stravaFetch(`/activities/${a.id}/streams?keys=latlng,time,heartrate&key_by_type=true`);
         dlg.close();
-        await proveDialog(id, streamsToPoints(a, streams), t("Strava: {name}", { name: a.name }), () => markProven(id, a.id));
+        await proveDialog(id, streamsToPoints(a, streams), t("Strava: {name}", { name: a.name }), (cid) => markProven(cid, a.id), { act: a });
       } catch (err) { toast(err.message, "bad"); b.disabled = false; }
     };
   } catch (e) {
@@ -915,94 +985,172 @@ async function loadZkey(zk, onProgress) {
   return bytes;
 }
 
-async function proveDialog(id, gpxText, source, onProven) {
-  const dlg = $("prove"), go = $("pGo");
-  $("pTitle").textContent = source ?? t("Prove a run");
-  $("pBody").innerHTML = '<div class="skeleton" style="height:120px"></div>';
-  $("pSteps").hidden = true; $("pBarWrap").hidden = true; $("pResult").innerHTML = "";
-  $("pSteps").querySelectorAll("li").forEach((li) => (li.className = ""));
-  go.hidden = true; go.disabled = false; $("pClose").textContent = t("Close");
-  dlg.showModal();
-  const c = await api(`/api/challenge?id=${id}`);
-  const raw = Array.isArray(gpxText) ? gpxText : parseGpx(gpxText);
-  // only the part of the activity inside the challenge window counts (a time trial, an early-bird slot)
+/** What one run can prove for one challenge: the points inside its window, the circuit input, and what stands in the
+ *  way ("outside", "short", "single", "hr", "overlap", or null). Each registry and window needs its own proof, so a
+ *  run that counts for three challenges gets three plans from the same parsed route. */
+async function planRun(c, raw) {
+  const id = c.id;
   const inside = raw.filter((p) => p.time >= c.t_start && p.time <= c.t_end);
   const pts = inside.length >= 2 ? inside : raw, clipped = inside.length >= 2 && inside.length < raw.length;
-  if (pts.length < 2) { $("pBody").innerHTML = `<div class="errbox">${t("That file has no track points with times. Export the GPX again from Strava (activity → ⋯ → Export GPX).")}</div>`; return; }
   const s = summarize(pts);
-  const inWindow = pts[0].time >= c.t_start && pts[pts.length - 1].time <= c.t_end;
+  const zk = zkOf(id), v2 = zk.reg.circuit === 2;
+  const plan = { c, id, pts, s, clipped, zk, v2, provable: 0, problem: null };
+  if (!(pts[0].time >= c.t_start && pts[pts.length - 1].time <= c.t_end)) { plan.problem = "outside"; return plan; }
   // the circuit of the challenge's registry: v1 challenges (opened before the switch) keep run.circom; v2 ones prove
   // run_v2.circom, whose `challenge` input is the id on chain (web/src/contracts.js)
-  const zk = zkOf(id), v2 = zk.reg.circuit === 2;
   const terms_ = { goal: MIN_RUN_M, tStart: c.t_start, tEnd: c.t_end, vmax10: c.vmax10, challenge: chainId(id) };
   const { input, provable } = v2 ? circuitInputV2(pts, { ...terms_, minHr: c.min_hr ?? 0 }) : circuitInput(pts, terms_);
-  const pace = s.paceMinKm ? `${Math.floor(s.paceMinKm)}:${String(Math.round((s.paceMinKm % 1) * 60)).padStart(2, "0")}` : "–";
-  const capped = provable < s.meters * 0.95;
-  $("pBody").innerHTML = `<dl class="facts">
-      <div class="${capped ? "lo" : ""}"><dt>${t("In the file")}</dt><dd>${km(s.meters, 2)} km</dd></div>
-      <div class="hi"><dt>${t("Provable")}</dt><dd>${km(provable, 2)} km</dd></div>
-      <div><dt>${t("Avg pace")}</dt><dd>${pace} /km</dd></div>
-      <div><dt>${t("Started")}</dt><dd>${new Date(pts[0].time * 1000).toLocaleString(locale, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}</dd></div>
-    </dl>
-    ${clipped ? `<div class="warnbox">${t("Only the part inside the challenge window counts ({from} to {to}).", { from: hm(c.t_start), to: hm(c.t_end) })}</div>` : ""}
-    ${capped ? `<div class="warnbox">${t("Only {p} of {f} km counts. Stretches faster than the pace limit ({v} m/s) are capped, and long gaps between points count as a straight line.", { p: km(provable, 2), f: km(s.meters, 2), v: (c.vmax10 / 10).toLocaleString(locale, { minimumFractionDigits: 1 }) })}</div>` : ""}
-    ${!capped && provable < s.meters ? `<p class="privacy">${v2 ? t("The proof joins {n} points in straight lines and counts whole decimetres per stretch, so it is a little less than the file.", { n: N_V2 }) : t("The proof counts whole metres per stretch between {n} points, so it is a little less than the file.", { n: 256 })}</p>` : ""}
-    ${(() => { const need = c.goal_m - c.proven_m; return need > provable && need <= s.meters ? `<div class="warnbox">${t("This run leaves {m} m to go: after it, any run of 1 km or more finishes the goal.", { m: Math.ceil(need - provable) })}</div>` : ""; })()}
-    <p class="privacy">${t("Read on this device. Only the proof and a commitment are sent; the route stays here.")}</p>`;
-  if (!inWindow) { $("pResult").innerHTML = `<div class="errbox">${t("This run is outside the challenge window ({from} to {to}). Only runs after you created the challenge count.", { from: day(c.t_start), to: day(c.t_end) })}</div>`; return; }
-  if (provable < MIN_RUN_M) { $("pResult").innerHTML = `<div class="errbox">${t("A run must prove at least 1 km.")}</div>`; return; }
+  Object.assign(plan, { input, provable });
+  if (provable < MIN_RUN_M) plan.problem = "short";
   // a "single run" bounty: a shorter run would only add up (the server refuses it too, see server/bounties.mjs)
-  if (c.bounty?.mode === "single" && provable < c.goal_m) { $("pResult").innerHTML = `<div class="errbox">${t("This bounty counts one run of {km} km; this one proves {p} km. Upload the whole run.", { km: km(c.goal_m), p: km(provable, 2) })}</div>`; return; }
+  else if (c.bounty?.mode === "single" && provable < c.goal_m) plan.problem = "single";
   // v2: say it before proving, instead of letting the proof (heart rate) or the contract (#6, overlap) fail
-  if (v2 && c.min_hr && averageHr(pts) < c.min_hr) {
-    const avg = averageHr(pts);
-    $("pResult").innerHTML = `<div class="errbox">${t("This challenge asks for an average heart rate of at least {hr} bpm per run; this file averages {avg} bpm{none}.", { hr: c.min_hr, avg, none: avg ? "" : t(" (it has no heart rate)") })}</div>`;
-    return;
-  }
-  if (v2) {
+  else if (v2 && c.min_hr && averageHr(pts) < c.min_hr) { plan.problem = "hr"; plan.avgHr = averageHr(pts); }
+  else if (v2) {
     const span = { startMin: Math.floor(Number(input.t[0]) / 60), endMin: Math.ceil(Number(input.t[Number(input.n) - 1]) / 60) };
     const spans = await api(`/api/spans?id=${id}`).catch(() => []);
     const hit = spans.find((x) => span.startMin < x.end_min && x.start_min < span.endMin);
-    if (hit) { $("pResult").innerHTML = `<div class="errbox">${t("This run overlaps in time with a run already counted for this challenge ({from}–{to}). The same hours count once.", { from: hm(hit.start_min * 60), to: hm(hit.end_min * 60) })}</div>`; return; }
+    if (hit) { plan.problem = "overlap"; plan.hit = hit; }
   }
+  return plan;
+}
+/** The reason a plan cannot be proven, in words. */
+function problemText(p) {
+  const c = p.c;
+  switch (p.problem) {
+    case "outside": return t("This run is outside the hours {what} ({span}): none of it counts.", { what: ofWhat(c), span: spanText(c.t_start, c.t_end) })
+      + (!c.event && !c.bounty && !cfg?.lenient ? " " + t("Only runs after you created the challenge count.") : "");
+    case "short": return p.clipped ? t("Only {in} km of this run fall within the hours {what} ({span}); a run must prove at least 1 km.", { in: km(p.provable, 2), what: ofWhat(c), span: spanText(c.t_start, c.t_end) }) : t("A run must prove at least 1 km.");
+    case "single": return t("This bounty counts one run of {km} km; this one proves {p} km. Upload the whole run.", { km: km(c.goal_m), p: km(p.provable, 2) });
+    case "hr": return t("This challenge asks for an average heart rate of at least {hr} bpm per run; this file averages {avg} bpm{none}.", { hr: c.min_hr, avg: p.avgHr, none: p.avgHr ? "" : t(" (it has no heart rate)") });
+    case "overlap": return t("This run overlaps in time with a run already counted for this challenge ({from}–{to}). The same hours count once.", { from: hm(p.hit.start_min * 60), to: hm(p.hit.end_min * 60) });
+    default: return "";
+  }
+}
+/** The name of a challenge in a list: the event or bounty name, or "#12 · 10 km". */
+const chName = (c) => (c.event ? `${esc(c.event.name ?? t("Event"))} (#${c.id})` : c.bounty ? `${esc(c.bounty.name ?? t("Bounty"))} (#${c.id})` : `#${c.id} · ${km(c.goal_m)} km${challengeTag(c, lang) ? ` · ${esc(challengeTag(c, lang))}` : ""}`);
+/** "Of your 10.27 km, only 3.97 km fall within the hours of the event (11:00–14:00)", and whether that reaches the goal. */
+function windowNote(p, fileM) {
+  const c = p.c, need = Math.max(0, c.goal_m - c.proven_m), vars = { all: km(fileM, 2), in: km(p.provable, 2), what: ofWhat(c), span: spanText(c.t_start, c.t_end, true) };
+  if (!p.clipped || p.problem) return "";
+  const head = cfg?.lenient
+    ? t("Heads-up: this counts what you run within the hours {what} ({span}). Of your {all} km, {in} km fall in that time, and that is what this proof adds.", vars)
+    : t("Of your {all} km, only {in} km fall within the hours {what} ({span}).", vars);
+  const short = need > p.provable ? " " + t("<b>Not enough for the goal:</b> {left} km would still be missing after this run.", { left: km(need - p.provable, 2) }) : "";
+  return `<div class="warnbox">${head}${short}</div>`;
+}
+/** Other open challenges of this runner (events and bounties too) this run may also count for. */
+function alsoCandidates(id, raw, act, sport) {
+  const s = raw[0].time, e = raw[raw.length - 1].time;
+  return rows.filter((o) => o.id !== id && o.runner === me && !o.error && !o.met && !o.flags?.disputed && !o.flags?.resolved && !o.flags?.released
+    && now() <= o.t_end && s < o.t_end && e > o.t_start && (act ? isOutdoorActivity(act, sportOf(o)) : sportOf(o) === sport));
+}
+
+/** Prove one plan in this browser and submit it. `on(stage, data)`: "key" {f, cached, mb}, "prove" {s}, "proved" {s}, "chain". */
+async function proveOne(p, on) {
+  const mb = Math.round((p.zk.bytes ?? (p.v2 ? 44_566_276 : 79_575_750)) / 1e6);
+  const zkey = await loadZkey(p.zk, (f, cached) => on("key", { f, cached, mb }));
+  on("prove", { s: 0 });
+  const t0 = performance.now();
+  const tick = setInterval(() => on("prove", { s: (performance.now() - t0) / 1000 }), 500);
+  await new Promise((r) => setTimeout(r, 60));
+  let res;
+  try { res = await window.snarkjs.groth16.fullProve(p.input, p.zk.wasm, { type: "mem", data: zkey }); } finally { clearInterval(tick); }
+  on("proved", { s: (performance.now() - t0) / 1000 });
+  on("chain");
+  const pub = p.v2 ? encodePublicV2(res.publicSignals) : encodePublic(res.publicSignals);
+  const r = await api("/api/runs", { id: p.id, public: pub, proof: encodeProof(res.proof) });
+  // an event challenge: check in right away (the server also does it every 30 s)
+  if (r.challenge.met && p.c.event) api("/api/events/checkin", { id: p.c.event.id, runner: me, challengeId: p.id }).catch(() => null).then(() => refresh());
+  return { r, pub };
+}
+/** After proofs land: the list, the balance, and the profile (km, stamps) once the judge and the check-in have run. */
+function afterProofs(anyMet) {
+  refresh();
+  if (homeOn) setTimeout(() => refreshProfile(), 4000);
+  if (anyMet) { setTimeout(() => { refresh(); balance(); refreshProfile(); }, 25_000); setTimeout(() => refreshProfile(), 70_000); }
+}
+
+/**
+ * The proof dialog for one run (GPX text or Strava points) and challenge `id`. `onProven(challengeId)` runs after each
+ * proof lands. `opts.act`: the Strava activity, so other challenges are matched by sport. When the run also counts for
+ * other open challenges, events or bounties of this runner, it offers to prove it in all of them in a row.
+ */
+async function proveDialog(id, gpxText, source, onProven, opts = {}) {
+  const dlg = $("prove"), go = $("pGo"), all = $("pAll");
+  $("pTitle").textContent = source ?? t("Prove a run");
+  $("pBody").innerHTML = '<div class="skeleton" style="height:120px"></div>';
+  $("pSteps").hidden = true; $("pBarWrap").hidden = true; $("pResult").innerHTML = ""; $("pMulti").innerHTML = ""; $("pMulti").hidden = true;
+  $("pSteps").querySelectorAll("li").forEach((li) => (li.className = ""));
+  go.hidden = true; go.disabled = false; go.className = "btn primary"; all.hidden = true; all.disabled = false; $("pClose").textContent = t("Close");
+  dlg.showModal();
+  const c = await api(`/api/challenge?id=${id}`);
+  const raw = Array.isArray(gpxText) ? gpxText : parseGpx(gpxText);
+  if (raw.length < 2) { $("pBody").innerHTML = `<div class="errbox">${t("That file has no track points with times. Export the GPX again from Strava (activity → ⋯ → Export GPX).")}</div>`; return; }
+  const fileM = summarize(raw).meters;
+  const plan = await planRun(c, raw);
+  const { s, provable, v2 } = plan;
+  const pace = s.paceMinKm ? `${Math.floor(s.paceMinKm)}:${String(Math.round((s.paceMinKm % 1) * 60)).padStart(2, "0")}` : "–";
+  const capped = provable && provable < s.meters * 0.95;
+  $("pBody").innerHTML = `<dl class="facts">
+      <div class="${plan.clipped ? "lo" : ""}"><dt>${t("In the file")}</dt><dd>${km(fileM, 2)} km</dd></div>
+      <div class="hi"><dt>${t("Provable")}</dt><dd>${km(provable, 2)} km</dd></div>
+      <div><dt>${t("Avg pace")}</dt><dd>${pace} /km</dd></div>
+      <div><dt>${t("Started")}</dt><dd>${new Date(raw[0].time * 1000).toLocaleString(locale, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}</dd></div>
+    </dl>
+    ${windowNote(plan, fileM)}
+    ${capped ? `<div class="warnbox">${t("Only {p} of {f} km counts. Stretches faster than the pace limit ({v} m/s) are capped, and long gaps between points count as a straight line.", { p: km(provable, 2), f: km(s.meters, 2), v: (c.vmax10 / 10).toLocaleString(locale, { minimumFractionDigits: 1 }) })}</div>` : ""}
+    ${!capped && provable && provable < s.meters ? `<p class="privacy">${v2 ? t("The proof joins {n} points in straight lines and counts whole decimetres per stretch, so it is a little less than the file.", { n: N_V2 }) : t("The proof counts whole metres per stretch between {n} points, so it is a little less than the file.", { n: 256 })}</p>` : ""}
+    ${(() => { const need = c.goal_m - c.proven_m; return !plan.clipped && need > provable && need <= s.meters ? `<div class="warnbox">${t("This run leaves {m} m to go: after it, any run of 1 km or more finishes the goal.", { m: Math.ceil(need - provable) })}</div>` : ""; })()}
+    <p class="privacy">${t("Read on this device. Only the proof and a commitment are sent; the route stays here.")}</p>`;
+  if (plan.problem) { $("pResult").innerHTML = `<div class="errbox">${problemText(plan)}</div>`; return; }
+
+  // the same run in other open challenges, events and bounties of this runner (each one needs its own proof)
+  const others = await Promise.all(alsoCandidates(id, raw, opts.act, sportOf(c)).map((o) => planRun(o, raw).catch(() => null)));
+  const ok = others.filter((p) => p && !p.problem), notOk = others.filter((p) => p?.problem && p.problem !== "outside");
+  if (ok.length || notOk.length) {
+    $("pMulti").hidden = false;
+    $("pMulti").innerHTML = `<div class="multi-box"><b>${ok.length ? (ok.length === 1 ? t("This run also counts for 1 more of your challenges:") : t("This run also counts for {n} more of your challenges:", { n: ok.length })) : t("Your other open challenges:")}</b>
+      <ul>${ok.map((p) => `<li data-m="${p.id}"><span>${chName(p.c)}</span><span class="m-km">${km(p.provable, 2)} km</span></li>`).join("")}
+      ${notOk.map((p) => `<li class="off"><span>${chName(p.c)}</span><span class="m-why">${esc(problemText(p).replace(/<[^>]+>/g, ""))}</span></li>`).join("")}</ul></div>`;
+  }
+  const plans = [plan, ...ok];
   go.hidden = false;
-  go.textContent = t("Prove {km} km", { km: km(provable, 2) });
+  go.textContent = ok.length ? t("Only this one ({km} km)", { km: km(provable, 2) }) : t("Prove {km} km", { km: km(provable, 2) });
+  if (ok.length) {
+    go.className = "btn ghost";
+    all.hidden = false;
+    all.textContent = t("Prove it in the {n} challenges where it counts", { n: plans.length });
+    all.onclick = (e) => { e.preventDefault(); proveMany(plans, onProven); };
+  }
   go.onclick = async (e) => {
     e.preventDefault();
-    go.disabled = true; go.innerHTML = '<span class="spin"></span> ' + t("Working…");
+    go.disabled = true; all.hidden = true; $("pMulti").hidden = true;
+    go.innerHTML = '<span class="spin"></span> ' + t("Working…");
     $("pSteps").hidden = false;
     let cur = "key";
     step("pSteps", "read", "done"); step("pSteps", "key", "now");
     const bar = $("pBar");
     try {
       $("pBarWrap").hidden = false;
-      const mb = Math.round((zk.bytes ?? (v2 ? 44_566_276 : 79_575_750)) / 1e6);
-      const zkey = await loadZkey(zk, (f, cached) => { bar.style.width = `${Math.round(f * 100)}%`; $("pKey").textContent = cached ? t("from this browser's cache") : t("downloading {mb} MB… {p}%", { mb, p: Math.round(f * 100) }); });
-      $("pBarWrap").hidden = true; $("pKey").textContent = t("ready");
-      step("pSteps", "key", "done"); cur = "prove"; step("pSteps", "prove", "now");
-      const t0 = performance.now();
-      const tick = setInterval(() => ($("pProve").textContent = t("in your browser… {s} s", { s: ((performance.now() - t0) / 1000).toFixed(0) })), 500);
-      await new Promise((r) => setTimeout(r, 60));
-      let res;
-      try { res = await window.snarkjs.groth16.fullProve(input, zk.wasm, { type: "mem", data: zkey }); } finally { clearInterval(tick); }
-      $("pProve").textContent = t("done in {s} s", { s: ((performance.now() - t0) / 1000).toFixed(1) });
-      step("pSteps", "prove", "done"); cur = "chain"; step("pSteps", "chain", "now");
-      const pub = v2 ? encodePublicV2(res.publicSignals) : encodePublic(res.publicSignals);
-      const r = await api("/api/runs", { id, public: pub, proof: encodeProof(res.proof) });
+      const { r, pub } = await proveOne(plan, (stage, d) => {
+        if (stage === "key") { bar.style.width = `${Math.round(d.f * 100)}%`; $("pKey").textContent = d.cached ? t("from this browser's cache") : t("downloading {mb} MB… {p}%", { mb: d.mb, p: Math.round(d.f * 100) }); }
+        if (stage === "prove" && cur === "key") { $("pBarWrap").hidden = true; $("pKey").textContent = t("ready"); step("pSteps", "key", "done"); cur = "prove"; step("pSteps", "prove", "now"); }
+        if (stage === "prove") $("pProve").textContent = t("in your browser… {s} s", { s: d.s.toFixed(0) });
+        if (stage === "proved") $("pProve").textContent = t("done in {s} s", { s: d.s.toFixed(1) });
+        if (stage === "chain") { step("pSteps", "prove", "done"); cur = "chain"; step("pSteps", "chain", "now"); }
+      });
       step("pSteps", "chain", "done");
-      onProven?.();
+      onProven?.(id);
       const met = r.challenge.met;
-      // an event challenge: check in right away (the server also does it every 30 s)
-      if (met && c.event) api("/api/events/checkin", { id: c.event.id, runner: me, challengeId: id }).catch(() => null).then(() => refresh());
       $("pResult").innerHTML = `<div class="win"><span class="num">+${km(pub.meters, 2)} km</span>
         <p>${met ? (c.event ? t("<b>Proven!</b> Your attendance stamp for {name} is on its way.", { name: esc(c.event.name ?? "") }) : c.bounty ? t("<b>Goal met!</b> {name} pays the finishers in order when the window closes.", { name: esc(c.bounty.name ?? "") }) : t("<b>Goal met!</b> The judge releases your stake within a minute.")) : t("{p} of {g} km. Keep going.", { p: km(r.challenge.proven_m), g: km(r.challenge.goal_m) }) + (r.challenge.goal_m - r.challenge.proven_m < MIN_RUN_M ? " " + t("Any run of 1 km or more finishes it.") : "")}</p>
         <a href="${EXPERT}/tx/${r.hash}" target="_blank" rel="noopener">${t("See the verification on Stellar Expert ↗")}</a></div>`;
       go.hidden = true; $("pClose").textContent = t("Done");
-      refresh();
-      if (met) setTimeout(() => { refresh(); balance(); }, 25_000);
+      afterProofs(met);
     } catch (err) {
       step("pSteps", cur, "fail");
-      if (/already counted/i.test(explain(err))) onProven?.();
+      if (/already counted/i.test(explain(err))) onProven?.(id);
       $("pBarWrap").hidden = true;
       $("pResult").innerHTML = `<div class="errbox">${esc(explain(err))}</div>`;
       go.disabled = false; go.textContent = t("Try again");
@@ -1010,23 +1158,76 @@ async function proveDialog(id, gpxText, source, onProven) {
   };
 }
 
+/** "Prove it in the N challenges where it counts": one proof per challenge, in a row, in one progress list. */
+async function proveMany(plans, onProven) {
+  const go = $("pGo"), all = $("pAll"), bar = $("pBar");
+  go.hidden = true; all.disabled = true; all.innerHTML = '<span class="spin"></span> ' + t("Working…");
+  $("pMulti").hidden = false;
+  $("pMulti").innerHTML = `<ol class="multi-run">${plans.map((p) => `<li data-m="${p.id}"><span class="m-name">${chName(p.c)}</span><span class="m-st">${t("waiting")}</span></li>`).join("")}</ol>`;
+  const row = (id) => $("pMulti").querySelector(`li[data-m="${id}"]`);
+  const say = (id, text, cls = "") => { const li = row(id); li.className = cls; li.querySelector(".m-st").innerHTML = text; };
+  const results = [];
+  for (const p of plans) {
+    say(p.id, `<span class="spin"></span> ${t("starting…")}`, "now");
+    try {
+      const { r, pub } = await proveOne(p, (stage, d) => {
+        if (stage === "key") { $("pBarWrap").hidden = d.f >= 1; bar.style.width = `${Math.round(d.f * 100)}%`; say(p.id, d.cached ? t("proving key: from this browser's cache") : t("proving key: downloading {mb} MB… {p}%", { mb: d.mb, p: Math.round(d.f * 100) }), "now"); }
+        if (stage === "prove") { $("pBarWrap").hidden = true; say(p.id, `<span class="spin"></span> ${t("in your browser… {s} s", { s: d.s.toFixed(0) })}`, "now"); }
+        if (stage === "chain") say(p.id, `<span class="spin"></span> ${t("verifying on Stellar…")}`, "now");
+      });
+      onProven?.(p.id);
+      results.push({ p, r, pub });
+      const ch = r.challenge;
+      say(p.id, `+${km(pub.meters, 2)} km · ${ch.met ? t("goal met ✓") : t("{p} of {g} km", { p: km(ch.proven_m), g: km(ch.goal_m) })} · <a href="${EXPERT}/tx/${r.hash}" target="_blank" rel="noopener">${t("tx ↗")}</a>`, "done");
+    } catch (err) {
+      if (/already counted/i.test(explain(err))) onProven?.(p.id);
+      say(p.id, esc(explain(err)), "fail");
+    }
+  }
+  $("pBarWrap").hidden = true;
+  all.hidden = true; $("pClose").textContent = t("Done");
+  const met = results.filter((x) => x.r.challenge.met);
+  $("pResult").innerHTML = results.length
+    ? `<div class="win"><span class="num">${results.length === 1 ? t("1 proof") : t("{n} proofs", { n: results.length })}</span><p>${t("The same run now counts in {n} of {m} challenges.", { n: results.length, m: plans.length })}${met.length ? " " + t("<b>Goals met:</b> {list}.", { list: met.map((x) => chName(x.p.c)).join(", ") }) : ""}</p></div>`
+    : `<div class="errbox">${t("None of the proofs went through. The reason is next to each challenge.")}</div>`;
+  afterProofs(met.length > 0);
+}
+
 // ---------- events: races and social runs shared by invite link ----------
 const when = (s) => new Date(s * 1000).toLocaleString(locale, { weekday: "short", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).replace(/,/g, "").replace(/\./g, "");
 const hm = (s) => new Date(s * 1000).toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 let evKm = 10, evStake = 5;
-const evLine = (ev) => [ev.kind === "race" ? t("Race") : t("Social run"), `${km(ev.distance_m)} km`, when(ev.starts), ev.place].filter(Boolean).join(" · ");
+const meetOf = (ev) => ev.meet ?? ev.starts;
+const evLine = (ev) => [ev.kind === "race" ? t("Race") : t("Social run"), `${km(ev.distance_m)} km`, when(meetOf(ev)), ev.place].filter(Boolean).join(" · ");
+/** "Counts what you run between Sat Dec 20 00:00 and 23:59": the window an event (or its challenge) proves. */
+const countsLine = (a, b) => t("Counts what you run between {from} and {to}", { from: when(a), to: new Date(a * 1000).toDateString() === new Date(b * 1000).toDateString() ? hm(b) : when(b) });
 const waLink = (ev) => `https://wa.me/?text=${encodeURIComponent(`${t("Run with me: {line}. Join on Run or Pay:", { line: evLine(ev) })} ${eventUrl(ev)}`)}`;
+/** The window that counts: "day" (00:00–23:59 of the date), "week" (that day and the 6 after), "hour" (3 h from the
+ *  meeting time) or "custom" (hours from the meeting time). The meeting time is kept apart, to show people. */
 function evTimes() {
-  const start = new Date(`${$("evDate").value}T${$("evTime").value || "07:00"}`);
-  const hours = Number($("evHours").value);
-  const starts = Math.floor(start.getTime() / 1000);
-  return { starts, ends: starts + Math.round(hours * 3600), hours };
+  const date = $("evDate").value, span = $("evSpan").value;
+  const meet = Math.floor(new Date(`${date}T${$("evTime").value || "07:00"}`).getTime() / 1000);
+  let starts = meet, ends;
+  if (span === "day" || span === "week") {
+    starts = Math.floor(Date.parse(`${date}T00:00:00`) / 1000);
+    ends = Math.floor(Date.parse(`${span === "week" ? addDays(date, 6) : date}T23:59:59`) / 1000);
+  } else ends = meet + Math.round((span === "hour" ? 3 : Number($("evHours").value)) * 3600);
+  return { starts, ends, meet, span, hours: (ends - starts) / 3600 };
+}
+let evSpanTouched = false;
+/** New social events count the whole day; races only at the time, unless the server is lenient (launch mode). */
+function evDefaultSpan() {
+  if (evSpanTouched) return;
+  const race = document.querySelector("input[name=evKind]:checked")?.value === "race";
+  $("evSpan").value = race && !cfg?.lenient ? "hour" : "day";
+  $("evHoursWrap").hidden = true;
 }
 function evSummary() {
-  const { starts, ends, hours } = evTimes();
-  const ok = Number.isFinite(starts) && hours >= 1 && ends > now();
+  const { starts, ends, hours, meet, span } = evTimes();
+  const ok = Number.isFinite(starts) && Number.isFinite(ends) && hours >= 1 && ends > now();
+  $("evWindow").textContent = ok ? `${countsLine(starts, ends)}.${span === "day" || span === "week" ? " " + t("Meeting time {hm}: whoever can't make it runs on their own any time in that window.", { hm: hm(meet) }) : ""}` : "";
   $("evSummary").innerHTML = ok
-    ? t("<b>{name}</b>: {km} km, {when}. Attendees run it between {from} and {to} and prove it here.", { name: esc($("evName").value.trim() || t("Your event")), km: km(evKm * 1000), when: esc(when(starts)), from: hm(starts), to: hm(ends) })
+    ? t("<b>{name}</b>: {km} km, {when}. Attendees run it between {from} and {to} and prove it here.", { name: esc($("evName").value.trim() || t("Your event")), km: km(evKm * 1000), when: esc(when(meet)), from: when(starts), to: new Date(starts * 1000).toDateString() === new Date(ends * 1000).toDateString() ? hm(ends) : when(ends) })
       + ($("evPoolOn").checked ? ` ${t("Pool: {n} USDC each. Finishers get theirs back and split the stakes of those who don't finish; if nobody finishes, every stake goes back.", { n: money(evStake) })}` : "")
     : t("Pick a date and a start time in the future, and at least 1 hour.");
   $("evHint").textContent = $("evPoolOn").checked
@@ -1053,6 +1254,9 @@ function setupEvents() {
   $("evStake").addEventListener("click", evSummary);
   $("evPoolOn").addEventListener("change", () => { $("evPoolBox").hidden = !$("evPoolOn").checked; evSummary(); });
   ["evName", "evDate", "evTime", "evHours"].forEach((id) => $(id).addEventListener("input", evSummary));
+  $("evSpan").addEventListener("change", () => { evSpanTouched = true; $("evHoursWrap").hidden = $("evSpan").value !== "custom"; evSummary(); });
+  document.querySelectorAll("input[name=evKind]").forEach((r) => r.addEventListener("change", () => { evDefaultSpan(); evSummary(); }));
+  evDefaultSpan();
   $("evNewBtn").addEventListener("click", () => showEvCreate(true));
   $("evCancel").addEventListener("click", () => showEvCreate(false));
   $("evForm").addEventListener("submit", (e) => { e.preventDefault(); createEvent(); });
@@ -1082,7 +1286,7 @@ async function copyClick(e) {
   setTimeout(() => (b.textContent = shareLabel(t)), 2000);
 }
 async function createEvent() {
-  const name = $("evName").value.trim(), { starts, ends, hours } = evTimes();
+  const name = $("evName").value.trim(), { starts, ends, hours, meet } = evTimes();
   if (name.length < 3) return toast(t("Give the event a name (3 characters or more)."), "bad");
   if (!Number.isFinite(starts) || !(hours >= 1) || ends <= now()) return toast(t("Pick a date and a start time in the future, and at least 1 hour."), "bad");
   const go = $("evGo");
@@ -1090,7 +1294,7 @@ async function createEvent() {
   try {
     let tz; try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone; } catch { /* fine */ }
     const ev = await api("/api/events", {
-      organizer: me, name, kind: document.querySelector("input[name=evKind]:checked").value, starts, ends, distance_m: Math.round(evKm * 1000),
+      organizer: me, name, kind: document.querySelector("input[name=evKind]:checked").value, starts, ends, meet, distance_m: Math.round(evKm * 1000),
       place: $("evPlace").value.trim(), description: $("evDesc").value.trim(), public: $("evPublic").checked, tz,
       stake: $("evPoolOn").checked ? evStake : 0, geo: placePicker?.get() ?? undefined,
     });
@@ -1115,6 +1319,7 @@ function setupEventsReset() {
   $("evPoolBox").hidden = true;
   placePicker?.reset();
   $("evTime").value = "07:00"; $("evHours").value = "3";
+  evSpanTouched = false; evDefaultSpan();
   const d = new Date(); d.setDate(d.getDate() + ((6 - d.getDay() + 7) % 7 || 7));
   $("evDate").value = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
   evSummary();
@@ -1132,7 +1337,7 @@ function eventItem(ev) {
   const url = eventUrl(ev);
   return `<article class="ch ev-item is-${cls}">
     <div class="head"><div><div class="ev-kind label">${ev.kind === "race" ? t("Race") : t("Social run")} · ${ev.role === "organizer" ? t("you organize") : t("you joined")}${ev.public ? "" : ` · ${t("private")}`}</div>
-      <div class="ev-title">${esc(ev.name)}</div><div class="sub">${esc(when(ev.starts))}–${hm(ev.ends)}${ev.place ? ` · ${esc(ev.place)}` : ""}</div></div><span class="tag ${cls}">${label}</span></div>
+      <div class="ev-title">${esc(ev.name)}</div><div class="sub">${esc(when(meetOf(ev)))}${ev.place ? ` · ${esc(ev.place)}` : ""}</div><div class="sub ev-counts">${esc(countsLine(ev.starts, ev.ends))}</div></div><span class="tag ${cls}">${label}</span></div>
     <dl class="meta">
       <div><dt>${t("Distance")}</dt><dd>${km(ev.distance_m)} km</dd></div>
       <div><dt>${t("Going")}</dt><dd>${ev.count}</dd></div>
@@ -1169,6 +1374,131 @@ async function loadBounties() {
     const list = (await api("/api/bounties")).filter((b) => b.status === "open" && now() < b.t_end);
     box.innerHTML = list.length ? list.map(bountyListCard).join("") : `<p class="hint">${t("No open bounties right now. Brands can post one in two minutes.")}</p>`;
   } catch { box.innerHTML = ""; }
+}
+
+// ---------- the phone: "Open on my phone" here, and a linked phone there (server/devices.mjs) ----------
+/** An owner session (server/owner.mjs): one wallet signature of a challenge that is never sent, good for 30 minutes.
+ *  Shared with the passport's owner tools (same sessionStorage key). A 401 (server restart) signs once more. */
+let ownerSess = null;
+async function ownerToken(fresh = false) {
+  const key = `rop-owner-${me}`, ok = (s) => s?.address === me && s.expires * 1000 > Date.now() + 60_000;
+  if (!fresh && ok(ownerSess)) return ownerSess.token;
+  if (!fresh) try { const s = JSON.parse(sessionStorage.getItem(key) ?? "null"); if (ok(s)) { ownerSess = s; return s.token; } } catch { /* none */ }
+  const { xdr } = await api(`/api/names/challenge?address=${me}`);
+  ownerSess = await api("/api/owner/session", { address: me, xdr: await sign(xdr) });
+  try { sessionStorage.setItem(key, JSON.stringify(ownerSess)); } catch { /* private mode */ }
+  return ownerSess.token;
+}
+async function asOwner(fn) {
+  try { return await fn(await ownerToken()); } catch (e) { if (e.status !== 401) throw e; return fn(await ownerToken(true)); }
+}
+/** The address the phone opens: this page's own, unless it is localhost (then the server's public URL). */
+const phoneBase = () => (/^(localhost|127\.|\[::1\])/.test(location.hostname) && cfg?.publicUrl ? cfg.publicUrl : location.origin).replace(/\/$/, "");
+function qrSvg(text) {
+  const q = qr(text), n = q.size + 8;
+  let d = "";
+  for (let y = 0; y < q.size; y++) for (let x = 0; x < q.size; x++) if (q.dark(x, y)) d += `M${x + 4} ${y + 4}h1v1h-1z`;
+  return `<svg class="ph-qrsvg" viewBox="0 0 ${n} ${n}" role="img" aria-label="${esc(t("QR code with the link for your phone"))}" shape-rendering="crispEdges"><rect width="${n}" height="${n}" fill="#fff"/><path d="${d}" fill="#111"/></svg>`;
+}
+let phoneTimer = null;
+async function openPhone() {
+  const dlg = $("phoneDlg"), body = $("phBody");
+  clearInterval(phoneTimer);
+  body.innerHTML = `<p class="hint">${wl(t("One signature in Varial shows that this account is yours (no transaction is sent). Then scan the code with your phone."))}</p><div class="skeleton" style="height:220px"></div>`;
+  if (!dlg.open) dlg.showModal();
+  try {
+    const pair = await asOwner((token) => api("/api/devices/pair", { token, address: me }));
+    const link = `${phoneBase()}/#pair=${pair.code}`, code = pair.code.replace(/(.{4})(?=.)/g, "$1-");
+    body.innerHTML = `<div class="ph-grid">
+        <div class="ph-qr">${qrSvg(link)}</div>
+        <div class="ph-how">
+          <p><b>${t("Scan it with your phone's camera and open the link.")}</b> ${t("That phone stays linked to this account for {d} days; you can unlink it here any time.", { d: Math.round(pair.ttl / 86400) })}</p>
+          <p class="hint">${t("Installed app on the phone? Open it, tap “Link this phone with a code” and type:")} <code class="ph-code">${code}</code></p>
+          <p class="hint" id="phLeft"></p>
+        </div>
+      </div>
+      <div class="ph-can">
+        <div><b>${t("On the phone")}</b><ul><li>${t("your challenges, progress, passport and agenda")}</li><li>${t("connect Strava there and prove your runs")}</li></ul></div>
+        <div><b>${t("Stays on this computer")}</b><ul><li>${t("stakes, bets, sponsoring, new challenges and joining events")}</li><li>${t("Those are signed here (Varial) or with a passkey.")}</li></ul></div>
+      </div>
+      <p class="hint">${t("Want to sign on the phone too? Sign in there with a passkey (Face ID / fingerprint): it is a separate account with its own balance.")}</p>
+      <div id="phList"></div>`;
+    const tick = () => {
+      const s = pair.expires - now();
+      if (!$("phLeft")) return clearInterval(phoneTimer);
+      if (s <= 0) { clearInterval(phoneTimer); $("phLeft").innerHTML = `${t("This code expired.")} <button class="btn link" id="phNew">${t("Make a new one")}</button>`; $("phNew").onclick = openPhone; return; }
+      $("phLeft").textContent = t("The link works once, for {m} more minutes.", { m: Math.ceil(s / 60) });
+    };
+    tick(); phoneTimer = setInterval(tick, 15_000);
+    listPhones();
+  } catch (e) {
+    body.innerHTML = `<div class="errbox">${esc(explain(e))}</div><div class="row end"><button class="btn primary" id="phRetry">${t("Try again")}</button></div>`;
+    $("phRetry").onclick = openPhone;
+  }
+}
+async function listPhones() {
+  const box = $("phList");
+  if (!box) return;
+  try {
+    const { devices } = await asOwner((token) => api("/api/devices/list", { token, address: me }));
+    box.innerHTML = devices.length ? `<div class="ph-devs"><b>${t("Linked phones")}</b>${devices.map((d) => `<div class="ph-dev"><span>${esc(d.label)} · ${t("linked {date}", { date: day(d.created) })} · ${t("until {date}", { date: day(d.expires) })}</span><button class="btn link" data-unlink="${esc(d.id)}">${t("Unlink")}</button></div>`).join("")}${devices.length > 1 ? `<button class="btn sm ghost" data-unlink="all">${t("Unlink all")}</button>` : ""}</div>` : "";
+    box.onclick = async (e) => {
+      const b = e.target.closest("button[data-unlink]");
+      if (!b) return;
+      b.disabled = true;
+      try {
+        await asOwner((token) => api("/api/devices/revoke", { token, address: me, ...(b.dataset.unlink === "all" ? {} : { id: b.dataset.unlink }) }));
+        toast(t("Unlinked. That phone no longer opens your account."), "ok", 4000);
+        listPhones();
+      } catch (err) { toast(err.message, "bad"); b.disabled = false; }
+    };
+  } catch { box.innerHTML = ""; }
+}
+/** The box in the account card: "Open on my phone" on a computer, "Linked phone until …" on a linked phone. */
+function renderPhoneBox() {
+  const box = $("phoneBox");
+  if (!box) return;
+  box.hidden = false;
+  if (W.kind === "device") {
+    const d = W.device();
+    box.innerHTML = `<span class="dot"></span><span>${t("Phone linked until {date}: you see everything and prove runs here. Stakes, bets and new challenges are signed on your computer (Varial) or with a passkey.", { date: day(d?.expires ?? now()) })}</span>`;
+  } else {
+    box.innerHTML = `<span>${t("See it and prove runs from your phone, without a wallet there.")}</span><button type="button" class="btn sm dark" id="phOpen">${t("Open on my phone")}</button>`;
+    $("phOpen").onclick = openPhone;
+  }
+}
+const deviceLabel = () => {
+  const ua = navigator.userAgent;
+  const os = /iPhone|iPad/.test(ua) ? "iPhone" : /Android/.test(ua) ? "Android" : /Mac OS/.test(ua) ? "Mac" : /Windows/.test(ua) ? "Windows" : /Linux/.test(ua) ? "Linux" : "Phone";
+  const br = /EdgA?\//.test(ua) ? "Edge" : /CriOS|Chrome\//.test(ua) ? "Chrome" : /FxiOS|Firefox\//.test(ua) ? "Firefox" : /Safari\//.test(ua) ? "Safari" : "";
+  return `${os}${br ? ` · ${br}` : ""}${installed() ? " · app" : ""}`;
+};
+/** Link this browser to a runner with a one-time code (from the QR link or typed in the installed app). */
+async function claimPhone(code) {
+  try {
+    const d = await api("/api/devices/claim", { code, label: deviceLabel() });
+    me = W.useDevice(d);
+    toast(t("This phone is linked to {addr}. You can see your challenges and prove your runs here.", { addr: short(me) }), "ok", 8000);
+    await enter();
+    return true;
+  } catch (e) { toast(t("Could not link this phone: ") + t(e.message), "bad", 0); return false; }
+}
+/** #pair=<code> in the address (the QR link): claim it once, and take it out of the address bar and the history. */
+function pairInLink() {
+  const m = /(?:^|[#&?])pair=([A-Za-z0-9-]{12,20})/.exec(location.hash) ?? /(?:^|[?&])pair=([A-Za-z0-9-]{12,20})/.exec(location.search);
+  if (!m) return null;
+  try { history.replaceState(null, "", location.pathname); } catch { /* fine */ }
+  return m[1];
+}
+/** A linked phone checks its token at start: unlinked from the computer (or expired) → back to the landing. */
+async function phoneStillLinked() {
+  try { await api("/api/devices/me"); return true; }
+  catch (e) {
+    if (e.status !== 401 && e.status !== 403) return true; // offline or restarting: keep going
+    W.signOut();
+    toast(t("This phone was unlinked from your account. Open a new link from your computer to link it again."), "bad", 0);
+    return false;
+  }
 }
 
 // ---------- boot ----------
@@ -1282,17 +1612,29 @@ async function boot() {
   // keep "Met · releasing" cards moving while the page is open
   setInterval(() => { if (me && rows.some((c) => c.met && !c.flags?.released && !c.event?.stamped)) { refresh(); balance(); } }, 20_000);
   // the parts that need the server's config wait for it (retried with backoff), then the session is restored
-  cfgReady = loadConfig().then(() => setupForm());
+  cfgReady = loadConfig().then(() => { setupForm(); evDefaultSpan(); evSummary(); });
+  // the phone: the QR link's one-time code, the code typed in the installed app, and the dialog on the computer
+  $("phX").addEventListener("click", () => { clearInterval(phoneTimer); $("phoneDlg").close(); });
+  $("pairCode")?.addEventListener("click", () => {
+    const c = prompt(t("The 12-letter code shown on your computer under “Open on my phone”:"));
+    if (c?.trim()) claimPhone(c.trim());
+  });
+  const pair = pairInLink();
   await cfgReady;
-  // already signed in here (Varial allowed this site, or a remembered passkey: it is asked for again at the first signature)
-  if (!me && (me = await W.restore())) await enter();
+  if (pair && (await claimPhone(pair))) return;
+  // already signed in here (Varial allowed this site, a remembered passkey, or a linked phone)
+  if (!me && (me = await W.restore())) {
+    if (W.kind === "device" && !(await phoneStillLinked())) { me = null; return; }
+    await enter();
+  }
 }
 /** "Switch wallet / Sign out": forgets this browser's wallet choice (Varial or passkey), so the next load starts as a
  * visitor without a wallet. Varial is not restored again until someone connects it here. */
-function signOutHere() {
+async function signOutHere() {
   const was = W.kind;
+  if (was === "device") await api("/api/devices/unlink", {}).catch(() => null); // the token stops working on the server too
   W.signOut();
-  toast(was === "passkey"
+  toast(was === "device" ? t("This phone is unlinked. Link it again any time from your computer.") : was === "passkey"
     ? t("Signed out. The passkey stays on this device: sign in with it again any time.")
     : t("Varial is disconnected in this browser. Connect it again any time, or try the passkey wallet as someone without a wallet."), "ok");
   setTimeout(() => location.reload(), 1400);

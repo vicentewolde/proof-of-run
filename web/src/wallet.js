@@ -1,6 +1,10 @@
 // The wallet every page signs with: Varial (the browser extension) or a passkey (Face ID / fingerprint, no extension,
 // so it works on phones). Same surface either way: available(), connect() → G address, network(), sign(xdr) → signed
-// xdr, kind ("varial" | "passkey"). Testnet only.
+// xdr, kind ("varial" | "passkey" | "device"). Testnet only.
+//
+// "device": a phone linked from the runner's computer ("Abrir en mi teléfono", server/devices.mjs). It holds a device
+// token for one address, not a key: it can read and prove runs, and sign() refuses with a message that says where to
+// sign (the computer's Varial, or a passkey wallet).
 //
 // The passkey wallet is a normal Stellar G account whose ed25519 key is derived from the passkey with the WebAuthn PRF
 // extension: PRF(credential, SHA-256("run-or-pay/stellar/v1")) → HKDF-SHA256(info "stellar-ed25519") → 32-byte seed →
@@ -11,10 +15,10 @@
 
 const NETWORK = "Test SDF Network ; September 2015";
 const HORIZON = "https://horizon-testnet.stellar.org";
-const PK_KEY = "rop-passkey", KIND_KEY = "rop-wallet";
+const PK_KEY = "rop-passkey", KIND_KEY = "rop-wallet", DEV_KEY = "rop-device";
 const enc = new TextEncoder();
 
-export let kind = null;     // "varial" | "passkey" once connected (or restored)
+export let kind = null;     // "varial" | "passkey" | "device" once connected (or restored)
 export let address = null;
 
 let seed = null;            // passkey only: the raw ed25519 seed, in memory, never stored
@@ -138,6 +142,23 @@ export async function fund(usdc, onStep = () => {}) {
   await horizon.submitTransaction(TransactionBuilder.fromXDR(await sign(b.setTimeout(120).build().toXDR()), NETWORK));
 }
 
+// ---------- a linked phone: a device token, no key ----------
+/** The linked-phone record kept here ({ token, address, id, expires }), if any. */
+export const device = () => store.get(DEV_KEY);
+/** The device token while this browser acts as a linked phone, else null. */
+export const deviceToken = () => (kind === "device" ? device()?.token ?? null : null);
+/** Use a device token from POST /api/devices/claim as this browser's account. */
+export function useDevice(d) {
+  store.set(DEV_KEY, { token: d.token, address: d.address, id: d.id, expires: d.expires });
+  store.set(KIND_KEY, "device");
+  kind = "device"; address = d.address; seed = null;
+  return address;
+}
+/** What a linked phone says when something needs a signature. */
+export const phoneSignText = () => say(
+  "This is signed on your computer (Varial) or with a passkey. This phone is linked to view and prove runs only.",
+  "Esto se firma desde tu computador (Varial) o con passkey. Este teléfono está vinculado solo para ver y probar carreras.");
+
 // ---------- the common surface ----------
 /**
  * Connect and return the G address. `k` defaults to preferred(). For a passkey, `mode` is "create" (a new passkey
@@ -145,6 +166,8 @@ export async function fund(usdc, onStep = () => {}) {
  * A brand-new passkey account is funded on testnet (friendbot + USDC trustline + test USDC) when `usdc` is given.
  */
 export async function connect(k, { mode = "auto", usdc = null, onStep } = {}) {
+  // a linked phone has no key: a page that asks "any wallet" to sign gets told where to sign instead of a new passkey
+  if (k == null && store.get(KIND_KEY) === "device" && device()?.token) throw Object.assign(new Error(phoneSignText()), { phone: true });
   k ??= await preferred();
   if (k === "varial") {
     const v = await varial();
@@ -177,6 +200,12 @@ export async function connect(k, { mode = "auto", usdc = null, onStep } = {}) {
 export async function restore() {
   const k = store.get(KIND_KEY), mem = remembered();
   if (k === "off") return null; // signed out here: nothing comes back until the runner connects again
+  if (k === "device") {
+    const d = device();
+    if (d?.token && d.address && d.expires * 1000 > Date.now()) { kind = "device"; address = d.address; return address; }
+    store.set(DEV_KEY, null); store.set(KIND_KEY, null);
+    return null;
+  }
   if (k === "passkey" && mem?.address) { kind = "passkey"; address = mem.address; return address; }
   try {
     const v = await varial();
@@ -189,6 +218,7 @@ export async function restore() {
 }
 
 export async function sign(xdr) {
+  if (kind === "device") throw Object.assign(new Error(phoneSignText()), { phone: true });
   if (kind === "passkey") {
     if (!seed) {  // after a reload: the passkey again, and it must still be the same account
       const r = await passkeyGet(remembered()?.credentialId);
@@ -209,7 +239,7 @@ export async function sign(xdr) {
  * Varial on load (the extension keeps its own permission; connecting again here turns it back on). */
 export function signOut() {
   seed = null; kind = null; address = null;
-  store.set(PK_KEY, null); store.set(KIND_KEY, "off");
+  store.set(PK_KEY, null); store.set(DEV_KEY, null); store.set(KIND_KEY, "off");
 }
 
 /** "Join with Varial" → "Join with your passkey" (and the Spanish ones) when the wallet is a passkey. */

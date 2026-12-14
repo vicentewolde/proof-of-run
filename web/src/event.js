@@ -24,6 +24,7 @@ const T = {
     testnet: "Testnet", foot: "Run or Pay · Build Your Bridge · solo testnet", source: "Código ↗", other: "EN", otherLang: "en",
     race: "Carrera", social: "Salida social", event: "Evento",
     when: "Cuándo", where: "Dónde", distance: "Distancia", going: "Van", organizer: "Organiza",
+    counts: (a, b) => `Cuenta lo que corras entre ${a} y ${b}`,
     mapsOpen: "Abrir en Google Maps", directions: "Cómo llegar",
     goingN: (n) => (n === 1 ? "1 corredor" : `${n} corredores`), nobody: "Todavía nadie. Sé el primero.",
     stamped: "con estampa", who: "Quiénes van",
@@ -68,6 +69,7 @@ const T = {
     testnet: "Testnet", foot: "Run or Pay · Build Your Bridge · testnet only", source: "Source ↗", other: "ES", otherLang: "es",
     race: "Race", social: "Social run", event: "Event",
     when: "When", where: "Where", distance: "Distance", going: "Going", organizer: "Organizer",
+    counts: (a, b) => `Counts what you run between ${a} and ${b}`,
     mapsOpen: "Open in Google Maps", directions: "Directions",
     goingN: (n) => `${n} runner${n === 1 ? "" : "s"}`, nobody: "Nobody yet. Be the first.",
     stamped: "stamped", who: "Who is going",
@@ -135,7 +137,12 @@ const fmt = (s, o) => new Date(s * 1000).toLocaleString(LOCALE, { ...o, ...tz() 
 const dayLong = (s) => fmt(s, { weekday: "long", day: "numeric", month: "long" });
 const hm = (s) => fmt(s, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 const whenShort = (s) => fmt(s, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).replace(/,/g, "");
-const line = () => [t[ev.kind], `${km(ev.distance_m)} km`, whenShort(ev.starts), ev.place].filter(Boolean).join(" · ");
+/** The meeting time (an all-day or all-week event keeps it apart from the window that counts). */
+const meetAt = () => ev.meet ?? ev.starts;
+/** The end of the window: just the time on the same day, else day and time. */
+const untilText = () => (fmt(ev.starts, { day: "numeric", month: "numeric" }) === fmt(ev.ends, { day: "numeric", month: "numeric" }) ? hm(ev.ends) : whenShort(ev.ends));
+const countsText = () => t.counts(whenShort(ev.starts), untilText());
+const line = () => [t[ev.kind], `${km(ev.distance_m)} km`, whenShort(meetAt()), ev.place].filter(Boolean).join(" · ");
 // the link people share: with the invite code for a private event, without ?lang so each reads it in their language
 const inviteUrl = () => `${location.origin}/e/${ID}${ev && !ev.public && (ev.code || CODE) ? `?code=${encodeURIComponent(ev.code || CODE)}` : ""}`;
 const logo = (s) => `<svg viewBox="0 0 32 32" width="${s}" height="${s}"><rect width="32" height="32" rx="7" fill="currentColor"/><path d="M9 22l5-12 4 7 2-3 3 8" stroke="#050810" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
@@ -197,7 +204,7 @@ function joinPanel() {
       <p class="ev-joined">${esc(t.joinedText(a.challengeId))}</p>
       ${ev.pool ? resultNote(a) || `<p>${esc(ev.pool.settling ? t.poolSettling : t.staked(usd(ev.stake)))}</p>` : ""}
       ${a.payout ? "" : `<h3>${esc(t.howTitle)}</h3>
-      <ol class="sh-steps">${t.how(km(ev.distance_m), whenShort(ev.starts), hm(ev.ends)).map((x) => `<li>${esc(x)}</li>`).join("")}</ol>`}
+      <ol class="sh-steps">${t.how(km(ev.distance_m), whenShort(ev.starts), untilText()).map((x) => `<li>${esc(x)}</li>`).join("")}</ol>`}
       <a class="btn ${a.payout ? "dark" : "primary big"}" href="/">${esc(t.openApp)}</a>
       <p class="hint">${esc(t.zk)}</p>
     </aside>`;
@@ -206,7 +213,7 @@ function joinPanel() {
   const label = ev.pool ? t.joinPool(usd(ev.stake)) : t.join;
   return `<aside class="panel dark ev-join">
     <div class="kicker">${esc(t.howTitle)}</div>
-    <ol class="sh-steps">${t.how(km(ev.distance_m), whenShort(ev.starts), hm(ev.ends)).map((x) => `<li>${esc(x)}</li>`).join("")}</ol>
+    <ol class="sh-steps">${t.how(km(ev.distance_m), whenShort(ev.starts), untilText()).map((x) => `<li>${esc(x)}</li>`).join("")}</ol>
     ${stepper()}
     <button class="btn primary big" id="joinBtn" type="button" ${busy ? "disabled" : ""}>${busy ? `<span class="spin"></span> ${esc(msg)}` : esc(label)}</button>
     <p class="hint">${esc(ev.pool ? t.joinNotePool(usd(ev.stake)) : t.joinNote)}</p>
@@ -231,14 +238,15 @@ function draw() {
     <section class="sh-hero ev-hero">
       <div class="kicker">${esc(t[ev.kind] ?? t.event)} #${ev.id} · Run or Pay</div>
       <h1 class="ev-name">${esc(ev.name)}</h1>
-      <p class="sh-by"><b>${esc(km(ev.distance_m))} km</b> · ${esc(whenShort(ev.starts))}${ev.place ? ` · ${esc(ev.place)}` : ""}</p>
+      <p class="sh-by"><b>${esc(km(ev.distance_m))} km</b> · ${esc(whenShort(meetAt()))}${ev.place ? ` · ${esc(ev.place)}` : ""}</p>
+      <p class="hint ev-counts">${esc(countsText())}</p>
       <div class="ev-tags"><span class="tag ${cls} sh-tag">${esc(label)}</span>${ev.pool ? `<span class="tag ok sh-tag">${esc(t.poolTag(usd(ev.stake)))}</span>` : ""}</div>
     </section>
     <div class="sh-grid">
       <article class="ch sh-card ev-card">
         <div class="ev-dist"><span class="sh-proven">${esc(km(ev.distance_m))}</span><span class="hint">km · ${esc(t[ev.kind])}</span></div>
         <dl class="meta sh-meta">
-          <div><dt>${esc(t.when)}</dt><dd>${esc(dayLong(ev.starts))}<br><span class="hint">${esc(hm(ev.starts))}–${esc(hm(ev.ends))}${ev.ends - ev.starts > 86400 ? ` (${esc(fmt(ev.ends, { day: "numeric", month: "short" }))})` : ""}</span></dd></div>
+          <div><dt>${esc(t.when)}</dt><dd>${esc(dayLong(meetAt()))} · ${esc(hm(meetAt()))}<br><span class="hint">${esc(countsText())}</span></dd></div>
           <div><dt>${esc(t.where)}</dt><dd>${esc(ev.place || "—")}</dd></div>
           <div><dt>${esc(t.distance)}</dt><dd>${esc(km(ev.distance_m))} km</dd></div>
           <div><dt>${esc(t.going)}</dt><dd>${esc(t.goingN(ev.count ?? ev.attendees.length))}</dd></div>
@@ -274,7 +282,7 @@ function wire() {
   // the share sheet (web/src/social.js): networks, copy, and an Instagram story of the event
   cb?.addEventListener("click", () => shareSheet({ url: inviteUrl(), title: document.title, lang: LANG, text: t.invite(line()),
     story: ev ? { kicker: `${t[ev.kind] ?? t.event} #${ev.id} · Run or Pay`, who: ev.name, big: km(ev.distance_m), unit: "KM",
-      line: `${whenShort(ev.starts)}${ev.place ? ` · ${ev.place}` : ""}`, progress: null, status: t.goingN(ev.count ?? ev.attendees.length), url: inviteUrl() } : null }));
+      line: `${whenShort(meetAt())}${ev.place ? ` · ${ev.place}` : ""}`, progress: null, status: t.goingN(ev.count ?? ev.attendees.length), url: inviteUrl() } : null }));
   fillNames($("main"));
   $("joinBtn")?.addEventListener("click", join);
 }

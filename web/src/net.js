@@ -18,12 +18,12 @@ export function busyText(status) {
  * fetch(path) → parsed JSON, or throws Error(message) with `.status`. `body` makes it a JSON POST.
  * A GET that fails with 502/503/504 or a network error is tried once more after `retryMs`.
  */
-export async function apiJson(path, body, { retryMs = 1500 } = {}) {
+export async function apiJson(path, body, { retryMs = 1500, headers = {} } = {}) {
   const get = !body;
   for (let attempt = 0; ; attempt++) {
     let r;
     try {
-      r = await fetch(path, body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {});
+      r = await fetch(path, body ? { method: "POST", headers: { "Content-Type": "application/json", ...headers }, body: JSON.stringify(body) } : { headers });
     } catch (e) {
       if (get && attempt === 0) { await wait(retryMs); continue; }
       throw Object.assign(new Error(busyText(0)), { status: 0, cause: e });

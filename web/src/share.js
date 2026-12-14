@@ -24,7 +24,7 @@ const T = {
     phIn: "Dentro de la ventana", phOut: "Fuera de la ventana", phNoTime: "Sin hora en la foto", phTz: "hora local del teléfono", phGps: "GPS borrado", phSha: "sha256 del original",
     st_released: "Meta cumplida · depósito devuelto", st_resolved_cause: "No cumplida · depósito donado", st_resolved_pool: "No cumplida · depósito al fondo",
     st_disputed: "No cumplida · esperando al testigo", st_met: "Meta cumplida · liberando", st_passed: "Plazo vencido", st_running: "En curso",
-    proven: "km probados", of: "de", stake: "En juego", runs: "Carreras", time: "Tiempo", ifMissed: "Si no cumple",
+    proven: "km probados", of: "de", stake: "En juego", runs: "Carreras", time: "Tiempo", ifMissed: "Si no cumple", minHr: "Pulso mínimo", minHrHint: "Promedio de cada carrera, según el reloj", bpm: "ppm",
     ended: "terminado", settled: "cerrado", minLeft: (n) => `quedan ${n} min`, hLeft: (n) => `quedan ${n} h`, dLeft: (n) => `${n === 1 ? "queda 1 día" : `quedan ${n} días`}`,
     pool: "Pozo del club", cause: "Una causa",
     noteRunning: (goal, by, amt, to) => `Si no prueba ${goal} km antes del ${by}, los ${amt} USDC van ${to}.`,
@@ -126,7 +126,7 @@ const T = {
     phIn: "Inside the window", phOut: "Outside the window", phNoTime: "No time in the photo", phTz: "phone's local time", phGps: "GPS removed", phSha: "sha256 of the original",
     st_released: "Met · stake returned", st_resolved_cause: "Missed · stake donated", st_resolved_pool: "Missed · stake to the pool",
     st_disputed: "Missed · waiting for witness", st_met: "Goal met · releasing", st_passed: "Deadline passed", st_running: "Running",
-    proven: "km proven", of: "of", stake: "At stake", runs: "Runs", time: "Time", ifMissed: "If missed",
+    proven: "km proven", of: "of", stake: "At stake", runs: "Runs", time: "Time", ifMissed: "If missed", minHr: "Heart-rate floor", minHrHint: "Average of each run, from the watch", bpm: "bpm",
     ended: "ended", settled: "settled", minLeft: (n) => `${n} min left`, hLeft: (n) => `${n} h left`, dLeft: (n) => `${n} day${n === 1 ? "" : "s"} left`,
     pool: "Club pool", cause: "A cause",
     noteRunning: (goal, by, amt, to) => `If ${goal} km are not proven by ${by}, the ${amt} USDC go ${to}.`,
@@ -332,8 +332,8 @@ function draw(c) {
           <div><dt>${esc(t.stake)}</dt><dd>${c.amount != null ? money(c.amount) : "?"} USDC</dd></div>
           <div><dt>${esc(t.runs)}</dt><dd>${c.runs}</dd></div>
           <div><dt>${esc(t.time)}</dt><dd>${esc(time)}</dd></div>
-          <div><dt>${esc(t.ifMissed)}</dt><dd>${w.addr ? `<a href="${EXPERT}/account/${esc(w.addr)}" target="_blank" rel="noopener">${esc(w.label)}</a>` : esc(w.label)}</dd></div>
-        </dl>
+          <div><dt>${esc(t.ifMissed)}</dt><dd>${w.addr ? `<a href="${EXPERT}/account/${esc(w.addr)}" target="_blank" rel="noopener">${esc(w.label)}</a>` : esc(w.label)}</dd></div>        </dl>
+        ${c.min_hr > 0 ? `<p class="hint sh-hrline">${esc(t.minHr)}: ${Number(c.min_hr)} ${esc(t.bpm)} · ${esc(t.minHrHint)}</p>` : ""}
         ${note}
         <div class="sh-runner"><span class="label">${esc(t.runner)}</span>${who(c.runner, { link: `/p/${c.runner}` })}</div>
         ${c.witness ? `<div class="sh-runner sh-witness"><span class="label">${esc(t.witness)}</span>${who(c.witness, { link: `${EXPERT}/account/${c.witness}`, external: true })}</div>` : ""}

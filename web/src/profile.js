@@ -129,6 +129,7 @@ export async function renderProfile(ctx, { fresh = false } = {}) {
       + (book.length > 6 ? `<a class="medal more" href="/p/${me}" target="_blank" rel="noopener">+${book.length - 6}</a>` : "")
     : `<p class="hint">${t("Meet a goal to earn your first stamp.")}</p>`;
   renderBest(ctx, p);
+  return p;
 }
 const medalName = (k) => ({ finisher: t("Finisher"), event: t("Event"), organizer: t("Organizer"), bounty: t("Bounty") })[k] ?? t("Stamp");
 

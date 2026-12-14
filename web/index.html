@@ -49,6 +49,7 @@
           <button class="btn primary big vr-btn" data-connect="varial">Connect Varial</button>
           <button class="btn ghost big pk-btn" data-connect="passkey">Sign in with a passkey (Face ID / fingerprint)</button>
         </div>
+        <p class="fine phone-link"><button type="button" class="btn link" id="pairCode">Already use Run or Pay on your computer? Link this phone with a code</button></p>
         <p class="fine pk-note">Testnet. The key is derived from your passkey on this device and never stored; delete the passkey and you lose the account. For real money we will use smart wallets (Passkey Kit).</p>
         <p class="fine">Testnet demo. The app gives you test USDC, and you can try it with a sample run if you have not run yet. <a href="#how">How it works</a></p>
       </div>
@@ -149,6 +150,7 @@
           <div class="bal-big"><span id="usdc">–</span> <small>USDC</small></div>
         </div>
       </div>
+      <div class="strava-box phone-box" id="phoneBox" hidden></div>
       <div class="strava-box" id="stravaBox" hidden></div>
       <div class="faucet" id="faucetBox" hidden>
         <p>You need test USDC to stake. Get 100+ for free: one signature in Varial.</p>
@@ -336,9 +338,16 @@
           </div>
           <div class="ev-when">
             <label>Date<input type="date" id="evDate"></label>
-            <label>Start time<input type="time" id="evTime" value="07:00"></label>
-            <label>Duration (hours)<input type="number" id="evHours" min="1" max="72" step="1" value="3" inputmode="numeric"></label>
+            <label>Meeting time<input type="time" id="evTime" value="07:00"></label>
+            <label>Runs that count<select id="evSpan">
+              <option value="day">All that day</option>
+              <option value="hour">Only at that time (3 h)</option>
+              <option value="week">All week</option>
+              <option value="custom">Custom</option>
+            </select></label>
+            <label id="evHoursWrap" hidden>Duration (hours)<input type="number" id="evHours" min="1" max="72" step="1" value="3" inputmode="numeric"></label>
           </div>
+          <p class="hint ev-window" id="evWindow"></p>
           <div class="field">
             <div class="field-l">Distance</div>
             <div class="chips" id="evKm">
@@ -436,8 +445,17 @@
         <li data-s="chain"><b>Verify on Stellar</b><span>Soroban run registry</span></li>
       </ol>
       <div class="bar" id="pBarWrap" hidden><div id="pBar"></div></div>
+      <div id="pMulti" hidden></div>
       <div id="pResult"></div>
-      <div class="row end"><button class="btn ghost" id="pClose">Close</button><button class="btn primary" id="pGo" hidden>Prove and submit</button></div>
+      <div class="row end wrap"><button class="btn ghost" id="pClose">Close</button><button class="btn primary" id="pGo" hidden>Prove and submit</button><button class="btn primary" id="pAll" hidden>Prove it everywhere it counts</button></div>
+    </div>
+  </dialog>
+
+  <!-- Open on my phone: a one-time link (QR) that links a phone to this runner to view and prove runs -->
+  <dialog id="phoneDlg" class="sheet">
+    <div class="dlg">
+      <div class="row between"><h3>Open on my phone</h3><button class="x" id="phX" aria-label="Close">✕</button></div>
+      <div id="phBody"></div>
     </div>
   </dialog>
 

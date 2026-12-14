@@ -459,3 +459,54 @@ body { padding-top: env(safe-area-inset-top, 0px); }
 .pk-dlg { display: grid; gap: 12px; }
 .pk-dlg .btn.big { width: 100%; }
 .account .sign-out { font-size: .7rem; padding: 0 0 0 6px; color: var(--night-muted); text-transform: none; letter-spacing: 0; min-height: 0; }
+
+/* ---------- Strava picker: runs that cannot count are listed, greyed out, with the reason ---------- */
+.act.off { opacity: .6; cursor: default; }
+.act.off:hover { border-color: var(--line); }
+.act.off .act-km { color: var(--muted); }
+.act-main .act-why { color: var(--warn); white-space: normal; }
+.act-main .act-why.warn { color: var(--muted); }
+.act-none { margin: 0 0 6px; }
+
+/* ---------- prove once, count everywhere ---------- */
+.multi-box { margin-top: 10px; border: 1px solid var(--line); background: var(--soft); border-radius: 2px; padding: 10px 12px; font-size: .86rem; }
+.multi-box ul { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 4px; }
+.multi-box li { display: flex; justify-content: space-between; gap: 10px; }
+.multi-box li.off { color: var(--muted); flex-direction: column; gap: 0; }
+.multi-box .m-km { color: var(--accent); white-space: nowrap; }
+.multi-box .m-why { font-size: .78rem; }
+.multi-run { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 6px; font-size: .86rem; }
+.multi-run li { display: grid; gap: 2px; border-left: 3px solid var(--line); padding: 4px 10px; }
+.multi-run li.now { border-left-color: var(--warn); }
+.multi-run li.done { border-left-color: var(--ok); }
+.multi-run li.fail { border-left-color: var(--bad); }
+.multi-run .m-st { color: var(--muted); font-size: .8rem; }
+.multi-run li.fail .m-st { color: var(--bad); }
+.row.end.wrap { flex-wrap: wrap; }
+
+/* ---------- a new stamp ---------- */
+.toast.stamp-toast { align-items: center; border-left-color: var(--volt); flex-wrap: wrap; }
+.toast.stamp-toast p { display: grid; gap: 2px; min-width: 160px; }
+.toast.stamp-toast p span { color: var(--night-muted); font-size: .82rem; }
+.stamp-disc { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: var(--volt); color: var(--accent-ink); font-size: 1.1rem; flex: none; }
+
+/* ---------- events: the window that counts ---------- */
+.ev-when select { width: 100%; }
+.ev-window { margin: -4px 0 10px; }
+.sub.ev-counts { color: var(--muted); font-size: .78rem; }
+
+/* ---------- the phone: open on my phone, a linked phone ---------- */
+.phone-box .dot { background: var(--witness); box-shadow: 0 0 0 3px rgb(58 215 255 / .25); }
+.ph-grid { display: grid; grid-template-columns: minmax(160px, 220px) 1fr; gap: 16px; align-items: start; }
+.ph-qr { background: #fff; padding: 8px; border-radius: 2px; }
+.ph-qrsvg { display: block; width: 100%; height: auto; }
+.ph-code { font-size: 1.05rem; letter-spacing: .06em; color: var(--accent); white-space: nowrap; }
+.ph-can { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 14px 0 6px; font-size: .84rem; }
+.ph-can ul { margin: 4px 0 0; padding-left: 18px; color: var(--muted); }
+.ph-devs { display: grid; gap: 6px; border-top: 1px solid var(--line); padding-top: 10px; margin-top: 8px; font-size: .84rem; }
+.ph-dev { display: flex; justify-content: space-between; gap: 10px; align-items: center; flex-wrap: wrap; }
+.phone-link #faucetBox, .phone-link #newBtn, .phone-link #create { display: none !important; }
+@media (max-width: 560px) {
+  .ph-grid, .ph-can { grid-template-columns: 1fr; }
+  .ph-qr { max-width: 240px; }
+}
