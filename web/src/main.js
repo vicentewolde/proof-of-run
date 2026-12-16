@@ -24,6 +24,8 @@ import { apiJson } from "./net.js";
 import { drawAgenda, loadAgenda, setupAgenda } from "./agenda.js";
 import { addTicket } from "./ticket-app.js";
 import { pickPlace } from "./place-map.js";
+import "./mobile.css";
+import { drawHero, heroActions, setupMobile, splash } from "./mobile.js";
 
 const $ = (id) => document.getElementById(id);
 const horizon = new Horizon.Server("https://horizon-testnet.stellar.org");
@@ -144,6 +146,7 @@ async function enter() {
   $("passLink").href = $("navPass").href = `/p/${me}`;
   $("walletKind").textContent = W.kind === "passkey" ? "Passkey" : W.kind === "device" ? t("Linked phone") : "Varial";
   $("signOut").hidden = false;
+  setupMobile();
   if (W.kind === "device") $("signOut").textContent = t("Unlink this phone");
   document.body.classList.toggle("phone-link", W.kind === "device");
   renderPhoneBox();
@@ -372,6 +375,8 @@ function setupForm() {
   $("closeCreate").addEventListener("click", () => showCreate(false));
   updateSummary();
 }
+const heroCtx = () => ({ me, km, money, now, left, when, title: (c) => challengeTag(c, lang) || t("{g} km challenge", { g: km(c.goal_m) }) });
+
 function showCreate(on) {
   if (on && W.kind === "device") return toast(W.phoneSignText(), "", 8000);
   $("create").hidden = !on;
@@ -572,6 +577,7 @@ async function refresh() {
     }
     if (!rows.length) {
       $("mineTitle").textContent = t("Your first challenge");
+      drawHero([], heroCtx());
       list.innerHTML = "";
       $("newBtn").hidden = true;
       showCreate(true);
@@ -582,6 +588,7 @@ async function refresh() {
     $("closeCreate").hidden = false;
     if ($("create").hidden) $("newBtn").hidden = false;
     list.innerHTML = rows.map(card).join("");
+    drawHero(rows, heroCtx());
     stravaNew();
     sponsorLines();
     betLines();
@@ -1104,7 +1111,7 @@ async function proveDialog(id, gpxText, source, onProven, opts = {}) {
     </dl>
     ${windowNote(plan, fileM)}
     ${capped ? `<div class="warnbox">${t("Only {p} of {f} km counts. Stretches faster than the pace limit ({v} m/s) are capped, and long gaps between points count as a straight line.", { p: km(provable, 2), f: km(s.meters, 2), v: (c.vmax10 / 10).toLocaleString(locale, { minimumFractionDigits: 1 }) })}</div>` : ""}
-    ${!capped && provable && provable < s.meters ? `<p class="privacy">${v2 ? t("The proof joins {n} points in straight lines and counts whole decimetres per stretch, so it is a little less than the file.", { n: N_V2 }) : t("The proof counts whole metres per stretch between {n} points, so it is a little less than the file.", { n: 256 })}</p>` : ""}
+    ${!capped && provable && provable < s.meters ? `<p class="privacy tech">${v2 ? t("The proof joins {n} points in straight lines and counts whole decimetres per stretch, so it is a little less than the file.", { n: N_V2 }) : t("The proof counts whole metres per stretch between {n} points, so it is a little less than the file.", { n: 256 })}</p>` : ""}
     ${(() => { const need = c.goal_m - c.proven_m; return !plan.clipped && need > provable && need <= s.meters ? `<div class="warnbox">${t("This run leaves {m} m to go: after it, any run of 1 km or more finishes the goal.", { m: Math.ceil(need - provable) })}</div>` : ""; })()}
     <p class="privacy">${t("Read on this device. Only the proof and a commitment are sent; the route stays here.")}</p>`;
   if (plan.problem) { $("pResult").innerHTML = `<div class="errbox">${problemText(plan)}</div>`; return; }
@@ -1561,6 +1568,8 @@ async function needConfig() {
 async function boot() {
   translatePage();
   registerSW();
+  splash();
+  heroActions({ newChallenge: () => showCreate(true) });
   setupInstall($("installBtn"), toast, t);
   $("langBtn")?.addEventListener("click", () => setLang(lang === "es" ? "en" : "es"));
   if ($("langBtn")) $("langBtn").textContent = lang === "es" ? "EN" : "ES";

@@ -1,0 +1,127 @@
+// The phone layout of the app (≤ 700 px, see mobile.css): a launch screen with the logo when opened from the home
+// screen, a bottom tab bar (Home, Challenges, Passport, Activity, More) that shows one part of the app at a time, and
+// on Home a hero card with the challenge you are on now: a progress ring, the stake and the days left, and one button
+// to prove a run. On a computer none of this shows and the page stays one long scroll.
+import { t } from "./i18n.js";
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const MARK = '<svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#39ff14"/><path d="M9 22l5-12 4 7 2-3 3 8" stroke="#050810" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+const TABS = [
+  { id: "home", label: "Home", icon: '<path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/>' },
+  { id: "challenges", label: "Challenges", icon: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.5"/>' },
+  { id: "passport", label: "Passport", icon: '<rect x="5" y="3" width="14" height="18" rx="2"/><circle cx="12" cy="11" r="3.2"/><path d="M9 17h6"/>' },
+  { id: "activity", label: "Activity", icon: '<path d="M3 13h4l3-7 4 12 3-5h4"/>' },
+  { id: "more", label: "More", icon: '<circle cx="6" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="18" cy="12" r="1.4"/>' },
+];
+
+/** Once the app (signed in) shows: the tab bar, the hero's place, and the tab that opens a hidden part when it shows. */
+export function setupMobile() {
+  if ($("tabbar")) return;
+  const bar = document.createElement("nav");
+  bar.id = "tabbar";
+  bar.className = "tabbar";
+  bar.setAttribute("aria-label", t("Sections"));
+  bar.innerHTML = TABS.map((x) => `<button type="button" data-tab="${x.id}"><svg viewBox="0 0 24 24" aria-hidden="true">${x.icon}</svg><span>${esc(t(x.label))}</span></button>`).join("");
+  document.body.appendChild(bar);
+  bar.addEventListener("click", (e) => {
+    const b = e.target.closest("button[data-tab]");
+    if (b) show(b.dataset.tab);
+  });
+  const hero = document.createElement("section");
+  hero.id = "hero";
+  hero.className = "hero-ch";
+  hero.hidden = true;
+  ($("nextStrip") ?? document.querySelector("#app .account"))?.before(hero);
+  // the coach and the new-challenge form open from buttons anywhere: show the tab they live in
+  for (const id of ["create", "coachSec"]) {
+    const el = $(id);
+    if (el) new MutationObserver(() => { if (!el.hidden) show("challenges", false); }).observe(el, { attributes: true, attributeFilter: ["hidden"] });
+  }
+  let initial = "home";
+  try { const s = sessionStorage.getItem("rop-tab"); if (TABS.some((x) => x.id === s)) initial = s; } catch { /* fine */ }
+  show(initial, false);
+}
+
+/** Shows one tab (phone only; on a computer the attribute changes nothing). */
+export function show(tab, top = true) {
+  document.body.dataset.tab = tab;
+  document.querySelectorAll("#tabbar button").forEach((b) => b.setAttribute("aria-current", b.dataset.tab === tab ? "page" : "false"));
+  try { sessionStorage.setItem("rop-tab", tab); } catch { /* fine */ }
+  if (top && matchMedia("(max-width: 700px)").matches) window.scrollTo({ top: 0 });
+}
+
+/** A ring with `pct` of it lit. */
+const ring = (pct) => {
+  const r = 52, c = 2 * Math.PI * r, f = Math.max(0, Math.min(100, pct)) / 100;
+  return `<svg class="ring" viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="${r}" class="ring-track"/><circle cx="60" cy="60" r="${r}" class="ring-fill" style="stroke-dasharray:${(c * f).toFixed(1)} ${c.toFixed(1)}"/></svg>`;
+};
+
+/**
+ * The hero on Home: the open challenge that ends first (or the one starting next, or the last one met), from the rows
+ * the app already loaded. `h` = { me, km, money, now, left, title }.
+ */
+export function drawHero(rows, h) {
+  const box = $("hero");
+  if (!box) return;
+  const mine = rows.filter((c) => c.runner === h.me && !c.error && !c.event && !c.bounty && c.destination?.kind !== "duel");
+  const now = h.now();
+  const open = mine.filter((c) => !c.met && !c.flags?.disputed && !c.flags?.resolved && now >= c.t_start && now <= c.t_end).sort((a, b) => a.t_end - b.t_end);
+  const soon = mine.filter((c) => now < c.t_start).sort((a, b) => a.t_start - b.t_start);
+  const done = mine.filter((c) => c.met).sort((a, b) => b.t_end - a.t_end);
+  const c = open[0] ?? soon[0] ?? done[0];
+  if (!c) {
+    box.hidden = false;
+    box.innerHTML = `<div class="hc-empty"><div class="hc-kicker">${t("Your goal")}</div><h2>${t("Put money on your next run")}</h2><p>${t("Pick a distance and a date, stake a few USDC. Hit it and the money comes back.")}</p><button type="button" class="btn primary wide" data-hero-new="1">${t("Create a challenge")}</button></div>`;
+    return;
+  }
+  const pct = Math.min(100, (100 * c.proven_m) / c.goal_m);
+  const state = c.met ? "met" : now < c.t_start ? "soon" : "open";
+  const kicker = state === "met" ? t("Goal met") : state === "soon" ? t("Starts soon") : t("Your challenge");
+  const when = state === "open" ? h.left(c.t_end) : state === "soon" ? t("starts {when}", { when: h.when(c.t_start) }) : t("Stake returned");
+  const more = open.length > 1 ? `<button type="button" class="hc-more" data-tab-go="challenges">${t("+{n} more challenges", { n: open.length - 1 })} →</button>` : "";
+  box.hidden = false;
+  box.innerHTML = `<div class="hc is-${state}">
+      <div class="hc-kicker">${kicker}</div>
+      <div class="hc-title">${esc(h.title(c))}</div>
+      <div class="hc-ring">${ring(pct)}<div class="hc-ring-in"><b>${h.km(c.proven_m)}</b><span>${t("of {g} km", { g: h.km(c.goal_m) })}</span></div></div>
+      <dl class="hc-facts">
+        <div><dt>${t("At stake")}</dt><dd>${c.amount != null ? h.money(c.amount) : "?"} <small>USDC</small></dd></div>
+        <div><dt>${state === "open" ? t("Time left") : t("Status")}</dt><dd class="hc-when">${esc(when)}</dd></div>
+      </dl>
+      ${state === "open" ? `<button type="button" class="btn primary wide" data-hero-prove="${c.id}">${t("Prove a run")}</button>` : state === "met" ? `<button type="button" class="btn dark wide" data-hero-new="1">${t("New challenge")}</button>` : ""}
+      ${more}
+    </div>`;
+}
+
+/** The hero's buttons, acting through the challenge cards (the same code as on a computer). */
+export function heroActions({ newChallenge }) {
+  document.addEventListener("click", (e) => {
+    const go = e.target.closest("[data-tab-go]");
+    if (go) return show(go.dataset.tabGo);
+    if (e.target.closest("[data-hero-new]")) { show("challenges"); return newChallenge(); }
+    const p = e.target.closest("[data-hero-prove]");
+    if (!p) return;
+    const card = document.querySelector(`[data-card="${p.dataset.heroProve}"]`);
+    const strava = card?.querySelector("[data-strava]");
+    if (strava) return strava.click();
+    show("challenges");
+    card?.scrollIntoView({ block: "start" });
+  });
+}
+
+/** The launch screen: the logo for a moment when the app opens from the home screen (or with ?splash). */
+export function splash() {
+  const standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+  const asked = new URLSearchParams(location.search).has("splash");
+  let seen = false;
+  try { seen = sessionStorage.getItem("rop-splash") === "1"; sessionStorage.setItem("rop-splash", "1"); } catch { /* fine */ }
+  if (!asked && (!standalone || seen)) return;
+  const el = document.createElement("div");
+  el.className = "splash";
+  el.innerHTML = `<div class="splash-mark">${MARK}</div><div class="splash-word">Run or Pay</div><div class="splash-tag">${esc(t("Run it, or pay it."))}</div>`;
+  document.body.appendChild(el);
+  setTimeout(() => el.classList.add("out"), 1500);
+  setTimeout(() => el.remove(), 2100);
+}
