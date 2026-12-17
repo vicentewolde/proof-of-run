@@ -14,7 +14,8 @@ import { chainId, explain, readChallenge, readSpans, REGISTRIES, REGISTRY, regis
 import { currentRegistry } from "../web/src/contracts.js";
 import { passport } from "./passport.mjs";
 import { mintStamp, stampsContract } from "./stamps.mjs";
-import { checkinSoon, eventFor, eventRoutes, serveEventPage } from "./events.mjs";
+import { checkinSoon, eventById, eventFor, eventRoutes, serveEventPage } from "./events.mjs";
+import { ogRoute } from "./og.mjs";
 import { sponsorRoutes } from "./sponsors.mjs";
 import { duelRoutes } from "./duels.mjs";
 import { backerRoutes } from "./backers.mjs";
@@ -483,6 +484,7 @@ createServer(async (req, res) => {
   if (req.method === "GET" && /^\/(empresas|orgs)\/?$/.test(url.pathname) && serveFile(res, join(ROOT, "web/dist/orgs.html"))) return;
   if (duel.route(req, res, url, { root: ROOT, publicUrl: PUBLIC_URL, registry: REGISTRY })) return;
   if (bnty.route(req, res, url, { root: ROOT, publicUrl: PUBLIC_URL, registry: REGISTRY }) || rank.route(req, res, url, { root: ROOT, publicUrl: PUBLIC_URL })) return;
+  if (ogRoute(req, res, url, { dataDir: DATA, eventById })) return;
   const evPage = req.method === "GET" && /^\/e\/(\d{1,9})\/?$/.exec(url.pathname);
   if (evPage) return serveEventPage(res, { root: ROOT, publicUrl: PUBLIC_URL, registry: REGISTRY }, Number(evPage[1]), url.searchParams.get("code"));
   const route = api[`${req.method} ${url.pathname}`];

@@ -362,12 +362,16 @@ export function serveEventPage(res, { root, publicUrl, registry }, id, code) {
   const open = ev && (ev.public || code === ev.code);
   let title = "Run or Pay · event", desc = "Run it, prove it with zero knowledge on Stellar, get a stamp.";
   if (ev && open) {
-    title = eventLine(ev);
-    desc = `${ev.name} · ${ev.attendees.length} going. ${ev.description || "Join with Varial, run it, prove it on Stellar and get an attendance stamp."}`.slice(0, 300);
+    const km = (ev.distance_m / 1000).toLocaleString("en", { maximumFractionDigits: 1 });
+    title = `${ev.name} · ${KINDS[ev.kind] ?? "Event"} ${km} km`;
+    desc = `${eventLine(ev).split(" · ").slice(2).join(" · ")}. ${ev.attendees.length ? `${ev.attendees.length} going. ` : ""}${ev.description || "Join on Run or Pay, run it, prove it on Stellar and take the medal home."}`.slice(0, 300);
   } else if (ev) title = "Run or Pay · private event";
   const url = `${publicUrl}/e/${id}${open && !ev.public ? `?code=${encodeURIComponent(code)}` : ""}`;
-  const prop = [["og:type", "website"], ["og:site_name", "Run or Pay"], ["og:title", title], ["og:description", desc], ["og:url", url]];
-  const name = [["description", desc], ["twitter:card", "summary"], ["twitter:title", title], ["twitter:description", desc]];
+  // the link preview's picture (server/og.mjs): only for public events, private ones keep a plain card
+  const img = ev?.public ? `${publicUrl}/og/e/${id}.jpg` : null;
+  const prop = [["og:type", "website"], ["og:site_name", "Run or Pay"], ["og:title", title], ["og:description", desc], ["og:url", url],
+    ...(img ? [["og:image", img], ["og:image:type", "image/jpeg"], ["og:image:width", "1200"], ["og:image:height", "630"], ["og:image:alt", title]] : [])];
+  const name = [["description", desc], ["twitter:card", img ? "summary_large_image" : "summary"], ["twitter:title", title], ["twitter:description", desc], ...(img ? [["twitter:image", img]] : [])];
   const tags = prop.map(([k, c]) => `<meta property="${k}" content="${escHtml(c)}">`).concat(name.map(([k, c]) => `<meta name="${k}" content="${escHtml(c)}">`)).join("\n  ");
   const boot = JSON.stringify({ id, registry, event: open ? pub(ev, { withCode: code === ev.code }) : null, locked: Boolean(ev && !open) }).replace(/</g, "\\u003c");
   const html = readFileSync(file, "utf8")
