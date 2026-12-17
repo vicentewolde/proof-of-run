@@ -197,6 +197,30 @@ async function startWalletConnect() {
   }
   return { StellarWalletsKit, module, wcSessionPaths };
 }
+/**
+ * While a request waits for the wallet app: on a phone the browser is put to sleep while the runner is in Varial, its
+ * link to WalletConnect's relay drops, and the wallet's answer ("signed") waits on the relay. Each time the page is
+ * back in front, reopen that link: the client then fetches what it missed and the waiting promise resolves.
+ */
+async function whileAwayFromPage(module, work) {
+  const relayer = module.signClient?.core?.relayer;
+  let last = 0;
+  const wake = () => {
+    if (document.visibilityState !== "visible" || !relayer || Date.now() - last < 1500) return;
+    last = Date.now();
+    relayer.restartTransport().catch(() => {});
+  };
+  const timer = setInterval(() => { if (relayer && !relayer.connected) wake(); }, 4000); // and if it is still down later
+  document.addEventListener("visibilitychange", wake);
+  window.addEventListener("pageshow", wake);
+  window.addEventListener("focus", wake);
+  try { return await work(); } finally {
+    clearInterval(timer);
+    document.removeEventListener("visibilitychange", wake);
+    window.removeEventListener("pageshow", wake);
+    window.removeEventListener("focus", wake);
+  }
+}
 /** The kit rejects with { code, message } objects, not Errors: one message in the page's language. */
 function wcError(e, during) {
   const m = String(e?.message ?? e ?? "");
@@ -229,7 +253,7 @@ async function wcConnect() {
     });
   });
   try {
-    const { address: a } = await Promise.race([StellarWalletsKit.fetchAddress(), closed]);
+    const { address: a } = await whileAwayFromPage(module, () => Promise.race([StellarWalletsKit.fetchAddress(), closed]));
     if (!/^G[A-Z2-7]{55}$/.test(a ?? "")) throw new Error(say("the wallet sent no Stellar account", "la wallet no envió una cuenta Stellar"));
     return a;
   } catch (e) {
@@ -347,9 +371,9 @@ export async function sign(xdr) {
   }
   if (kind === "walletconnect") {
     // the request goes to the wallet app over WalletConnect's relay: the runner opens the app and approves it there
-    const { StellarWalletsKit } = await walletConnect();
+    const { StellarWalletsKit, module } = await walletConnect();
     let r;
-    try { r = await StellarWalletsKit.signTransaction(xdr, { networkPassphrase: NETWORK, address }); } catch (e) { throw wcError(e, "sign"); }
+    try { r = await whileAwayFromPage(module, () => StellarWalletsKit.signTransaction(xdr, { networkPassphrase: NETWORK, address })); } catch (e) { throw wcError(e, "sign"); }
     if (r?.signerAddress && r.signerAddress !== address) throw new Error(say("the wallet signed with another account", "la wallet firmó con otra cuenta"));
     if (typeof r?.signedTxXdr !== "string" || !r.signedTxXdr) throw new Error(say("the wallet returned no signed transaction", "la wallet no devolvió la transacción firmada"));
     return r.signedTxXdr;
