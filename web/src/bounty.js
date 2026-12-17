@@ -4,6 +4,7 @@
 // the finishers in order, and "Join with Varial": one signature opens a registry challenge with the bounty's goal and
 // window and the escrow string "bounty:<id>" (no stake). The runner proves runs in the app as usual.
 // /b/new: three Varial signatures for the brand: the Trustless Work escrow, the deposit (reward × runners), publish.
+import { pickLang } from "./lang-pick.js";
 import "./style.css";
 import "./topbar.js"; // back to the app, "Mi agenda", "Mi pasaporte"
 import { registerSW } from "./pwa.js";
@@ -126,7 +127,7 @@ const T = {
   },
 };
 const q = new URLSearchParams(location.search);
-const LANG = ["es", "en"].includes(q.get("lang")) ? q.get("lang") : /^es\b/i.test(navigator.language ?? "") ? "es" : "en";
+const LANG = pickLang();
 const t = T[LANG];
 const LOCALE = LANG === "es" ? "es-CL" : "en-US";
 

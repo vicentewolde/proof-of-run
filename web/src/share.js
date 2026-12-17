@@ -2,6 +2,7 @@
 // The server fills in Open Graph tags and a #boot JSON (the challenge, cached 30 s); this script draws it and keeps
 // it fresh from /api/challenge. Only the "¿Cumplirá?" (bets) and "Sponsor this run" panels use a wallet: Varial and the
 // Stellar SDK are loaded on demand, when a visitor bets, sponsors or asks for test USDC.
+import { pickLang } from "./lang-pick.js";
 import "./style.css";
 import "./topbar.js"; // back to the app, "Mi agenda", "Mi pasaporte"
 import { registerSW } from "./pwa.js";
@@ -223,7 +224,7 @@ const T = {
   },
 };
 const q = new URLSearchParams(location.search);
-const LANG = ["es", "en"].includes(q.get("lang")) ? q.get("lang") : /^es\b/i.test(navigator.language ?? "") ? "es" : "en";
+const LANG = pickLang();
 const t = T[LANG];
 const LOCALE = LANG === "es" ? "es-CL" : "en-US";
 

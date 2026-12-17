@@ -170,14 +170,15 @@ export function passport({ db, view, source, dataDir, root, publicUrl, Bad }) {
   // ---------- the page ----------
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
   const short = (a) => `${a.slice(0, 4)}…${a.slice(-4)}`;
-  const km = (m) => (m / 1000).toLocaleString("es-CL", { maximumFractionDigits: 1 });
-  function meta(address, p) {
-    let title = `Pasaporte de corredor · ${short(address)} · Run or Pay`;
-    let desc = "Cada meta cumplida es un sello, probado en Stellar con conocimiento cero. Tu esfuerzo es eterno.";
+  const km = (m) => (m / 1000).toLocaleString("en-US", { maximumFractionDigits: 1 });
+  const pl = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
+  function meta(address, p) { // English, like the app by default (the page itself switches with ES/EN)
+    let title = `Runner passport · ${short(address)} · Run or Pay`;
+    let desc = "Every goal met is a stamp, proven on Stellar with zero knowledge. Your effort is forever.";
     if (p) {
       const t = p.totals;
-      title = `Pasaporte de corredor · ${t.stamps} sello${t.stamps === 1 ? "" : "s"} · ${km(t.proven_m)} km probados`;
-      desc = `${short(address)}: ${t.met} meta${t.met === 1 ? "" : "s"} cumplida${t.met === 1 ? "" : "s"} de ${t.challenges}${t.events ? `, ${t.events} evento${t.events === 1 ? "" : "s"}` : ""}. Cada kilómetro, probado en Stellar con conocimiento cero; la ruta nunca se reveló.`;
+      title = `Runner passport · ${pl(t.stamps, "stamp")} · ${km(t.proven_m)} km proven`;
+      desc = `${short(address)}: ${t.met} of ${pl(t.challenges, "goal")} met${t.events ? `, ${pl(t.events, "event")}` : ""}. Every kilometre proven on Stellar with zero knowledge; the route was never revealed.`;
     }
     const prop = [["og:type", "profile"], ["og:site_name", "Run or Pay"], ["og:title", title], ["og:description", desc], ["og:url", `${publicUrl}/p/${address}`]];
     const name = [["description", desc], ["twitter:card", "summary"], ["twitter:title", title], ["twitter:description", desc]];

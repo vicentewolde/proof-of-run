@@ -3,6 +3,7 @@
 // the latest key, mixes crypto.getRandomValues with mouse/keyboard/touch timing and an optional phrase, runs
 // snarkjs.zKey.contribute in a Web Worker (web/src/ceremony-worker.js), uploads the new key, and the server verifies
 // the whole chain before accepting it. The entropy never leaves this tab and is dropped right after.
+import { pickLang } from "./lang-pick.js";
 import "./style.css";
 import "./topbar.js"; // back to the app, "Mi agenda", "Mi pasaporte"
 import "./ceremony.css";
@@ -64,7 +65,7 @@ const T = {
   },
 };
 const q = new URLSearchParams(location.search);
-const LANG = ["es", "en"].includes(q.get("lang")) ? q.get("lang") : /^es\b/i.test(navigator.language ?? "") ? "es" : "en";
+const LANG = pickLang();
 const t = T[LANG];
 const LOCALE = LANG === "es" ? "es-CL" : "en-US";
 const $ = (id) => document.getElementById(id);

@@ -2,6 +2,7 @@
 // The server fills in Open Graph tags and a #boot JSON (the passport, cached 30 s); this script draws it and refreshes
 // it from /api/passport. On-chain stamps (the stamps contract) carry an "ON-CHAIN · NFT" mark; met challenges with no
 // stamp minted yet still show, as "verified" stamps: the run registry already proved them on chain.
+import { pickLang } from "./lang-pick.js";
 import "./style.css";
 import "./topbar.js"; // back to the app, "Mi agenda", "Mi pasaporte"
 import { registerSW } from "./pwa.js";
@@ -76,7 +77,7 @@ const T = {
   },
 };
 const q = new URLSearchParams(location.search);
-const LANG = ["es", "en"].includes(q.get("lang")) ? q.get("lang") : /^es\b/i.test(navigator.language ?? "") ? "es" : "en";
+const LANG = pickLang();
 const t = T[LANG];
 const LOCALE = LANG === "es" ? "es-CL" : "en-US";
 

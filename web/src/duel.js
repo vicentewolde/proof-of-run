@@ -1,6 +1,7 @@
 // The page of one 1-to-1 duel (/d/<id>?code=…): both runners in lanes side by side, the stake, the deadline, the rule
 // in one line, "Accept with Varial" for whoever has the invite link (three signatures: B's escrow, B's stake, B's
 // registry challenge), and the result once the judge has settled both stakes.
+import { pickLang } from "./lang-pick.js";
 import "./style.css";
 import "./topbar.js"; // back to the app, "Mi agenda", "Mi pasaporte"
 import "./share.css";
@@ -80,7 +81,7 @@ const T = {
   },
 };
 const q = new URLSearchParams(location.search);
-const LANG = ["es", "en"].includes(q.get("lang")) ? q.get("lang") : (() => { try { const s = localStorage.getItem("rop-lang"); if (s === "es" || s === "en") return s; } catch { /* fine */ } return /^es\b/i.test(navigator.language ?? "") ? "es" : "en"; })();
+const LANG = pickLang();
 const t = T[LANG];
 // a passkey wallet: "Accept with Varial" → "… your passkey"
 W.preferred().then((k) => { W.relabelAll(t, k); if (d && !ui.busy) draw(); });

@@ -11,7 +11,7 @@ const pickLang = () => {
   if (page === "es" || page === "en") return page;
   try { const q = new URLSearchParams(location.search).get("lang"); if (q === "es" || q === "en") return q; } catch { /* fine */ }
   try { const s = localStorage.getItem("rop-lang"); if (s === "es" || s === "en") return s; } catch { /* fine */ }
-  return /^es\b/i.test(navigator.language ?? "") ? "es" : "en";
+  return "en";
 };
 const T = {
   es: { home: "← Run or Pay", agenda: "Mi agenda", passport: "Mi pasaporte", ranking: "Ranking", brands: "Para marcas", nav: "Navegación" },

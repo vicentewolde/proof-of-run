@@ -153,7 +153,7 @@ const pick = () => {
   const q = new URLSearchParams(location.search).get("lang");
   if (q === "es" || q === "en") return q;
   try { const s = localStorage.getItem("rop-lang"); if (s === "es" || s === "en") return s; } catch { /* fine */ }
-  return /^es\b/i.test(navigator.language ?? "") ? "es" : "en";
+  return "en";
 };
 const LANG = pick();
 const t = T[LANG];

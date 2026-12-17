@@ -1,4 +1,4 @@
-// Spanish / English. Spanish by default for Spanish-speaking browsers; the EN/ES switch remembers the choice.
+// English / Spanish. English by default; the EN/ES switch remembers the choice.
 // Static text in index.html is translated by matching its English text; dynamic text goes through t().
 // The home's profile, activities, contacts, coach calendar and the create form's dates live in i18n-home.js.
 import { HOME } from "./i18n-home.js";
@@ -6,7 +6,7 @@ import { HOME } from "./i18n-home.js";
 const pick = () => {
   try { const q = new URLSearchParams(location.search).get("lang"); if (q === "es" || q === "en") return q; } catch { /* fine */ }
   try { const s = localStorage.getItem("rop-lang"); if (s === "es" || s === "en") return s; } catch { /* fine */ }
-  return (navigator.language || "en").toLowerCase().startsWith("es") ? "es" : "en";
+  return "en"; // English by default; the ES switch (remembered above) or ?lang=es for Spanish
 };
 export const lang = pick();
 export const locale = lang === "es" ? "es-CL" : "en";

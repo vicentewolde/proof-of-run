@@ -3,6 +3,7 @@
 // one signature, no stake. The runner then proves the run in the app, and the server mints the attendance stamp.
 // A club-pool event (a stake per participant) takes three signatures: the runner's own Trustless Work escrow, the
 // deposit, and the registry challenge pointing at that escrow. After the event the judge settles the pool.
+import { pickLang } from "./lang-pick.js";
 import "./style.css";
 import "./topbar.js"; // back to the app, "Mi agenda", "Mi pasaporte"
 import "./share.css";
@@ -112,7 +113,7 @@ const T = {
   },
 };
 const q = new URLSearchParams(location.search);
-const LANG = ["es", "en"].includes(q.get("lang")) ? q.get("lang") : /^es\b/i.test(navigator.language ?? "") ? "es" : "en";
+const LANG = pickLang();
 const t = T[LANG];
 // a passkey wallet: "Join with Varial" → "Join with your passkey"
 W.preferred().then((k) => { W.relabelAll(t, k); if (ev && !busy && !boot.locked) draw(); });
