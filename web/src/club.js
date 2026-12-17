@@ -153,15 +153,37 @@ function drawClub(box) {
 }
 
 function rename(member) {
-  const row = document.querySelector(`[data-nick="${member}"]`)?.closest(".cl-row");
-  const nameEl = row?.querySelector(".cl-name");
-  if (!nameEl) return;
-  nameEl.innerHTML = `<form class="cl-nick"><input maxlength="24" placeholder="${esc(t("Runner's name"))}" autocomplete="off"><button class="btn sm primary" type="submit">${t("Save")}</button></form>`;
-  const f = nameEl.querySelector("form"), inp = f.querySelector("input");
-  inp.focus();
+  const m = club?.members.find((x) => x.address === member);
+  if (!m) return;
+  // A small sheet of its own: the row never changes until the name is saved, Cancel leaves everything as it was.
+  document.getElementById("nickDlg")?.remove();
+  const dlg = document.createElement("dialog");
+  dlg.id = "nickDlg";
+  dlg.className = "nick-dlg";
+  dlg.innerHTML = `<form method="dialog" class="nick-f">
+      <h3>${t("Runner's name")}</h3>
+      <p class="hint">${esc(short(member))}</p>
+      <input maxlength="24" autocomplete="off" enterkeyhint="done" value="${esc(m.nick ?? "")}" placeholder="${esc(t("Runner's name"))}">
+      <div class="nick-btns"><button class="btn" type="button" value="cancel">${t("Cancel")}</button><button class="btn primary" type="submit" value="save">${t("Save")}</button></div>
+    </form>`;
+  document.body.append(dlg);
+  const f = dlg.querySelector("form"), inp = f.querySelector("input"), save = f.querySelector("[value=save]");
+  const close = () => { inp.blur(); dlg.close(); dlg.remove(); };
+  f.querySelector("[value=cancel]").addEventListener("click", close);
+  dlg.addEventListener("cancel", (e) => { e.preventDefault(); close(); });
+  dlg.addEventListener("click", (e) => { if (e.target === dlg) close(); }); // tap outside the sheet
   f.addEventListener("submit", async (e) => {
     e.preventDefault();
-    try { await ctx.api("/api/clubs/nick", { id: club.id, coach: ctx.me, member, nick: inp.value.trim() }); renderClub(ctx); }
-    catch (err) { ctx.toast(err.message, "bad"); }
+    const nick = inp.value.trim();
+    save.disabled = true; save.textContent = t("Saving…");
+    try {
+      await ctx.api("/api/clubs/nick", { id: club.id, coach: ctx.me, member, nick });
+      m.nick = nick || undefined;
+      close();
+      drawClub($("clubSec")); // the new name right away, from what we already have
+      renderClub(ctx); // then the fresh club in the background
+    } catch (err) { save.disabled = false; save.textContent = t("Save"); ctx.toast(err.message, "bad"); }
   });
+  dlg.showModal();
+  inp.focus();
 }

@@ -356,6 +356,7 @@ const DYN = {
   "No club races yet.": "Aún no hay carreras del club.",
   "Invite link copied. Send it to your runners.": "Enlace copiado. Mándalo a tus corredores.",
   "Runner's name": "Nombre del corredor",
+  "Saving…": "Guardando…",
   "+1 more challenge": "+1 desafío más",
   "Step 1 of 2": "Paso 1 de 2",
   "Get free test USDC": "Consigue USDC de prueba gratis",
