@@ -117,11 +117,16 @@ export function splash() {
   const asked = new URLSearchParams(location.search).has("splash");
   let seen = false;
   try { seen = sessionStorage.getItem("rop-splash") === "1"; sessionStorage.setItem("rop-splash", "1"); } catch { /* fine */ }
-  if (!asked && (!standalone || seen)) return;
-  const el = document.createElement("div");
-  el.className = "splash";
-  el.innerHTML = `<div class="splash-mark">${MARK}</div><div class="splash-word">Run or Pay</div><div class="splash-tag">${esc(t("Run it, or pay it."))}</div>`;
-  document.body.appendChild(el);
+  let el = $("splash"); // drawn by the inline script in index.html, before the page
+  if (!el && !asked && (!standalone || seen)) return;
+  if (!el) {
+    el = document.createElement("div");
+    el.className = "splash";
+    el.innerHTML = `<div class="splash-mark">${MARK}</div><div class="splash-word">Run or Pay</div><div class="splash-tag"></div>`;
+    document.body.appendChild(el);
+  }
+  el.style.cssText = "";
+  el.querySelector(".splash-tag").textContent = t("Run it, or pay it.");
   setTimeout(() => el.classList.add("out"), 1500);
   setTimeout(() => el.remove(), 2100);
 }

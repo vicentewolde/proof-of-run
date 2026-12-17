@@ -21,6 +21,18 @@
   <script src="/zk/snarkjs.min.js" defer></script>
 </head>
 <body>
+  <script>
+    // the launch screen, drawn before anything else when the app opens from the home screen (mobile.js fades it out)
+    (function () {
+      var sa = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+      var seen = false; try { seen = sessionStorage.getItem("rop-splash") === "1"; } catch (e) {}
+      if ((!sa || seen) && !/[?&]splash/.test(location.search)) return;
+      var d = document.createElement("div"); d.className = "splash"; d.id = "splash";
+      d.innerHTML = '<div class="splash-mark"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#39ff14"/><path d="M9 22l5-12 4 7 2-3 3 8" stroke="#050810" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></div><div class="splash-word">Run or Pay</div><div class="splash-tag"></div>';
+      d.style.cssText = "position:fixed;inset:0;z-index:100;display:grid;place-content:center;justify-items:center;gap:14px;background:#050810";
+      document.body.appendChild(d);
+    })();
+  </script>
   <div class="srv-banner" id="srvBanner" role="status" hidden></div>
   <header class="top">
     <div class="wrap top-row">
@@ -48,6 +60,13 @@
           <button class="btn primary big vr-btn" data-connect="varial">Connect wallet</button>
           <button class="btn ghost big pk-btn" data-connect="passkey">Sign in with Face ID or Touch ID</button>
         </div>
+        <script>
+          // phones have no Varial extension: the passkey is the main button from the first paint (main.js confirms later)
+          if (matchMedia("(pointer: coarse)").matches) document.querySelectorAll(".cta").forEach(function (c) {
+            var pk = c.querySelector(".pk-btn"), vr = c.querySelector(".vr-btn");
+            if (pk && vr) { pk.classList.replace("ghost", "primary"); vr.classList.replace("primary", "ghost"); c.prepend(pk); }
+          });
+        </script>
         <div class="hero-links">
           <button type="button" class="get-app" id="getApp" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="2.5" width="12" height="19" rx="3"/><path d="M12 7v7m-3-3 3 3 3-3"/></svg><span>Get the app</span></button>
           <button type="button" class="btn link" id="pairCode">Link this phone with a code</button>
