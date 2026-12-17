@@ -125,3 +125,13 @@ export function splash() {
   setTimeout(() => el.classList.add("out"), 1500);
   setTimeout(() => el.remove(), 2100);
 }
+
+/** "Get the app" on the landing: shows when the header's install button would (not installed yet), and presses it. */
+export function getApp() {
+  const btn = $("installBtn"), cta = $("getApp");
+  if (!btn || !cta) return;
+  const sync = () => { cta.hidden = btn.hidden; };
+  sync();
+  new MutationObserver(sync).observe(btn, { attributes: true, attributeFilter: ["hidden"] });
+  cta.addEventListener("click", () => btn.click());
+}

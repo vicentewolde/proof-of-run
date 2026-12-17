@@ -25,7 +25,7 @@ import { drawAgenda, loadAgenda, setupAgenda } from "./agenda.js";
 import { addTicket } from "./ticket-app.js";
 import { pickPlace } from "./place-map.js";
 import "./mobile.css";
-import { drawHero, heroActions, setupMobile, splash } from "./mobile.js";
+import { drawHero, getApp, heroActions, setupMobile, splash } from "./mobile.js";
 
 const $ = (id) => document.getElementById(id);
 const horizon = new Horizon.Server("https://horizon-testnet.stellar.org");
@@ -1570,7 +1570,7 @@ async function boot() {
   registerSW();
   splash();
   heroActions({ newChallenge: () => showCreate(true) });
-  setupInstall($("installBtn"), toast, t);
+  setupInstall($("installBtn"), toast, t); getApp();
   $("langBtn")?.addEventListener("click", () => setLang(lang === "es" ? "en" : "es"));
   if ($("langBtn")) $("langBtn").textContent = lang === "es" ? "EN" : "ES";
   loadBoard();

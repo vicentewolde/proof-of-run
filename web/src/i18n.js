@@ -14,6 +14,28 @@ export function setLang(l) { try { localStorage.setItem("rop-lang", l); } catch 
 
 /** English → Spanish, for the static page. */
 const STATIC = {
+  "Stake USDC on your next run. Hit the goal, get it back. Miss it, it funds your club or a cause.":
+    "Apuesta USDC a tu próxima carrera. Si cumples, vuelve. Si no, va a tu club o a una causa.",
+  "Sign in with Face ID or Touch ID": "Entrar con Face ID o Touch ID",
+  "Get the app": "Instalar la app",
+  "Link this phone with a code": "Vincular este teléfono con un código",
+  "Built for": "Hecha para",
+  "Runners": "Runners",
+  "Bet on yourself": "Apuesta por ti",
+  "Running clubs": "Clubes de running",
+  "Missed runs fund the club": "Lo que no corres financia al club",
+  "Coaches": "Entrenadores",
+  "Goals with real proof": "Metas con prueba real",
+  "Social runs": "Social runs",
+  "Show up or chip in": "Llegas o pagas",
+  "Creators": "Creadores",
+  "Challenge your followers": "Desafía a tus seguidores",
+  "Brands": "Marcas",
+  "Sponsor a bounty": "Patrocina una recompensa",
+  "Pick a distance and a date. Your USDC waits in escrow.": "Elige distancia y fecha. Tus USDC esperan en un escrow.",
+  "Any watch or phone, through Strava or a GPX.": "Cualquier reloj o teléfono, vía Strava o un GPX.",
+  "Your phone makes a zero-knowledge proof. Your route stays private.": "Tu teléfono hace una prueba de conocimiento cero. Tu ruta queda privada.",
+  "Goal met: money back. Missed: it goes to your club.": "Cumples: vuelve la plata. No cumples: va a tu club.",
   "Testnet": "Testnet",
   "Connect wallet": "Conectar wallet",
   "Stellar · Zero knowledge · Trustless Work": "Stellar · Conocimiento cero · Trustless Work",
