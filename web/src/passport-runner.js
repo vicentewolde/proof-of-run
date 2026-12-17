@@ -9,6 +9,7 @@ import * as W from "./wallet.js";
 import { fillNames, who } from "./names.js";
 import { cropSquare, exifTime, readExif, reencode, sha256Hex, toBase64 } from "./media.js";
 import { forgetProgress, importHistory, savedProgress, stravaConnected } from "./strava-import.js";
+import { stravaLinks } from "./strava-link.js";
 
 const EXPERT = "https://stellar.expert/explorer/testnet";
 
@@ -128,6 +129,11 @@ export function createRunner({ address, lang }) {
     form: { race: "", date: "", dist: "42195", other: "", time: "", bib: "", url: "", name: "" },
     importing: null, abort: null,
   };
+  // "Import my Strava history" connects Strava first: the token comes back through the hand-off (strava-link.js)
+  stravaLinks((p) => {
+    if (!p.error) try { localStorage.setItem("rop-strava", JSON.stringify({ ...p, seen: true })); } catch { /* private */ }
+    location.reload();
+  });
   const owner = () => S.me === address;
   const organizers = () => S.data?.organizers ?? [];
   const asOrganizer = () => organizers().find((o) => o.address === S.me) ?? null;

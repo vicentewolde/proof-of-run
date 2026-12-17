@@ -18,6 +18,7 @@ import { setupBoardRanking } from "./ranking-view.js";
 import { challengeTag, sportName, sportOf, ymd } from "./goals.js";
 import { formGoal, formProblem, formSport, formTerms, formTitle, formType, goalSummary, resetGoalForm, setupGoalForm } from "./goal-form.js";
 import { addressOf, attachPicker, hydrateNames, lookupName, openContacts, setAddress, who } from "./contacts.js";
+import { stravaLinks } from "./strava-link.js";
 import { installed, registerSW, setupInstall, shareLabel, shareLink } from "./pwa.js";
 import { qr } from "./qr.js";
 import { apiJson } from "./net.js";
@@ -914,7 +915,7 @@ function actProblem(a, c) {
 async function stravaPicker(id) {
   if (!stravaGet()?.access_token) {
     try { sessionStorage.setItem("rop-after-strava", String(id)); } catch { /* fine */ }
-    location.href = "/api/strava/login";
+    const a = document.createElement("a"); a.href = "/api/strava/login"; a.hidden = true; document.body.append(a); a.click(); a.remove(); // through stravaLinks()
     return;
   }
   const c = rows.find((r) => r.id === id);
@@ -1631,6 +1632,14 @@ async function boot() {
   setupAgenda({ toast, onTicket: ticket });
   $("list").addEventListener("click", (e) => { const b = e.target.closest("button[data-ticket]"); if (b) ticket("c", Number(b.dataset.ticket), b); });
   $("evList").addEventListener("click", (e) => { const b = e.target.closest("button[data-ticket]"); if (b) ticket("e", Number(b.dataset.ticket), b); });
+  stravaLinks((p) => {
+    if (p.error) return toast(p.error, "bad");
+    stravaSet({ ...p, seen: true }); renderStrava(); if (me) renderHome(true);
+    toast(t("Strava connected{name}.", { name: p.athlete?.name ? (lang === "es" ? ` como ${p.athlete.name}` : ` as ${p.athlete.name}`) : "" }), "ok");
+    let after = null;
+    try { after = sessionStorage.getItem("rop-after-strava"); sessionStorage.removeItem("rop-after-strava"); } catch { /* fine */ }
+    if (after && me && rows.some((r) => r.id === Number(after))) stravaPicker(Number(after));
+  });
   const back = stravaGet();
   if (back?.error) { toast(back.error, "bad"); stravaSet(null); }
   else if (back?.access_token && !back.seen) { stravaSet({ ...back, seen: true }); toast(t("Strava connected{name}.", { name: back.athlete?.name ? (lang === "es" ? ` como ${back.athlete.name}` : ` as ${back.athlete.name}`) : "" }), "ok"); }

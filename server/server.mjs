@@ -63,6 +63,9 @@ const PUBLIC_URL = process.env.PUBLIC_URL ?? env.PUBLIC_URL ?? "https://dell-t36
  *  circuit do not change (the registry accepts any t_start, and the escrow carries the same terms). */
 const LENIENT = !/^(0|false|no|off)$/i.test(String(process.env.LENIENT ?? env.LENIENT ?? "1").trim());
 const oauthStates = new Map(); // state -> expiry, against forged callbacks
+const oauthHand = new Map(); // state -> { h, app, o }: the page's one-time hand-off id (see /api/strava/handoff)
+const handoffs = new Map(); // h -> { payload, until }: a Strava token waiting for the page that asked, 10 minutes, read once
+const ORIGINS = new Set([PUBLIC_URL, "https://dell-t3600.taila131c0.ts.net", "https://dell-t3600.taila131c0.ts.net:10000", "http://localhost:8787"]);
 const oauthBack = new Map(); // state -> "/p/G…" when the sign-in started on a passport
 async function stravaToken(params) {
   const r = await fetch("https://www.strava.com/oauth/token", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ client_id: STRAVA.id, client_secret: STRAVA.secret, ...params }) });
@@ -433,17 +436,36 @@ createServer(async (req, res) => {
     const back = url.searchParams.get("back") ?? "";
     oauthStates.set(state, Date.now() + 10 * 60_000);
     if (/^\/p\/G[A-Z2-7]{55}$/.test(back)) oauthBack.set(state, back); // the passport's Strava import comes back to it
+    // the app's hand-off: a one-time id from the page, so the token reaches it even when Strava sends the runner back to
+    // another window (the iPhone's home-screen app opens Strava in a browser sheet) or to the other address of this server
+    const h = url.searchParams.get("h") ?? "", o = url.searchParams.get("o") ?? "";
+    if (/^[a-z0-9]{16,64}$/.test(h)) oauthHand.set(state, { h, app: url.searchParams.get("app") === "1", o: ORIGINS.has(o) ? o : "" });
     const q = new URLSearchParams({ client_id: STRAVA.id, redirect_uri: `${PUBLIC_URL}/api/strava/callback`, response_type: "code", approval_prompt: "auto", scope: "activity:read_all", state });
     return res.writeHead(302, { Location: `https://www.strava.com/oauth/authorize?${q}` }).end();
   }
+  if (url.pathname === "/api/strava/handoff") {
+    const h = url.searchParams.get("h") ?? "", x = handoffs.get(h);
+    if (x && x.until < Date.now()) handoffs.delete(h);
+    if (!x || x.until < Date.now()) return res.writeHead(204, { "Cache-Control": "no-store" }).end();
+    handoffs.delete(h);
+    return res.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store" }).end(JSON.stringify(x.payload));
+  }
   if (url.pathname === "/api/strava/callback" && STRAVA.id) {
     const state = url.searchParams.get("state"), ok = oauthStates.get(state) > Date.now(), back = JSON.stringify(oauthBack.get(state) ?? "/");
-    oauthStates.delete(state); oauthBack.delete(state);
+    const hand = oauthHand.get(state);
+    oauthStates.delete(state); oauthBack.delete(state); oauthHand.delete(state);
     let payload = { error: "Strava sign-in was cancelled or expired. Try again." };
     if (ok && url.searchParams.get("code") && (url.searchParams.get("scope") ?? "").includes("activity:read")) {
       try { payload = await stravaToken({ grant_type: "authorization_code", code: url.searchParams.get("code") }); } catch (e) { payload = { error: e.message }; }
     } else if (ok && url.searchParams.get("code")) payload = { error: "Run or Pay needs permission to read your activities. Tick it on Strava's page." };
     const js = JSON.stringify(payload).replace(/</g, "\\u003c");
+    if (hand) {
+      handoffs.set(hand.h, { payload, until: Date.now() + 10 * 60_000 });
+      const good = !payload.error, title = good ? "Strava connected" : "Strava not connected";
+      if (hand.app || !hand.o) return res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" })
+        .end(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Run or Pay</title><style>body{margin:0;min-height:100vh;display:grid;place-content:center;gap:14px;text-align:center;background:#050810;color:#f0f4f8;font:17px/1.45 system-ui,sans-serif;padding:24px}b{font-size:1.6rem;color:${good ? "#39ff14" : "#ff5d6c"}}span{color:#8892a6}</style><b>${good ? "✓ " : ""}${title}</b><span>${good ? "Close this window (✕ at the top) to go back to Run or Pay.<br>Cierra esta ventana (✕ arriba) para volver a Run or Pay." : String(payload.error).replace(/[<&]/g, "")}</span>`);
+      return res.writeHead(302, { Location: `${hand.o}${JSON.parse(back)}${JSON.parse(back).includes("?") ? "&" : "?"}strava=${hand.h}`, "Cache-Control": "no-store" }).end();
+    }
     return res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" })
       .end(`<!doctype html><meta charset="utf-8"><title>Run or Pay</title><script>try{localStorage.setItem("rop-strava",JSON.stringify(${js}))}catch(e){}location.replace(${back})</script>`);
   }
