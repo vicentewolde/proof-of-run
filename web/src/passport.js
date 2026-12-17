@@ -332,7 +332,7 @@ async function openShare() {
 }
 
 // ---------- "Elige tu nombre": only for the account's own wallet ----------
-const nameUi = { me: null, cur: null, val: "", busy: false, msg: "", err: "" };
+const nameUi = { me: null, cur: null, val: "", busy: false, msg: "", err: "", open: false };
 function drawName() {
   const box = $("nameBox");
   if (!box || !VALID) return;
@@ -348,6 +348,12 @@ function drawName() {
   }
   if (nameUi.me !== ADDRESS) { box.innerHTML = `<p class="hint pp-name-ask">${esc(t.nameOther)} <a href="/p/${esc(nameUi.me)}">/p/${esc(short(nameUi.me))}</a></p>`; return; }
   const host = location.hostname;
+  // a runner who already has a name sees a small "Change your name" button, not the whole form
+  if (nameUi.cur && !nameUi.open && !nameUi.busy && !nameUi.err) {
+    box.innerHTML = `<p class="pp-name-ask">${nameUi.msg ? `<span class="note ok">${esc(nameUi.msg)}</span> ` : ""}<button class="btn sm dark" id="nameOpen" type="button">✎ ${esc(t.nameChange)}</button></p>`;
+    $("nameOpen").addEventListener("click", () => { nameUi.open = true; nameUi.msg = ""; drawName(); $("nameIn")?.focus(); });
+    return;
+  }
   box.innerHTML = `<section class="pp-name">
     <div class="field-l">${esc(nameUi.cur ? t.nameChange : t.nameTitle)}</div>
     <div class="pp-name-row">
@@ -371,7 +377,7 @@ async function saveName() {
   try {
     const r = await claim(ADDRESS, n, (xdr) => W.sign(xdr));
     forget(ADDRESS);
-    nameUi.cur = r.name; nameUi.val = ""; nameUi.msg = t.nameSaved(r.name);
+    nameUi.cur = r.name; nameUi.val = ""; nameUi.msg = t.nameSaved(r.name); nameUi.open = false;
     for (const el of document.querySelectorAll(`[data-addr="${ADDRESS}"]`)) delete el.dataset.named;
     fillNames($("main"));
   } catch (e) { nameUi.msg = ""; nameUi.err = t.nameFail + e.message; }

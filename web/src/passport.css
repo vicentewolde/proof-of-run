@@ -118,8 +118,8 @@ a.pp-row:hover { border-color: color-mix(in srgb, var(--accent) 45%, transparent
 @media (max-width: 480px) {
   .pp { padding-block: 20px 4px; gap: 22px; }
   .pp-title { font-size: 2.7rem; }
-  .pp-stats { grid-template-columns: repeat(2, 1fr); }
-  .pp-stats .big { grid-column: 1 / -1; }
+  .pp-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .pp-stats .big { grid-column: 1 / -1; } .pp-stats > div { padding: 12px; } .pp-stats b { font-size: 2.1rem; }
   .pp-stats > div:last-child:nth-child(even) { grid-column: 1 / -1; }
   .pp-stats > div { padding: 12px 14px; }
   .pp-stats b { font-size: 2.1rem; }
@@ -260,3 +260,14 @@ a.pp-row-id { text-decoration: none; }
   .rp-photo img { height: 150px; }
 }
 .pp-name-ask .btn { white-space: normal; max-width: 100%; }
+
+/* ---------- the passport as an app page: who, the numbers, the passport and its stamps, then the records ---------- */
+.pp { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; }
+.pp > * { margin: 0 !important; min-width: 0; }
+.pp > #rpHead { order: 1; } .pp > #nameBox { order: 2; } .pp > #rpOrg { order: 3; } .pp > .pp-stats { order: 4; }
+.pp > .pp-cover { order: 5; } .pp > .pp-book { order: 6; } .pp > #rpResults { order: 7; } .pp > #rpPrs { order: 8; }
+.pp > .pp-log { order: 9; } .pp > #rpHist { order: 10; } .pp > #rpPhotos { order: 11; } .pp > #betsBox { order: 12; } .pp > .sh-cta { order: 13; }
+.pp > :empty { display: none; }
+.pp .pp-head .hint { display: none; } /* the long "What is this?" paragraphs */
+.pp-name-ask { margin: -6px 0 0; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+:is(.pp-stats, .pp-cover, .pp-book, .pp-log, .pp-name, .rp-head) { border-radius: 16px; }
