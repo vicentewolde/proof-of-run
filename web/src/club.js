@@ -5,6 +5,7 @@
 import "./club.css";
 import { t } from "./i18n.js";
 import { lookupName, nameOf } from "./contacts.js";
+import { medalFoot, medalSvg } from "./medal.js";
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
@@ -96,14 +97,23 @@ function drawClub(box) {
       </div>
       <div class="cl-side">
         <span class="cl-chip ${cls}">${t(label)}</span>
-        <span class="cl-meta">${ctx.km(m.km_m)} km${m.streak ? ` · 🔥${m.streak}` : ""}</span>
+        <span class="cl-meta">${ctx.km(m.km_m)} km${m.streak ? ` · 🔥${m.streak}` : ""}${m.medals ? ` · 🏅${m.medals}` : ""}</span>
       </div>
     </li>`;
   }).join("");
   const races = c.races.map((r) => `<a class="cl-race" href="/e/${r.id}${r.code ? `?code=${r.code}` : ""}">
       <span class="cl-date"><b>${new Date(r.meet * 1000).toLocaleDateString(ctx.locale, { day: "numeric" })}</b>${new Date(r.meet * 1000).toLocaleDateString(ctx.locale, { month: "short" })}</span>
       <span class="cl-race-t"><b>${esc(r.name)}</b><span>${ctx.km(r.distance_m)} km${r.place ? ` · ${esc(r.place)}` : ""} · ${t(r.count === 1 ? "1 going" : "{n} going", { n: r.count })}</span></span>
-      <span class="cl-go">→</span></a>`).join("");
+      <span class="cl-rmedal">${medalSvg({ medal: r.medal, name: r.name })}</span></a>`).join("");
+  const mineN = c.mine ?? 0;
+  const rewards = (c.rewards ?? []).map((x) => {
+    const got = mineN >= x.need;
+    return `<li class="cl-rw${got ? " got" : ""}"><span class="cl-rw-n">${x.need}</span><div><b>${esc(x.perk)}</b>
+      <span>${isCoach ? t("Collect {n} club collectibles", { n: x.need }) : got ? t("Unlocked: show this to your coach") : t("{have} of {n} collected", { have: mineN, n: x.need })}</span>
+      ${isCoach ? "" : `<div class="cl-lane"><i style="width:${Math.min(100, (100 * mineN) / x.need)}%"></i></div>`}</div>
+      ${isCoach ? `<button class="cl-edit" type="button" data-rw-del="${x.id}" aria-label="${esc(t("Remove"))}">✕</button>` : got ? `<span class="cl-chip ok">✓</span>` : ""}</li>`;
+  }).join("");
+  const past = (c.past ?? []).map((e) => `<a class="cl-coll" href="/e/${e.id}">${medalSvg({ medal: e.medal, name: e.name, bottom: medalFoot({ date: e.meet, distance_m: e.distance_m, locale: ctx.locale }) })}<b>${esc(e.name)}</b><span>${t(e.stamps === 1 ? "1 collected" : "{n} collected", { n: e.stamps })}</span></a>`).join("");
   box.innerHTML = `<div class="cl">
     <header class="cl-head">
       <div><div class="cl-kicker">${isCoach ? t("Your club · coach") : t("Your club")}</div><h2>${esc(c.name)}</h2>
@@ -117,6 +127,10 @@ function drawClub(box) {
       <div><dt>${t("Active runners")}</dt><dd>${w.active}<small>/${c.members.length}</small></dd></div>
     </dl>
     <section class="cl-block"><div class="cl-bh"><h3>${t("This week")}</h3><span class="hint">${t("Goal, progress and streak of each runner")}</span></div><ol class="cl-list">${rows}</ol></section>
+    <section class="cl-block cl-rewards"><div class="cl-bh"><h3>${t("Club rewards")}</h3><span class="hint">${isCoach ? t("Perks for showing up: they unlock with the club's collectibles") : t("You have {n} club collectibles", { n: mineN })}</span></div>
+      ${rewards ? `<ol class="cl-rws">${rewards}</ol>` : `<p class="hint">${isCoach ? t("Add a perk: a coffee after 3 runs, the club shirt after 10.") : t("No rewards yet.")}</p>`}
+      ${isCoach ? `<form class="cl-rwform" id="clRw"><input type="number" id="clRwN" min="1" max="50" value="5" aria-label="${esc(t("Collectibles needed"))}" inputmode="numeric"><input id="clRwP" maxlength="60" placeholder="${esc(t("Free coffee at the café"))}" autocomplete="off"><button class="btn sm primary" type="submit">＋ ${t("Add")}</button></form>` : ""}</section>
+    ${past ? `<section class="cl-block"><div class="cl-bh"><h3>${t("Club collection")}</h3><span class="hint">${t("Every event of the club, as a collectible")}</span></div><div class="cl-colls">${past}</div></section>` : ""}
     <section class="cl-block"><div class="cl-bh"><h3>${t("Club races")}</h3>${isCoach ? `<button class="btn sm dark" id="clRace" type="button">＋ ${t("Club race")}</button>` : ""}</div>
       ${races || `<p class="hint">${isCoach ? t("Create a club race: everyone joins with one tap, proves the run and gets the finisher stamp.") : t("No club races yet.")}</p>`}</section>
   </div>`;
@@ -126,6 +140,15 @@ function drawClub(box) {
     catch { ctx.toast(link, "", 12000); }
   });
   $("clRace")?.addEventListener("click", () => ctx.newRace());
+  $("clRw")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try { await ctx.api("/api/clubs/reward", { id: c.id, coach: ctx.me, need: Number($("clRwN").value), perk: $("clRwP").value.trim() }); renderClub(ctx); }
+    catch (err) { ctx.toast(err.message, "bad"); }
+  });
+  box.querySelectorAll("[data-rw-del]").forEach((b) => b.addEventListener("click", async () => {
+    try { await ctx.api("/api/clubs/reward", { id: c.id, coach: ctx.me, remove: Number(b.dataset.rwDel) }); renderClub(ctx); }
+    catch (err) { ctx.toast(err.message, "bad"); }
+  }));
   box.querySelectorAll("[data-nick]").forEach((b) => b.addEventListener("click", () => rename(b.dataset.nick)));
 }
 

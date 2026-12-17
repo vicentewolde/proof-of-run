@@ -61,3 +61,20 @@
   .cl-row { grid-template-columns: 34px minmax(0, 1fr) auto; }
   .cl-pos { display: none; }
 }
+/* collectibles: race thumbnails, rewards, the club's collection */
+.cl-rmedal { width: 44px; flex: none; }
+.cl-rws { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.cl-rw { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 10px 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); }
+.cl-rw-n { width: 40px; height: 40px; border-radius: 99px; display: grid; place-items: center; font: italic 400 1.4rem/1 var(--display); background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); }
+.cl-rw div { display: grid; gap: 4px; min-width: 0; }
+.cl-rw div > span { color: var(--muted); font-size: .85rem; }
+.cl-rw.got { border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); }
+.cl-rwform { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+.cl-rwform input { background: var(--bg); color: var(--ink); border: 1px solid var(--line); border-radius: 10px; padding: 9px 10px; font: inherit; min-width: 0; }
+.cl-rwform input[type=number] { width: 64px; }
+.cl-rwform input:not([type]) { flex: 1 1 160px; }
+.cl-colls { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 14px 10px; }
+.cl-coll { display: grid; justify-items: center; gap: 4px; text-align: center; text-decoration: none; color: var(--ink); min-width: 0; }
+.cl-coll svg { max-width: 110px; }
+.cl-coll b { font-size: .82rem; overflow-wrap: anywhere; }
+.cl-coll span { color: var(--muted); font-size: .72rem; }

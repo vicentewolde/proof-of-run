@@ -43,3 +43,12 @@
 .ev-join .stepper li.now::before { border-color: var(--accent); border-right-color: transparent; }
 .ev-join .stepper li.done::before { border-color: var(--ok); }
 .ev-join .stepper li.fail::before { border-color: var(--bad); }
+/* the collectible (medal.js) on the invite page */
+.ev-collect { display: flex; align-items: center; gap: 16px; margin: 8px 0 0; padding: 14px; border: 1px solid var(--line); border-radius: 18px; background: color-mix(in srgb, var(--card) 80%, transparent); max-width: 520px; }
+.ev-collect .ev-medal { width: 110px; flex: none; }
+.ev-collect figcaption { display: grid; gap: 4px; min-width: 0; }
+.ev-collect figcaption span { color: var(--muted); font-size: .92rem; }
+.ev-join .ev-medal { width: min(220px, 70%); margin: 4px auto 8px; }
+.ev-join .ev-medal.sm { width: 140px; }
+.ev-join.is-stamped { text-align: center; justify-items: center; }
+.ev-door p { text-align: center; }

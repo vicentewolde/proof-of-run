@@ -384,10 +384,17 @@
           <label>Name<input id="evName" maxlength="60" placeholder="Saturday 10K at the park" autocomplete="off"></label>
           <div class="field">
             <div class="field-l">Kind</div>
-            <div class="seg" role="radiogroup">
+            <div class="seg ev-kinds" role="radiogroup">
               <label><input type="radio" name="evKind" value="social" checked><span>Social run</span></label>
               <label><input type="radio" name="evKind" value="race"><span>Race</span></label>
+              <label><input type="radio" name="evKind" value="marathon"><span>Marathon</span></label>
+              <label><input type="radio" name="evKind" value="trail"><span>Trail</span></label>
+              <label><input type="radio" name="evKind" value="club"><span>Club training</span></label>
             </div>
+          </div>
+          <div class="field">
+            <div class="field-l">The collectible everyone takes home</div>
+            <div class="md-pick" id="evMedal"></div>
           </div>
           <div class="ev-when">
             <label>Date<input type="date" id="evDate"></label>
@@ -417,6 +424,7 @@
           </div>
           <label>Description<textarea id="evDesc" maxlength="280" rows="3" placeholder="Meeting point, pace groups, coffee after…"></textarea></label>
           <label class="check"><input type="checkbox" id="evPublic"><span>Public: anyone can open the event page without the invite code</span></label>
+          <label class="check"><input type="checkbox" id="evDoor" checked><span>Check-in with a QR at the meeting point: whoever shows up gets the collectible, no run to prove</span></label>
           <label class="check"><input type="checkbox" id="evPoolOn"><span>Club pool: each runner stakes USDC, and finishers split the stakes of those who don't finish</span></label>
           <div class="field ev-poolbox" id="evPoolBox" hidden>
             <div class="field-l">Stake per runner (USDC)</div>

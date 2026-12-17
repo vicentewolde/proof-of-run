@@ -9,7 +9,7 @@
 // Club pool (server/pool.mjs): an event with a stake. Each attendee's challenge then points at the attendee's own
 // Trustless Work escrow instead of "event:<id>"; this file keeps the link (attendee.escrow) and recognizes the
 // challenge by it. The check-in loop settles the pool once the event is over.
-import { randomInt } from "node:crypto";
+import { createHmac, randomBytes, randomInt } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { judgeKey } from "../escrow/judge.mjs";
@@ -17,7 +17,28 @@ import { readChallenge } from "../web/src/registry.js";
 import { KIND, mintStamp, stampsContract } from "./stamps.mjs";
 import { checkStakedChallenge, poolOf, poolPub, poolRoutes, settlePool, validStake, MAX_POOL_STAKE } from "./pool.mjs";
 
-const KINDS = { race: "Race", social: "Social run" };
+const KINDS = { race: "Race", marathon: "Marathon", trail: "Trail run", social: "Social run", club: "Club training" };
+const KINDS_ES = { race: "Carrera", marathon: "Maratón", trail: "Trail", social: "Salida social", club: "Entrenamiento de club" };
+// The collectible every attendee takes home (web/src/medal.js draws it): a color and an icon, picked by the organizer.
+export const MEDAL_COLORS = ["volt", "sunset", "ocean", "violet", "magenta", "gold", "mint", "ember"];
+export const MEDAL_ICONS = ["shoe", "flag", "mountain", "sun", "moon", "bolt", "heart", "star", "wave", "tree", "city", "trophy"];
+const KIND_MEDAL = { race: ["volt", "flag"], marathon: ["gold", "trophy"], trail: ["mint", "mountain"], social: ["sunset", "sun"], club: ["violet", "bolt"] };
+export const medalOf = (ev) => ev.medal ?? { color: KIND_MEDAL[ev.kind]?.[0] ?? "volt", icon: KIND_MEDAL[ev.kind]?.[1] ?? "shoe" };
+function checkMedal(m) {
+  if (m == null) return null;
+  if (typeof m !== "object" || !MEDAL_COLORS.includes(m.color) || !MEDAL_ICONS.includes(m.icon)) throw new Error(`medal: a color (${MEDAL_COLORS.join(", ")}) and an icon (${MEDAL_ICONS.join(", ")})`);
+  return { color: m.color, icon: m.icon };
+}
+/** The order in which attendees got their stamp: 1 for the first. Each collectible is "#3 of 40". */
+export function editions(ev) {
+  const got = ev.attendees.filter((a) => a.stamped).sort((x, y) => String(x.stamped.at ?? "").localeCompare(String(y.stamped.at ?? "")));
+  return new Map(got.map((a, i) => [a.runner, i + 1]));
+}
+// Check-in at the meeting point: the organizer's phone shows a QR that changes every 30 s; scanning it during the event
+// gives the stamp, no run to prove (social runs, club trainings). The code is an HMAC of the event's private door key.
+const DOOR_EVERY = 30;
+const doorCode = (ev, slot) => createHmac("sha256", ev.door).update(`${ev.id}:${slot}`).digest("hex").slice(0, 8);
+const doorOpen = (ev, t = Date.now() / 1000) => t >= meetOf(ev) - 2 * 3600 && t <= ev.ends + 3600;
 const VMAX10 = 50; // 3:20 min/km, the app's default pace limit
 const ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789"; // no 0/o, 1/l/i: codes get read aloud and retyped
 const MAX_WINDOW = 14 * 86400;
@@ -59,11 +80,12 @@ function poolEventOf(escrow, runner) {
 
 /** What the public sees of an event. The invite code only goes to whoever already has it. */
 function pub(ev, { withCode = false } = {}) {
-  const { code, attendees, organizerStamp, pool: _pool, ...rest } = ev;
+  const { code, attendees, organizerStamp, pool: _pool, door, ...rest } = ev;
+  const ed = editions(ev);
   return {
-    ...rest, ...(withCode ? { code } : {}), escrow: ev.stake ? null : `event:${ev.id}`, terms: terms(ev),
+    ...rest, ...(withCode ? { code } : {}), medal: medalOf(ev), door: Boolean(door), escrow: ev.stake ? null : `event:${ev.id}`, terms: terms(ev),
     stake: Number(ev.stake ?? 0), pool: poolPub(ev),
-    attendees: attendees.map((a) => ({ runner: a.runner, joined: a.joined, challengeId: a.challengeId ?? null, stamped: a.stamped ?? null, ...poolOf(ev, a) })),
+    attendees: attendees.map((a) => ({ runner: a.runner, joined: a.joined, challengeId: a.challengeId ?? null, stamped: a.stamped ?? null, edition: ed.get(a.runner) ?? null, via: a.via ?? null, ...poolOf(ev, a) })),
     count: attendees.length, stamps: attendees.filter((a) => a.stamped).length,
     organizerStamp: organizerStamp ?? null,
   };
@@ -84,13 +106,13 @@ export function eventFor(escrow, runner) {
   if (ev.stake && escrow === `event:${id}`) return null; // a staked event only counts challenges on its pool escrows
   const a = ev.attendees.find((x) => x.runner === runner);
   const pool = ev.stake ? { ...poolPub(ev), mine: a?.payout ?? null } : null;
-  return { id, name: ev.name, kind: ev.kind, starts: ev.starts, ends: ev.ends, meet: meetOf(ev), distance_m: ev.distance_m, place: ev.place, tz: ev.tz ?? null, stamped: a?.stamped ?? null, pool };
+  return { id, name: ev.name, kind: ev.kind, starts: ev.starts, ends: ev.ends, meet: meetOf(ev), distance_m: ev.distance_m, place: ev.place, tz: ev.tz ?? null, stamped: a?.stamped ?? null, pool, medal: medalOf(ev), edition: editions(ev).get(runner) ?? null, count: ev.attendees.length };
 }
 
 /** "Social run · 10 km · Sat Dec 13 07:00 · Parque Bicentenario", in the organizer's time zone. */
 export function eventLine(ev, lang = "en") {
   const es = lang === "es";
-  const kind = es ? { race: "Carrera", social: "Salida social" }[ev.kind] : KINDS[ev.kind];
+  const kind = (es ? KINDS_ES : KINDS)[ev.kind];
   const km = (ev.distance_m / 1000).toLocaleString(es ? "es-CL" : "en", { maximumFractionDigits: 1 });
   const opts = { weekday: "short", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23", ...(ev.tz ? { timeZone: ev.tz } : {}) };
   const when = new Date(meetOf(ev) * 1000).toLocaleString(es ? "es-CL" : "en-US", opts).replace(/,/g, "").replace(/\./g, "");
@@ -115,19 +137,23 @@ async function checkin(ev, runner, challengeId, need) {
     need(c.met, `not proven yet: ${c.proven_m} of ${c.goal_m} m`);
     a.challengeId = challengeId;
     a.met = true;
-    const title = ev.name.slice(0, 60);
-    const s = await mintStamp({ to: runner, kind: KIND.attendance, refId: ev.id, title, date: ev.starts });
-    a.stamped = { ...s, at: new Date().toISOString() };
-    save();
-    if (!ev.organizerStamp) {
-      ev.organizerStamp = { pending: true, at: new Date().toISOString() }; // claimed before the await: minted once
-      save();
-      try { ev.organizerStamp = { ...(await mintStamp({ to: ev.organizer, kind: KIND.organizer, refId: ev.id, title, date: ev.starts })), at: new Date().toISOString() }; }
-      catch (e) { console.error("organizer stamp", ev.id, e.message); }
-      save();
-    }
-    return { stamped: a.stamped, organizerStamp: ev.organizerStamp };
+    return await stampAttendee(ev, a);
   } finally { busy.delete(key); }
+}
+/** The attendance stamp for `a` (and the organizer's, with the first one). */
+async function stampAttendee(ev, a) {
+  const title = ev.name.slice(0, 60);
+  const s = await mintStamp({ to: a.runner, kind: KIND.attendance, refId: ev.id, title, date: ev.starts });
+  a.stamped = { ...s, at: new Date().toISOString() };
+  save();
+  if (!ev.organizerStamp) {
+    ev.organizerStamp = { pending: true, at: new Date().toISOString() }; // claimed before the await: minted once
+    save();
+    try { ev.organizerStamp = { ...(await mintStamp({ to: ev.organizer, kind: KIND.organizer, refId: ev.id, title, date: ev.starts })), at: new Date().toISOString() }; }
+    catch (e) { console.error("organizer stamp", ev.id, e.message); }
+    save();
+  }
+  return { stamped: a.stamped, organizerStamp: ev.organizerStamp, edition: editions(ev).get(a.runner) };
 }
 
 /** Stamps recorded as pending (no contract yet) are minted once STAMPS_CONTRACT is set. */
@@ -203,7 +229,7 @@ export function checkinSoon(challengeId, log = console.log) {
  * The API routes. `need(ok, msg)` throws a 400, `isG` checks a G… address, and `track(challengeId, meta)` lets the
  * server list an event challenge with the runner's other challenges. Starts the 30 s check-in loop unless noJudge.
  */
-export function eventRoutes({ dataDir, need, isG, track, noJudge }) {
+export function eventRoutes({ dataDir, need, isG, track, noJudge, owners }) {
   load(dataDir);
   const find = (id, code) => {
     const ev = store.events[Number(id)];
@@ -219,7 +245,11 @@ export function eventRoutes({ dataDir, need, isG, track, noJudge }) {
       const name = text(b.name), place = text(b.place), description = text(b.description);
       need(isG(b.organizer), "organizer must be a Stellar account (G...)");
       need(name.length >= 3 && name.length <= 60, "name: 3 to 60 characters");
-      need(Object.hasOwn(KINDS, b.kind), "kind must be race or social");
+      need(Object.hasOwn(KINDS, b.kind), `kind must be one of ${Object.keys(KINDS).join(", ")}`);
+      let medal;
+      try { medal = checkMedal(b.medal); } catch (e) { need(false, e.message); }
+      need(b.door === undefined || typeof b.door === "boolean", "door must be true or false");
+      need(!(b.door && b.stake), "a club pool needs every run proven: no door check-in with a stake");
       need(Number.isInteger(b.starts) && Number.isInteger(b.ends), "starts and ends must be unix seconds");
       need(b.ends > b.starts && b.ends - b.starts <= MAX_WINDOW, "the event must last between a minute and 14 days");
       need(b.ends > Date.now() / 1000 + 60, "the event must end in the future");
@@ -239,6 +269,8 @@ export function eventRoutes({ dataDir, need, isG, track, noJudge }) {
       if (Number.isInteger(b.meet) && b.meet !== b.starts) ev.meet = b.meet;
       if (b.stake) ev.stake = b.stake;
       if (geo) ev.geo = geo;
+      if (medal) ev.medal = medal;
+      if (b.door) ev.door = randomBytes(16).toString("hex");
       store.events[id] = ev;
       save();
       return pub(ev, { withCode: true });
@@ -279,6 +311,34 @@ export function eventRoutes({ dataDir, need, isG, track, noJudge }) {
       if (challengeId) { a.challengeId = challengeId; track(challengeId, { escrow: escrowOf(ev, a), runner, event: ev.id }); }
       save();
       return pub(ev, { withCode: true });
+    },
+
+    /** The organizer's door QR: the code for now, from an owner session (only the organizer's phone shows it). */
+    "POST /api/events/door": async ({ id, organizer, token }) => {
+      const ev = store.events[Number(id)];
+      need(ev, "event not found");
+      need(ev.organizer === organizer, "only the organizer opens the check-in");
+      owners?.check(token, organizer);
+      need(ev.door, "this event checks in by proving the run, not at the door");
+      const t = Math.floor(Date.now() / 1000), slot = Math.floor(t / DOOR_EVERY);
+      return { door: doorCode(ev, slot), every: DOOR_EVERY, next: (slot + 1) * DOOR_EVERY, open: doorOpen(ev, t), code: ev.code, checked: ev.attendees.filter((a) => a.via === "door").length };
+    },
+    /** A runner scanned the door QR: joined (if not yet) and stamped, no run to prove. */
+    "POST /api/events/door/checkin": async ({ id, runner, door, code }) => {
+      const ev = find(id, code);
+      need(isG(runner), "runner must be a Stellar account (G...)");
+      need(ev.door, "this event checks in by proving the run");
+      need(doorOpen(ev), "the check-in opens 2 hours before the meeting time and closes an hour after the event");
+      const slot = Math.floor(Date.now() / 1000 / DOOR_EVERY);
+      need(typeof door === "string" && [slot, slot - 1].some((x) => doorCode(ev, x) === door), "that QR expired: scan the organizer's screen again");
+      let a = ev.attendees.find((x) => x.runner === runner);
+      if (a?.stamped) return { already: true, stamped: a.stamped, edition: editions(ev).get(runner), event: pub(ev) };
+      if (!a) { need(ev.attendees.length < 500, "this event is full"); a = { runner, joined: new Date().toISOString() }; ev.attendees.push(a); }
+      a.via = "door";
+      const key = `${ev.id}:${runner}`;
+      need(!busy.has(key), "a check-in for this runner is already running");
+      busy.add(key);
+      try { const r = await stampAttendee(ev, a); return { ...r, event: pub(ev) }; } finally { busy.delete(key); }
     },
 
     "POST /api/events/checkin": async ({ id, runner, challengeId }) => {

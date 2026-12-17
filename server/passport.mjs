@@ -5,6 +5,7 @@
 //   GET /p/<G...>                    web/dist/passport.html with Open Graph tags and the passport as #boot JSON.
 //
 // server.mjs wires it in with passport({ ... }), passing what it already has (db, view, ...), so nothing is duplicated.
+import { editions, medalOf } from "./events.mjs";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { Account, BASE_FEE, Contract, TransactionBuilder, nativeToScVal, rpc, scValToNative, StrKey, Address } from "@stellar/stellar-sdk";
@@ -56,7 +57,7 @@ function readEvents(dataDir, address) {
   for (const [id, e] of list) {
     if (!e || typeof e !== "object") continue;
     const att = e.attendees;
-    const mine = Array.isArray(att) ? att.find((a) => a === address || a?.address === address) : att?.[address];
+    const mine = Array.isArray(att) ? att.find((a) => a === address || a?.address === address || a?.runner === address) : att?.[address];
     const organizer = typeof e.organizer === "string" ? e.organizer : e.organizer?.address;
     const organized = organizer === address;
     if (!mine && !organized) continue;
@@ -67,6 +68,8 @@ function readEvents(dataDir, address) {
       distance_m: Number(e.distance_m) || null, place: e.place ?? null, organizer: organizer ?? null,
       role: organized ? (mine ? "both" : "organizer") : "attendee",
       challengeId: a.challengeId != null ? Number(a.challengeId) : null, stamped: Boolean(a.stamped),
+      medal: e.attendees ? medalOf(e) : null, edition: Array.isArray(att) && mine ? editions(e).get(address) ?? null : null,
+      count: Array.isArray(att) ? att.length : null, organizerName: null,
     });
   }
   return out.sort((x, y) => (y.starts ?? 0) - (x.starts ?? 0));
@@ -116,8 +119,9 @@ export function passport({ db, view, source, dataDir, root, publicUrl, Bad }) {
     const byEv = new Map(events.map((e) => [e.id, e]));
     const book = stamps.map((s) => {
       const c = s.kind === 1 ? byCh.get(s.ref_id) : null, e = s.kind === 2 || s.kind === 3 ? byEv.get(String(s.ref_id)) : null;
-      return { kind: s.kindName, onchain: true, stampId: s.id, ref: s.ref_id, title: s.title || e?.name || (c ? `#${c.id}` : ""), date: s.date,
-        distance_m: c?.proven_m ?? e?.distance_m ?? null, place: e?.place ?? null, challenge: c ? c.id : null };
+      return { kind: s.kindName, onchain: true, stampId: s.id, ref: s.ref_id, title: e?.name || s.title || (c ? `#${c.id}` : ""), date: s.date,
+        distance_m: c?.proven_m ?? e?.distance_m ?? null, place: e?.place ?? null, challenge: c ? c.id : null,
+        ...(e ? { event: e.id, eventKind: e.kind, medal: e.medal, edition: s.kind === 2 ? e.edition : null, count: e.count } : {}) };
     });
     const minted = (kind, ref) => book.some((b) => b.kind === kind && String(b.ref) === String(ref));
     for (const c of challenges) if (c.met && !minted("finisher", c.id)) {
@@ -126,8 +130,9 @@ export function passport({ db, view, source, dataDir, root, publicUrl, Bad }) {
     }
     for (const e of events) {
       const done = e.role !== "organizer" && (e.stamped || (e.challengeId && byCh.get(e.challengeId)?.met));
-      if (done && !minted("event", e.id)) book.push({ kind: "event", onchain: false, ref: e.id, title: e.name, date: e.ends ?? e.starts, distance_m: e.distance_m, place: e.place, challenge: e.challengeId });
-      if (e.role !== "attendee" && !minted("organizer", e.id) && (e.ends ?? 0) < Date.now() / 1000) book.push({ kind: "organizer", onchain: false, ref: e.id, title: e.name, date: e.ends ?? e.starts, distance_m: e.distance_m, place: e.place });
+      const ex = { event: e.id, eventKind: e.kind, medal: e.medal, count: e.count };
+      if (done && !minted("event", e.id)) book.push({ kind: "event", onchain: false, ref: e.id, title: e.name, date: e.ends ?? e.starts, distance_m: e.distance_m, place: e.place, challenge: e.challengeId, ...ex, edition: e.edition });
+      if (e.role !== "attendee" && !minted("organizer", e.id) && (e.ends ?? 0) < Date.now() / 1000) book.push({ kind: "organizer", onchain: false, ref: e.id, title: e.name, date: e.ends ?? e.starts, distance_m: e.distance_m, place: e.place, ...ex });
     }
     book.sort((a, b) => (b.date ?? 0) - (a.date ?? 0));
 

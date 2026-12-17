@@ -15,6 +15,7 @@ import { apiJson } from "./net.js";
 import { fillNames, who } from "./names.js";
 import { shareSheet } from "./social.js";
 import { mapsLinks, showPlace } from "./place-map.js";
+import { medalFoot, medalFor, medalSvg } from "./medal.js";
 registerSW();
 
 const EXPERT = "https://stellar.expert/explorer/testnet";
@@ -23,7 +24,10 @@ const EXPERT = "https://stellar.expert/explorer/testnet";
 const T = {
   es: {
     testnet: "Testnet", foot: "Run or Pay · Build Your Bridge · solo testnet", source: "Código ↗", other: "EN", otherLang: "en",
-    race: "Carrera", social: "Salida social", event: "Evento",
+    race: "Carrera", social: "Salida social", marathon: "Maratón", trail: "Trail", club: "Entrenamiento de club", event: "Evento",
+    collect: "El coleccionable de este evento", collectHint: "Cada asistente se lleva esta medalla, numerada y guardada en Stellar para siempre.",
+    yours: (n, of) => `Tu coleccionable · #${n} de ${of}`, doorTitle: "Check-in en el lugar", doorText: (p) => `Ve${p ? ` a ${p}` : ""} y escanea el QR de quien organiza: te llevas el coleccionable, sin probar nada más.`,
+    doorBtn: "Hacer check-in", doorScanned: "Escaneaste el QR de la puerta", doorDone: "¡Estás! Tu coleccionable ya es tuyo.", doorWorking: "Haciendo check-in…",
     when: "Cuándo", where: "Dónde", distance: "Distancia", going: "Van", organizer: "Organiza",
     counts: (a, b) => `Cuenta lo que corras entre ${a} y ${b}`,
     mapsOpen: "Abrir en Google Maps", directions: "Cómo llegar",
@@ -34,7 +38,7 @@ const T = {
     joined: "Estás dentro", joinedText: (n) => `Tu desafío #${n} del evento está en Stellar.`,
     howTitle: "Cómo hacer check-in",
     how: (km, from, to) => [`Corre ${km} km entre ${from} y ${to}, con cualquier reloj o teléfono.`, "Abre Run or Pay: el evento aparece en «Tus desafíos». Sube el GPX, elígelo de Strava o prueba con una muestra.", "Tu navegador hace la prueba de conocimiento cero y Stellar la verifica. La estampa de asistencia llega sola."],
-    openApp: "Abrir Run or Pay", stampTitle: "Estampa ✓", stampText: "Probaste la carrera. Tu estampa de asistencia es tuya para siempre.", stampPending: "Probaste la carrera. Tu estampa se acuña apenas el contrato esté desplegado.",
+    openApp: "Abrir Run or Pay", stampTitle: "Coleccionado ✓", stampText: "Probaste la carrera. Tu estampa de asistencia es tuya para siempre.", stampPending: "Probaste la carrera. Tu estampa se acuña apenas el contrato esté desplegado.",
     ended: "Este evento terminó.", live: "En curso", upcoming: "Próximo", over: "Terminado",
     noWallet: "Varial no está instalada en este navegador. Instálala desde varialwallet.com, pásala a Testnet y vuelve.",
     wrongNet: "Varial está en otra red. Abre Varial → Settings → Network → Testnet y vuelve a intentar.",
@@ -68,7 +72,10 @@ const T = {
   },
   en: {
     testnet: "Testnet", foot: "Run or Pay · Build Your Bridge · testnet only", source: "Source ↗", other: "ES", otherLang: "es",
-    race: "Race", social: "Social run", event: "Event",
+    race: "Race", social: "Social run", marathon: "Marathon", trail: "Trail run", club: "Club training", event: "Event",
+    collect: "This event's collectible", collectHint: "Everyone who shows up takes this medal home, numbered and kept on Stellar for good.",
+    yours: (n, of) => `Your collectible · #${n} of ${of}`, doorTitle: "Check in at the meeting point", doorText: (p) => `Go${p ? ` to ${p}` : ""} and scan the organizer's QR: the collectible is yours, nothing else to prove.`,
+    doorBtn: "Check in", doorScanned: "You scanned the door QR", doorDone: "You're in! The collectible is yours.", doorWorking: "Checking in…",
     when: "When", where: "Where", distance: "Distance", going: "Going", organizer: "Organizer",
     counts: (a, b) => `Counts what you run between ${a} and ${b}`,
     mapsOpen: "Open in Google Maps", directions: "Directions",
@@ -79,7 +86,7 @@ const T = {
     joined: "You're in", joinedText: (n) => `Your event challenge #${n} is on Stellar.`,
     howTitle: "How to check in",
     how: (km, from, to) => [`Run ${km} km between ${from} and ${to}, with any watch or phone.`, "Open Run or Pay: the event shows up under \"Your challenges\". Upload the GPX, pick it from Strava, or try a sample.", "Your browser makes the zero-knowledge proof and Stellar verifies it. The attendance stamp arrives on its own."],
-    openApp: "Open Run or Pay", stampTitle: "Stamp ✓", stampText: "You proved the run. The attendance stamp is yours for good.", stampPending: "You proved the run. Your stamp is minted as soon as the contract is deployed.",
+    openApp: "Open Run or Pay", stampTitle: "Collected ✓", stampText: "You proved the run. The attendance stamp is yours for good.", stampPending: "You proved the run. Your stamp is minted as soon as the contract is deployed.",
     ended: "This event has ended.", live: "On now", upcoming: "Upcoming", over: "Over",
     noWallet: "Varial is not installed in this browser. Install it from varialwallet.com, switch it to Testnet, and come back.",
     wrongNet: "Varial is on another network. Open Varial → Settings → Network → Testnet, then try again.",
@@ -124,6 +131,7 @@ let boot = {};
 try { boot = JSON.parse(document.getElementById("boot")?.textContent ?? "{}") ?? {}; } catch { boot = {}; }
 const ID = Number(boot.id ?? /^\/e\/(\d+)/.exec(location.pathname)?.[1] ?? q.get("id"));
 const CODE = q.get("code") ?? "";
+const DOOR = /^[0-9a-f]{8}$/.test(q.get("door") ?? "") ? q.get("door") : null; // scanned the organizer's check-in QR
 let ev = boot.event ?? null, me = null, busy = false, msg = "", steps = null; // steps: the pool join stepper
 
 // ---------- helpers ----------
@@ -189,12 +197,44 @@ function stepper() {
 const resultNote = (a) => { const r = payoutText(a); return r ? `<p class="ev-payout${a.payout.outcome === "missed" ? " is-missed" : ""}">${esc(r)}</p>` : ""; };
 
 // ---------- drawing ----------
+const medal = (o = {}) => medalSvg({ medal: medalFor(ev), name: ev.name, bottom: medalFoot({ date: meetAt(), distance_m: ev.distance_m, locale: LOCALE }), ...o });
+/** The door check-in panel (social runs, club trainings): scan the organizer's QR, get the collectible. */
+function doorPanel() {
+  return `<aside class="panel dark ev-join ev-door">
+    <div class="kicker">${esc(DOOR ? t.doorScanned : t.doorTitle)}</div>
+    <div class="ev-medal sm">${medal({ locked: !DOOR })}</div>
+    <p>${esc(t.doorText(ev.place))}</p>
+    ${DOOR ? `<button class="btn primary big" id="doorBtn" type="button" ${busy ? "disabled" : ""}>${busy ? `<span class="spin"></span> ${esc(msg)}` : esc(t.doorBtn)}</button><div id="joinErr"></div>` : ""}
+  </aside>`;
+}
+async function doorIn() {
+  if (busy) return;
+  busy = true;
+  try {
+    step(t.doorWorking);
+    me = await wallet();
+    try { await server.getAccount(me); } catch { await fetch(`https://friendbot.stellar.org/?addr=${me}`); }
+    step(t.doorWorking);
+    const r = await api("/api/events/door/checkin", { id: ID, code: CODE || ev.code, runner: me, door: DOOR });
+    ev = r.event;
+    busy = false;
+    history.replaceState(null, "", inviteUrl());
+    draw();
+    document.querySelector(".ev-join.is-stamped .medal")?.classList.add("medal-pop");
+  } catch (e) {
+    busy = false; draw();
+    const box = $("joinErr");
+    if (box) box.innerHTML = `<div class="errbox">${esc(t.failed + explain(e))}</div>`;
+  }
+}
+
 function joinPanel() {
   const a = mine();
   if (a?.stamped) {
     return `<aside class="panel dark ev-join is-stamped">
-      <div class="ev-stamp" aria-hidden="true"><span>${logo(26)}</span><b>${esc(t.stampTitle)}</b><small>${esc(short(me))}</small></div>
-      <h2>${esc(t.stampTitle)}</h2><p>${esc(a.stamped.pending ? t.stampPending : t.stampText)}</p>
+      <div class="ev-medal">${medal({ edition: a.edition, total: ev.count ?? ev.attendees.length })}</div>
+      <div class="kicker">${esc(t.yours(a.edition ?? "?", ev.count ?? ev.attendees.length))}</div>
+      <h2>${esc(a.via === "door" ? t.doorDone : t.stampTitle)}</h2><p>${esc(a.stamped.pending ? t.stampPending : a.via === "door" ? t.collectHint : t.stampText)}</p>
       ${ev.pool ? resultNote(a) || `<p>${esc(ev.pool.settling ? t.poolSettling : t.staked(usd(ev.stake)))}</p>` : ""}
       ${a.stamped.tx ? `<a class="hint" href="${EXPERT}/tx/${esc(a.stamped.tx)}" target="_blank" rel="noopener">Stellar Expert ↗</a>` : ""}
     </aside>`;
@@ -210,6 +250,7 @@ function joinPanel() {
       <p class="hint">${esc(t.zk)}</p>
     </aside>`;
   }
+  if (ev.door && (DOOR || !a?.challengeId) && now() <= ev.ends + 3600 && !ev.pool) return doorPanel();
   if (now() > ev.ends) return `<aside class="panel dark ev-join"><h3>${esc(t.ended)}</h3>${ev.pool ? resultNote(a) : ""}<a class="btn dark" href="/">${esc(t.openApp)}</a></aside>`;
   const label = ev.pool ? t.joinPool(usd(ev.stake)) : t.join;
   return `<aside class="panel dark ev-join">
@@ -242,6 +283,7 @@ function draw() {
       <p class="sh-by"><b>${esc(km(ev.distance_m))} km</b> · ${esc(whenShort(meetAt()))}${ev.place ? ` · ${esc(ev.place)}` : ""}</p>
       <p class="hint ev-counts">${esc(countsText())}</p>
       <div class="ev-tags"><span class="tag ${cls} sh-tag">${esc(label)}</span>${ev.pool ? `<span class="tag ok sh-tag">${esc(t.poolTag(usd(ev.stake)))}</span>` : ""}</div>
+      ${mine()?.stamped ? "" : `<figure class="ev-collect"><div class="ev-medal">${medal()}</div><figcaption><b>${esc(t.collect)}</b><span>${esc(t.collectHint)}</span></figcaption></figure>`}
     </section>
     <div class="sh-grid">
       <article class="ch sh-card ev-card">
@@ -286,6 +328,7 @@ function wire() {
       line: `${whenShort(meetAt())}${ev.place ? ` · ${ev.place}` : ""}`, progress: null, status: t.goingN(ev.count ?? ev.attendees.length), url: inviteUrl() } : null }));
   fillNames($("main"));
   $("joinBtn")?.addEventListener("click", join);
+  $("doorBtn")?.addEventListener("click", doorIn);
 }
 
 // ---------- joining ----------

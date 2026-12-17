@@ -369,7 +369,7 @@ export function signOut() {
   store.set(PK_KEY, null); store.set(DEV_KEY, null); store.set(KIND_KEY, "off");
   // the runner's own things on this device go too, so the next account here starts from zero: Strava (its token,
   // athlete name, imported history and cached activities), proven-activity marks, contacts, the last tab
-  for (const k of ["rop-strava", "rop-strava-import", "rop-strava-detail", "rop-strava-h", "rop-proven", "rop-contacts", "rop-names", "rop-bettor", "rop-after-strava", "rop-tab"]) {
+  for (const k of ["rop-strava", "rop-strava-import", "rop-strava-detail", "rop-strava-h", "rop-proven", "rop-contacts", "rop-names", "rop-bettor", "rop-after-strava", "rop-tab", "rop-me", "rop-strava-skip", "rop-met-seen"]) {
     try { localStorage.removeItem(k); sessionStorage.removeItem(k); } catch { /* private mode */ }
   }
 }

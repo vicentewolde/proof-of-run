@@ -271,3 +271,18 @@ a.pp-row-id { text-decoration: none; }
 .pp .pp-head .hint { display: none; } /* the long "What is this?" paragraphs */
 .pp-name-ask { margin: -6px 0 0; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 :is(.pp-stats, .pp-cover, .pp-book, .pp-log, .pp-name, .rp-head) { border-radius: 16px; }
+/* the collection (passport.js collection): round collectibles by month */
+.pp > .pp-coll { order: 5; }
+.pp-coll .pp-head h2 { display: flex; align-items: center; gap: 10px; }
+.pc-count { font: 700 .8rem var(--mono); color: var(--accent-ink, #050810); background: var(--accent); border-radius: 99px; padding: 2px 9px; }
+.pc-common { color: var(--accent); font-weight: 600; margin: 4px 0 0; }
+.pc-month { font: 700 .74rem var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--muted); margin: 18px 0 10px; }
+.pc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 18px 14px; }
+.pc-item { display: grid; justify-items: center; gap: 6px; text-align: center; color: var(--ink); text-decoration: none; min-width: 0; }
+.pc-art { width: 100%; max-width: 150px; transition: transform .25s cubic-bezier(.2,.9,.3,1.3); }
+a.pc-item:hover .pc-art { transform: translateY(-4px) rotate(-4deg); }
+.pc-name { font-size: .9rem; line-height: 1.2; overflow-wrap: anywhere; }
+.pc-sub { font: 700 .66rem var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.pc-sub em { color: var(--accent); font-style: normal; }
+.pc-item.is-shared .pc-art { filter: drop-shadow(0 0 14px color-mix(in srgb, var(--accent) 55%, transparent)); }
+@media (max-width: 560px) { .pc-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 10px; } .pc-name { font-size: .78rem; } }

@@ -26,6 +26,7 @@ import { apiJson } from "./net.js";
 import { drawAgenda, loadAgenda, setupAgenda } from "./agenda.js";
 import { addTicket } from "./ticket-app.js";
 import { pickPlace } from "./place-map.js";
+import { COLORS, COLOR_NAMES, ICON_NAMES, iconSvg, medalFoot, medalFor, medalSvg } from "./medal.js";
 import "./mobile.css";
 import { drawHero, getApp, metSeen, recentlyMet, heroActions, runDemo, setupMobile, show as showTab, splash } from "./mobile.js";
 
@@ -146,6 +147,7 @@ async function enter() {
   $("addr").textContent = short(me) + "  ";
   $("addr").title = `${me} (click to copy)`;
   $("passLink").href = $("navPass").href = `/p/${me}`;
+  try { localStorage.setItem("rop-me", me); } catch { /* fine */ } // the passport marks what you share with another runner
   $("walletKind").textContent = W.kind === "passkey" ? "Passkey" : W.kind === "device" ? t("Linked phone") : W.kind === "walletconnect" ? "WalletConnect" : "Varial";
   $("signOut").hidden = false;
   setupMobile();
@@ -1297,7 +1299,9 @@ const when = (s) => new Date(s * 1000).toLocaleString(locale, { weekday: "short"
 const hm = (s) => new Date(s * 1000).toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 let evKm = 10, evStake = 5;
 const meetOf = (ev) => ev.meet ?? ev.starts;
-const evLine = (ev) => [ev.kind === "race" ? t("Race") : t("Social run"), `${km(ev.distance_m)} km`, when(meetOf(ev)), ev.place].filter(Boolean).join(" · ");
+const KIND_LABEL = { race: "Race", marathon: "Marathon", trail: "Trail run", social: "Social run", club: "Club training" };
+const kindLabel = (k) => t(KIND_LABEL[k] ?? "Event");
+const evLine = (ev) => [kindLabel(ev.kind), `${km(ev.distance_m)} km`, when(meetOf(ev)), ev.place].filter(Boolean).join(" · ");
 /** "Counts what you run between Sat Dec 20 00:00 and 23:59": the window an event (or its challenge) proves. */
 const countsLine = (a, b) => t("Counts what you run between {from} and {to}", { from: when(a), to: new Date(a * 1000).toDateString() === new Date(b * 1000).toDateString() ? hm(b) : when(b) });
 const waLink = (ev) => `https://wa.me/?text=${encodeURIComponent(`${t("Run with me: {line}. Join on Run or Pay:", { line: evLine(ev) })} ${eventUrl(ev)}`)}`;
@@ -1317,7 +1321,7 @@ let evSpanTouched = false;
 /** New social events count the whole day; races only at the time, unless the server is lenient (launch mode). */
 function evDefaultSpan() {
   if (evSpanTouched) return;
-  const race = document.querySelector("input[name=evKind]:checked")?.value === "race";
+  const race = ["race", "marathon", "trail"].includes(document.querySelector("input[name=evKind]:checked")?.value);
   $("evSpan").value = race && !cfg?.lenient ? "hour" : "day";
   $("evHoursWrap").hidden = true;
 }
@@ -1332,6 +1336,16 @@ function evSummary() {
   $("evHint").textContent = $("evPoolOn").checked
     ? t("Creating it needs no signature. Each attendee signs three times to join: their own escrow, the {n} USDC deposit, the event challenge.", { n: money(evStake) })
     : t("Creating it needs no signature. Each attendee signs once to join; nobody stakes anything.");
+}
+/** The collectible picker: color and icon, with a live medal. Follows the kind until the organizer picks. */
+let evMedal = null, evMedalTouched = false;
+function drawEvMedal() {
+  const kind = document.querySelector("input[name=evKind]:checked")?.value;
+  if (!evMedalTouched) evMedal = medalFor({ kind });
+  const { starts, meet } = evTimes();
+  $("evMedal").innerHTML = `<div class="md-prev">${medalSvg({ medal: evMedal, name: $("evName").value.trim() || t("Your event"), bottom: medalFoot({ date: meet || starts, distance_m: evKm * 1000, locale }), edition: 1 })}</div>
+    <div class="md-opts"><div class="md-colors" role="radiogroup" aria-label="${esc(t("Color"))}">${COLOR_NAMES.map((c) => `<button type="button" data-mc="${c}" class="${c === evMedal.color ? "on" : ""}" style="background:linear-gradient(135deg,${COLORS[c][0]},${COLORS[c][1]})" aria-label="${c}"></button>`).join("")}</div>
+    <div class="md-icons" role="radiogroup" aria-label="${esc(t("Icon"))}">${ICON_NAMES.map((i) => `<button type="button" data-mi="${i}" class="${i === evMedal.icon ? "on" : ""}" aria-label="${i}">${iconSvg(i)}</button>`).join("")}</div></div>`;
 }
 let placePicker = null; // the map in the New event form (place-map.js), made the first time the form opens
 function showEvCreate(on) {
@@ -1353,13 +1367,28 @@ function setupEvents() {
   $("evStake").addEventListener("click", evSummary);
   $("evPoolOn").addEventListener("change", () => { $("evPoolBox").hidden = !$("evPoolOn").checked; evSummary(); });
   ["evName", "evDate", "evTime", "evHours"].forEach((id) => $(id).addEventListener("input", evSummary));
+  ["evName", "evDate", "evTime"].forEach((id) => $(id).addEventListener("input", drawEvMedal));
+  $("evKm").addEventListener("click", drawEvMedal);
+  $("evMedal").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-mc],[data-mi]");
+    if (!b) return;
+    evMedalTouched = true;
+    evMedal = { ...evMedal, ...(b.dataset.mc ? { color: b.dataset.mc } : { icon: b.dataset.mi }) };
+    drawEvMedal();
+  });
+  // a door check-in suits social runs and club trainings; races prove the run
+  const doorDefault = () => { const k = document.querySelector("input[name=evKind]:checked")?.value; $("evDoor").checked = k === "social" || k === "club"; };
+  $("evPoolOn").addEventListener("change", () => { if ($("evPoolOn").checked) $("evDoor").checked = false; });
+  $("evDoor").addEventListener("change", () => { if ($("evDoor").checked && $("evPoolOn").checked) { $("evPoolOn").checked = false; $("evPoolBox").hidden = true; evSummary(); } });
   $("evSpan").addEventListener("change", () => { evSpanTouched = true; $("evHoursWrap").hidden = $("evSpan").value !== "custom"; evSummary(); });
-  document.querySelectorAll("input[name=evKind]").forEach((r) => r.addEventListener("change", () => { evDefaultSpan(); evSummary(); }));
+  document.querySelectorAll("input[name=evKind]").forEach((r) => r.addEventListener("change", () => { evDefaultSpan(); evSummary(); doorDefault(); drawEvMedal(); }));
+  drawEvMedal();
   evDefaultSpan();
   $("evNewBtn").addEventListener("click", () => showEvCreate(true));
   $("evCancel").addEventListener("click", () => showEvCreate(false));
   $("evForm").addEventListener("submit", (e) => { e.preventDefault(); createEvent(); });
   $("evList").addEventListener("click", copyClick);
+  $("evList").addEventListener("click", (e) => { const b = e.target.closest("[data-door]"); if (b) openDoor(Number(b.dataset.door)); });
   $("evShare").addEventListener("click", copyClick);
   evSummary();
 }
@@ -1396,6 +1425,7 @@ async function createEvent() {
       organizer: me, name, kind: document.querySelector("input[name=evKind]:checked").value, starts, ends, meet, distance_m: Math.round(evKm * 1000),
       place: $("evPlace").value.trim(), description: $("evDesc").value.trim(), public: $("evPublic").checked, tz,
       stake: $("evPoolOn").checked ? evStake : 0, geo: placePicker?.get() ?? undefined,
+      medal: evMedal ?? undefined, door: $("evDoor").checked && !$("evPoolOn").checked,
     });
     $("evForm").reset(); setupEventsReset();
     showEvCreate(false);
@@ -1419,6 +1449,7 @@ function setupEventsReset() {
   placePicker?.reset();
   $("evTime").value = "07:00"; $("evHours").value = "3";
   evSpanTouched = false; evDefaultSpan();
+  evMedalTouched = false; $("evDoor").checked = true; drawEvMedal();
   const d = new Date(); d.setDate(d.getDate() + ((6 - d.getDay() + 7) % 7 || 7));
   $("evDate").value = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
   evSummary();
@@ -1435,7 +1466,7 @@ function eventItem(ev) {
   const [label, cls] = evStatus(ev);
   const url = eventUrl(ev);
   return `<article class="ch ev-item is-${cls}">
-    <div class="head"><div><div class="ev-kind label">${ev.kind === "race" ? t("Race") : t("Social run")} · ${ev.role === "organizer" ? t("you organize") : t("you joined")}${ev.public ? "" : ` · ${t("private")}`}</div>
+    <div class="head"><div><div class="ev-kind label">${kindLabel(ev.kind)} · ${ev.role === "organizer" ? t("you organize") : t("you joined")}${ev.public ? "" : ` · ${t("private")}`}</div>
       <div class="ev-title">${esc(ev.name)}</div><div class="sub">${esc(when(meetOf(ev)))}${ev.place ? ` · ${esc(ev.place)}` : ""}</div><div class="sub ev-counts">${esc(countsLine(ev.starts, ev.ends))}</div></div><span class="tag ${cls}">${label}</span></div>
     <dl class="meta">
       <div><dt>${t("Distance")}</dt><dd>${km(ev.distance_m)} km</dd></div>
@@ -1445,6 +1476,7 @@ function eventItem(ev) {
     </dl>
     ${ev.pool ? evPoolNote(ev) : ""}
     <div class="links"><span>#${ev.id}</span><a href="${esc(url)}" target="_blank" rel="noopener">${t("Invite page ↗")}</a><button type="button" class="btn link" data-copy="${esc(url)}">${shareLabel(t)}</button><a href="${esc(waLink(ev))}" target="_blank" rel="noopener">WhatsApp ↗</a>${now() < ev.ends ? `<button type="button" class="btn link" data-ticket="${ev.id}">${t("Add to my wallet")}</button>` : ""}</div>
+    ${ev.door && ev.role === "organizer" && now() <= ev.ends + 3600 ? `<button type="button" class="btn primary wide ev-doorbtn" data-door="${ev.id}">${t("Open check-in QR")}</button>` : ""}
   </article>`;
 }
 /** The pool line on an event in the list: its rule before, the result after settlement. */
@@ -1498,6 +1530,44 @@ function qrSvg(text) {
   let d = "";
   for (let y = 0; y < q.size; y++) for (let x = 0; x < q.size; x++) if (q.dark(x, y)) d += `M${x + 4} ${y + 4}h1v1h-1z`;
   return `<svg class="ph-qrsvg" viewBox="0 0 ${n} ${n}" role="img" aria-label="${esc(t("QR code with the link for your phone"))}" shape-rendering="crispEdges"><rect width="${n}" height="${n}" fill="#fff"/><path d="${d}" fill="#111"/></svg>`;
+}
+/**
+ * The organizer's check-in screen: a big QR that changes every 30 s (server/events.mjs door codes), the event's
+ * collectible and how many have checked in. Runners scan it with the phone camera: the invite page checks them in.
+ */
+let doorTimer = null;
+async function openDoor(id) {
+  const ev = events.find((e) => e.id === id);
+  if (!ev) return;
+  let dlg = $("doorDlg");
+  if (!dlg) {
+    dlg = document.createElement("dialog"); dlg.id = "doorDlg"; dlg.className = "door-dlg";
+    dlg.addEventListener("close", () => clearTimeout(doorTimer));
+    dlg.addEventListener("click", (e) => { if (e.target.closest("[data-door-close]")) dlg.close(); });
+    document.body.append(dlg);
+  }
+  clearTimeout(doorTimer);
+  const head = `<button type="button" class="door-x" data-door-close aria-label="${esc(t("Close"))}">✕</button>
+    <div class="door-kicker">${esc(kindLabel(ev.kind))} · ${t("Check-in")}</div><h2>${esc(ev.name)}</h2>`;
+  dlg.innerHTML = `${head}<p class="hint">${t("One signature shows the event is yours (nothing is sent).")}</p><div class="skeleton" style="height:280px"></div>`;
+  if (!dlg.open) dlg.showModal();
+  const tick = async () => {
+    try {
+      const d = await asOwner((token) => api("/api/events/door", { id, organizer: me, token }));
+      const url = `${phoneBase()}/e/${id}?${ev.public ? "" : `code=${encodeURIComponent(d.code)}&`}door=${d.door}`;
+      const left = Math.max(1, d.next - Math.floor(Date.now() / 1000));
+      dlg.innerHTML = `${head}
+        <div class="door-qr">${qrSvg(url)}</div>
+        <div class="door-bar"><i style="animation-duration:${left}s"></i></div>
+        <p class="door-tip">${d.open ? t("Runners scan this with their phone camera. It changes every 30 seconds, so a photo of it is no good later.") : t("The check-in opens 2 hours before the meeting time.")}</p>
+        <div class="door-foot"><div class="door-medal">${medalSvg({ medal: medalFor(ev), name: ev.name, bottom: medalFoot({ date: meetOf(ev), distance_m: ev.distance_m, locale }) })}</div>
+          <div><b class="door-n">${d.checked}</b><span>${t("checked in")}</span></div></div>`;
+      doorTimer = setTimeout(tick, left * 1000 + 300);
+    } catch (e) {
+      dlg.innerHTML = `${head}<div class="errbox">${esc(e.message)}</div>`;
+    }
+  };
+  tick();
 }
 let phoneTimer = null;
 async function openPhone() {

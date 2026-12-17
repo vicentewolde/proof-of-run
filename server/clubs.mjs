@@ -86,6 +86,21 @@ export function clubRoutes({ dataDir, need, isG, all }) {
       save();
       return { ok: true };
     },
+    /** Club rewards: "collect N of the club's medals, get a perk" (a free coffee, a shirt, a discount at the sponsor). */
+    "POST /api/clubs/reward": async (b) => {
+      const c = find(b.id);
+      need(b.coach === c.coach, "only the club's coach sets its rewards");
+      c.rewards ??= [];
+      if (b.remove != null) { c.rewards = c.rewards.filter((x) => x.id !== b.remove); save(); return { ok: true }; }
+      const perk = text(b.perk);
+      need(Number.isInteger(b.need) && b.need >= 1 && b.need <= 50, "need: 1 to 50 collectibles");
+      need(perk.length >= 3 && perk.length <= 60, "perk: 3 to 60 characters");
+      need(c.rewards.length < 6, "up to 6 rewards per club");
+      c.rewards.push({ id: (c.rewards.at(-1)?.id ?? 0) + 1, need: b.need, perk });
+      c.rewards.sort((x, y) => x.need - y.need);
+      save();
+      return { ok: true };
+    },
     "GET /api/clubs": async (_b, q) => {
       const a = q.get("address");
       need(isG(a), "address must be a Stellar account (G...)");
@@ -96,13 +111,18 @@ export function clubRoutes({ dataDir, need, isG, all }) {
       const now = Date.now() / 1000, list = await all();
       const members = c.members.map((m) => ({ ...memberWeek(m, list, now), coach: m === c.coach, nick: c.nicks?.[m] ?? null }))
         .sort((x, y) => y.km_m - x.km_m || y.met - x.met || y.streak - x.streak);
-      const races = eventsBy(c.coach).filter((e) => e.ends > now - 86400).sort((x, y) => x.starts - y.starts).slice(0, 6)
-        .map((e) => ({ id: e.id, name: e.name, kind: e.kind, starts: e.starts, ends: e.ends, meet: e.meet ?? e.starts, distance_m: e.distance_m, place: e.place, count: e.count, stake: e.stake, ...(r ? { code: e.code } : {}) }));
+      const evs = eventsBy(c.coach);
+      // each member's collectibles from this club's events (attendance stamps), for the rewards
+      const medals = new Map(c.members.map((m) => [m, evs.filter((e) => e.attendees.some((a) => a.runner === m && a.stamped)).length]));
+      for (const m of members) m.medals = medals.get(m.address) ?? 0;
+      const races = evs.filter((e) => e.ends > now - 86400).sort((x, y) => x.starts - y.starts).slice(0, 6)
+        .map((e) => ({ id: e.id, name: e.name, kind: e.kind, starts: e.starts, ends: e.ends, meet: e.meet ?? e.starts, distance_m: e.distance_m, place: e.place, count: e.count, stake: e.stake, medal: e.medal, door: e.door, ...(r ? { code: e.code } : {}) }));
+      const past = evs.filter((e) => e.stamps > 0).sort((x, y) => y.starts - x.starts).slice(0, 12).map((e) => ({ id: e.id, name: e.name, kind: e.kind, meet: e.meet ?? e.starts, distance_m: e.distance_m, medal: e.medal, stamps: e.stamps }));
       return {
         id: c.id, name: c.name, coach: c.coach, role: r, created: c.created, ...(r ? { code: c.code } : {}),
         week: { km_m: members.reduce((s, m) => s + m.km_m, 0), runs: members.reduce((s, m) => s + m.runs, 0), met: members.reduce((s, m) => s + m.met, 0),
           goals: members.reduce((s, m) => s + m.goals, 0), at_stake: members.reduce((s, m) => s + m.at_stake, 0), active: members.filter((m) => m.km_m > 0 || m.current).length },
-        members, races,
+        members, races, past, rewards: c.rewards ?? [], mine: r ? medals.get(a) ?? 0 : null,
       };
     },
   };

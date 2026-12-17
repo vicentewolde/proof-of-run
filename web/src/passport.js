@@ -2,6 +2,7 @@
 // The server fills in Open Graph tags and a #boot JSON (the passport, cached 30 s); this script draws it and refreshes
 // it from /api/passport. On-chain stamps (the stamps contract) carry an "ON-CHAIN · NFT" mark; met challenges with no
 // stamp minted yet still show, as "verified" stamps: the run registry already proved them on chain.
+import { medalFoot, medalSvg } from "./medal.js";
 import { pickLang } from "./lang-pick.js";
 import "./style.css";
 import "./topbar.js"; // back to the app, "Mi agenda", "Mi pasaporte"
@@ -24,6 +25,9 @@ const T = {
     cover: "Pasaporte de corredor", coverSub: "Runner passport", holder: "Titular", since: "Miembro desde", number: "N.º", noSince: "Aún sin desafíos",
     motto: "Tu esfuerzo es eterno", account: "Ver cuenta ↗",
     km: "km probados", met: "metas cumplidas", stamps: "sellos", events: "eventos", wonBack: "USDC recuperados", streak: "metas seguidas", donated: "USDC donados", toPool: "USDC al pozo",
+    collTitle: "Colección", collHint: "Un coleccionable por cada momento que viviste: carreras, salidas sociales, entrenamientos del club y metas cumplidas.",
+    collEmpty: "Todavía no hay coleccionables. Ve a un evento o cumple una meta y aparece aquí.", collOf: (n, of) => `#${n} de ${of}`, collOrg: "Organizaste",
+    collFinisher: (k) => `${k} km cumplidos`, collCommon: (n) => (n === 1 ? "1 en común contigo" : `${n} en común contigo`), collYouToo: "Tú también",
     stampsTitle: "Sellos", stampsHint: "Cada sello es una meta probada en Stellar con conocimiento cero. La ruta nunca se reveló.",
     finisher: "Finisher", event: "Evento", organizer: "Organizador", bounty: "Recompensa", result: "Resultado oficial", onchain: "On-chain · NFT", verified: "Verificado · ZK",
     ring: "Run or Pay · prueba ZK",
@@ -52,6 +56,9 @@ const T = {
     cover: "Runner passport", coverSub: "Pasaporte de corredor", holder: "Holder", since: "Member since", number: "No.", noSince: "No challenges yet",
     motto: "Your effort is forever", account: "See account ↗",
     km: "km proven", met: "goals met", stamps: "stamps", events: "events", wonBack: "USDC won back", streak: "goals in a row", donated: "USDC donated", toPool: "USDC to the pool",
+    collTitle: "Collection", collHint: "One collectible for every moment you lived: races, social runs, club trainings and goals met.",
+    collEmpty: "No collectibles yet. Show up at an event or meet a goal and it lands here.", collOf: (n, of) => `#${n} of ${of}`, collOrg: "You organized",
+    collFinisher: (k) => `${k} km goal met`, collCommon: (n) => (n === 1 ? "1 in common with you" : `${n} in common with you`), collYouToo: "You too",
     stampsTitle: "Stamps", stampsHint: "Each stamp is a goal proven on Stellar with zero knowledge. The route was never revealed.",
     finisher: "Finisher", event: "Event", organizer: "Organizer", bounty: "Bounty", result: "Official result", onchain: "On-chain · NFT", verified: "Verified · ZK",
     ring: "Run or Pay · ZK proof",
@@ -232,6 +239,40 @@ function stats(p) {
   return `<section class="pp-stats">${cells.map(([v, l, c]) => `<div class="${c ?? ""}"><b>${typeof v === "number" ? v : v}</b><span>${esc(l)}</span></div>`).join("")}</section>`;
 }
 
+// ---------- the collection: one round collectible per moment, by month (events carry the organizer's medal) ----------
+const FINISHER = (m) => ({ color: m >= 21000 ? "gold" : m >= 10000 ? "ocean" : "volt", icon: "shoe" });
+const collKey = (b) => (b.event ? `e${b.event}` : `${b.kind}${b.ref}`);
+let mine = null; // the viewer's own collection keys, to show what you share with this runner
+function collection(p) {
+  const items = p.book.filter((b) => b.kind !== "organizer" || b.medal);
+  const monthOf = (d) => (d ? new Date(d * 1000).toLocaleDateString(LOCALE, { month: "long", year: "numeric" }) : "");
+  const groups = new Map();
+  for (const b of items) { const m = monthOf(b.date); if (!groups.has(m)) groups.set(m, []); groups.get(m).push(b); }
+  const common = mine && ADDRESS !== mine.address ? items.filter((b) => mine.keys.has(collKey(b))).length : 0;
+  const card = (b) => {
+    const isEv = Boolean(b.event), org = b.kind === "organizer";
+    const name = b.title && !/finisher · Run or Pay/i.test(b.title) ? b.title : t.collFinisher(km(b.goal_m ?? b.distance_m ?? 0));
+    const href = isEv ? `/e/${b.event}` : b.challenge ? `/c/${b.challenge}` : null;
+    const shared = mine && ADDRESS !== mine.address && mine.keys.has(collKey(b));
+    const art = medalSvg({ medal: b.medal ?? FINISHER(b.goal_m ?? b.distance_m ?? 0), name, bottom: medalFoot({ date: b.date, distance_m: b.distance_m, locale: LOCALE }), edition: b.edition, total: b.edition ? b.count : null });
+    const sub = org ? t.collOrg : b.edition && b.count ? t.collOf(b.edition, b.count) : b.onchain ? t.onchain : t.verified;
+    const inner = `<span class="pc-art">${art}</span><b class="pc-name">${esc(name)}</b><span class="pc-sub">${esc(sub)}${shared ? ` · <em>${esc(t.collYouToo)}</em>` : ""}</span>`;
+    return href ? `<a class="pc-item${shared ? " is-shared" : ""}" href="${href}">${inner}</a>` : `<div class="pc-item">${inner}</div>`;
+  };
+  return `<section class="pp-coll">
+    <div class="pp-head"><h2>${esc(t.collTitle)} <span class="pc-count">${items.length}</span></h2><p class="hint">${esc(t.collHint)}</p>${common ? `<p class="pc-common">${esc(t.collCommon(common))}</p>` : ""}</div>
+    ${items.length ? [...groups].map(([m, bs]) => `<h3 class="pc-month">${esc(m)}</h3><div class="pc-grid">${bs.map(card).join("")}</div>`).join("") : `<p class="hint">${esc(t.collEmpty)}</p>`}
+  </section>`;
+}
+/** The viewer's own collection (the address this browser signed in with), once, to mark what you have in common. */
+async function loadMine() {
+  let me = null;
+  try { me = localStorage.getItem("rop-me"); } catch { /* fine */ }
+  if (!me || me === ADDRESS || mine) return false;
+  try { const q = await fetch(`/api/passport?address=${me}`).then((r) => r.json()); mine = { address: me, keys: new Set((q.book ?? []).map(collKey)) }; return true; }
+  catch { return false; }
+}
+
 function book(p) {
   const running = p.challenges.filter((c) => c.status === "running");
   const items = p.book.map(stamp).concat(running.map((c, i) => runningSlot(c, p.book.length + i)));
@@ -290,7 +331,7 @@ let drawnPer = 0;
 function draw(p) {
   drawnPer = innerWidth >= 900 ? 4 : innerWidth >= 560 ? 3 : 2;
   const r = runner.slots;
-  $("main").innerHTML = `${FILTERS}${r.head}<div id="nameBox"></div>${r.org}${stats(p)}${r.results}${r.prs}${cover(p)}${book(p)}${r.hist}${log(p)}${r.photos}<div id="betsBox"></div>${actions()}`;
+  $("main").innerHTML = `${FILTERS}${r.head}<div id="nameBox"></div>${r.org}${stats(p)}${collection(p)}${r.results}${r.prs}${cover(p)}${book(p)}${r.hist}${log(p)}${r.photos}<div id="betsBox"></div>${actions()}`;
   runner.setPassport(p);
   runner.draw();
   wire();
@@ -440,6 +481,7 @@ if (!VALID) message(t.notFound, t.notFoundText);
 else {
   if (passport) draw(passport); else refresh();
   loadMyBets();
+  loadMine().then((got) => { if (got && passport) draw(passport); });
   runner.load();
   W.restore().then((a) => { if (a) { nameUi.me = a; runner.setViewer(a); nameOf(ADDRESS).then((n) => { nameUi.cur = n; drawName(); drawMyBets(); }); } }).catch(() => {});
   // the empty slots fill whole rows, so redraw when the number of columns changes

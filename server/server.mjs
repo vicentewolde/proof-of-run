@@ -295,7 +295,7 @@ const devices = deviceRoutes({ dataDir: DATA, Bad, owners: runner.owners });
 Object.assign(api, devices.api);
 // events: create, join, check in (server/events.mjs); an event challenge is listed with the runner's challenges
 Object.assign(api, eventRoutes({
-  dataDir: DATA, need, isG, noJudge: NO_JUDGE,
+  dataDir: DATA, need, isG, noJudge: NO_JUDGE, owners: runner.owners,
   track: (id, meta) => { db.challenges[id] = { ...meta, at: new Date().toISOString() }; save(); recent = null; },
 }));
 // sponsors per km: pledges to a cause on a challenge, settled by the judge (server/sponsors.mjs)
