@@ -189,7 +189,7 @@ function stampNotice(p) {
   try { localStorage.setItem(seenKey(), JSON.stringify([...new Set([...(Array.isArray(seen) ? seen : []), ...book.map(stampId)])])); } catch { /* fine */ }
   if (!fresh.length) return;
   const b = fresh[0];
-  const name = b.title || (b.kind === "finisher" ? t("{km} km finisher", { km: km(b.goal_m ?? b.distance_m ?? 0) }) : b.kind === "event" ? t("Event") : b.kind === "organizer" ? t("Organizer") : t("Stamp"));
+  const name = (b.title || "").replace(/\s*#\d+/g, "") || (b.kind === "finisher" ? t("{km} km finisher", { km: km(b.goal_m ?? b.distance_m ?? 0) }) : b.kind === "event" ? t("Event") : b.kind === "organizer" ? t("Organizer") : t("Stamp"));
   document.querySelector(".stamp-toast")?.remove();
   const el = document.createElement("div");
   el.className = "toast ok stamp-toast";
