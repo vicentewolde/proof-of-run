@@ -519,3 +519,7 @@ body { padding-top: env(safe-area-inset-top, 0px); }
    (long labels like "Stake 10 USDC and get the invite link", or the Spanish ones), the rest shrink to fit. */
 .btn { max-width: 100%; min-width: 0; }
 .btn.wide, .btn.primary, form .btn { white-space: normal; text-wrap: balance; text-align: center; line-height: 1.1; }
+
+/* Italic display type leans past its own box: the last letter (the G of RANKING, the Y of RUN OR PAY) was cut by the
+   gradient fill, and in Safari by the animation layer. A little room at the end keeps every letter whole. */
+h1, h2, h3, .ev-name, .cert-km { padding-inline-end: .14em; }

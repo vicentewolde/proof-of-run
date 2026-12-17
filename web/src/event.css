@@ -1,5 +1,5 @@
 /* The invite page of one event (/e/<id>). Builds on style.css and share.css. */
-.ev-name { font-size: clamp(3rem, 11vw, 6.4rem); line-height: .88; padding-right: .08em; overflow-wrap: anywhere; }
+.ev-name { font-size: clamp(3rem, 11vw, 6.4rem); line-height: .88; padding-right: .16em; overflow-wrap: anywhere; }
 .ev-card { gap: 16px; }
 .ev-dist { display: flex; align-items: baseline; gap: 10px; }
 .ev-desc { font-size: .92rem; color: var(--ink); white-space: pre-line; border-left: 2px solid var(--accent); padding: 2px 0 2px 12px; overflow-wrap: anywhere; }
