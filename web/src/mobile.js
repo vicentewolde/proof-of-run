@@ -6,7 +6,6 @@ import { t } from "./i18n.js";
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
-const MARK = '<svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#39ff14"/><path d="M9 22l5-12 4 7 2-3 3 8" stroke="#050810" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
 const TABS = [
   { id: "home", label: "Home", icon: '<path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/>' },
@@ -167,29 +166,8 @@ export function heroActions({ newChallenge }) {
   });
 }
 
-/** The launch screen: the logo for a moment when the app opens from the home screen (or with ?splash). */
-export function splash() {
-  const standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
-  const asked = new URLSearchParams(location.search).has("splash");
-  let seen = false;
-  try { seen = sessionStorage.getItem("rop-splash") === "1"; sessionStorage.setItem("rop-splash", "1"); } catch { /* fine */ }
-  let el = $("splash"); // drawn by the inline script in index.html, before the page
-  if (!el && !asked && (!standalone || seen)) return;
-  if (!el) {
-    el = document.createElement("div");
-    el.className = "splash";
-    el.innerHTML = `<div class="splash-mark">${MARK}</div><div class="splash-word">Run or Pay</div><div class="splash-tag"></div>`;
-    document.body.appendChild(el);
-  }
-  el.querySelector(".splash-tag").textContent = t("Run it, or pay it.");
-  // the name comes in once its font is here (in the fallback font it is wider and the first frame looked cut)
-  const fonts = document.fonts?.ready ?? Promise.resolve();
-  Promise.race([fonts, new Promise((r) => setTimeout(r, 900))]).then(() => {
-    el.classList.add("ready");
-    setTimeout(() => el.classList.add("out"), 1400);
-    setTimeout(() => el.remove(), 2000);
-  });
-}
+/** The launch screen: index.html draws and plays it before the app loads (or with ?splash). Nothing left to do here. */
+export function splash() {}
 
 /** "Get the app" on the landing: shows when the header's install button would (not installed yet), and presses it. */
 export function getApp() {

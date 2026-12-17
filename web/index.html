@@ -22,14 +22,25 @@
 </head>
 <body>
   <script>
-    // the launch screen, drawn before anything else when the app opens from the home screen (mobile.js fades it out)
+    // the launch screen, drawn and played here before anything else loads (the app's code is big: waiting for it made
+    // the logo sit still, then jump). Logo, name, tagline, fade out: all CSS on the compositor, started once the
+    // display font is in (or after 450 ms), so it plays in one smooth go.
     (function () {
       var sa = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
-      var seen = false; try { seen = sessionStorage.getItem("rop-splash") === "1"; } catch (e) {}
+      var seen = false; try { seen = sessionStorage.getItem("rop-splash") === "1"; sessionStorage.setItem("rop-splash", "1"); } catch (e) {}
       if ((!sa || seen) && !/[?&]splash/.test(location.search)) return;
+      var es = false; try { var q = (location.search.match(/[?&]lang=(es|en)/) || [])[1]; es = (q || localStorage.getItem("rop-lang")) === "es"; } catch (e) {}
       var d = document.createElement("div"); d.className = "splash"; d.id = "splash";
-      d.innerHTML = '<div class="splash-mark"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#39ff14"/><path d="M9 22l5-12 4 7 2-3 3 8" stroke="#050810" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></div><div class="splash-word">Run or Pay</div><div class="splash-tag"></div>';
+      d.innerHTML = '<div class="splash-mark"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#39ff14"/><path d="M9 22l5-12 4 7 2-3 3 8" stroke="#050810" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></div><div class="splash-word">Run or Pay</div><div class="splash-tag">' + (es ? "Corre, o paga." : "Run it, or pay it.") + '</div>';
       document.body.appendChild(d);
+      var go = false, start = function () {
+        if (go) return; go = true;
+        d.classList.add("ready");
+        setTimeout(function () { d.classList.add("out"); }, 1500);
+        setTimeout(function () { d.remove(); }, 2100);
+      };
+      try { document.fonts.load('italic 400 1em "Bebas Neue"').then(start, start); } catch (e) {}
+      setTimeout(start, 450);
     })();
   </script>
   <div class="srv-banner" id="srvBanner" role="status" hidden></div>
