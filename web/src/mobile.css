@@ -167,6 +167,24 @@ body:has(#app:not([hidden])) .top .net { display: none; }
 .hc-facts dd small { font-size: .95rem; color: var(--muted); }
 .hc-facts .hc-when { color: var(--ink); font-size: 1.55rem; overflow-wrap: anywhere; }
 .hc .btn.wide, .hc-empty .btn.wide { border-radius: 14px; padding: 16px; font-size: 1.35rem; }
+.hc-wait { min-height: 420px; place-items: stretch; } .hc-wait .skeleton { height: auto; border-radius: 16px; opacity: .35; }
+/* several live challenges: one card each, swiped sideways */
+.hc-car { position: relative; }
+.hc-track { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; gap: 0; overscroll-behavior-x: contain; border-radius: 22px; }
+.hc-track::-webkit-scrollbar { display: none; }
+.hc-track > .hc { flex: 0 0 100%; scroll-snap-align: center; scroll-snap-stop: always; min-width: 0; }
+.hc-car.many .hc-track { gap: 12px; }
+.hc-kicker { display: flex; gap: 10px; align-items: center; justify-content: center; }
+.hc-count { color: var(--muted); letter-spacing: .08em; }
+.hc-sub { color: var(--muted); font-size: .95rem; margin-top: -8px; }
+.hc-facts.one { grid-template-columns: 1fr; }
+.hc-dots { display: flex; justify-content: center; gap: 8px; padding-top: 12px; }
+.hc-dots button { width: 8px; height: 8px; padding: 0; border: 0; border-radius: 99px; background: color-mix(in srgb, var(--ink) 22%, transparent); cursor: pointer; transition: width .25s, background .25s; }
+.hc-dots button[aria-selected="true"] { width: 24px; background: var(--accent); }
+.hc-arrow { display: none; position: absolute; top: 42%; width: 38px; height: 38px; border-radius: 99px; border: 1px solid var(--line); background: var(--card); color: var(--ink); font: 400 1.6rem/1 var(--body); cursor: pointer; z-index: 2; }
+.hc-arrow.prev { left: -14px; } .hc-arrow.next { right: -14px; }
+.hc-arrow[disabled] { opacity: 0; pointer-events: none; }
+@media (hover: hover) and (pointer: fine) { .hc-car.many .hc-arrow { display: grid; place-items: center; } }
 .hc-more { background: none; border: 0; color: var(--muted); font: 600 .95rem var(--body); padding: 4px; cursor: pointer; }
 .hc-empty h2 { font-size: 2.2rem; }
 .hc-empty p { color: var(--muted); max-width: 32ch; }

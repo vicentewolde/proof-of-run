@@ -27,7 +27,7 @@ import { drawAgenda, loadAgenda, setupAgenda } from "./agenda.js";
 import { addTicket } from "./ticket-app.js";
 import { pickPlace } from "./place-map.js";
 import "./mobile.css";
-import { drawHero, getApp, heroActions, runDemo, setupMobile, show as showTab, splash } from "./mobile.js";
+import { drawHero, getApp, metSeen, recentlyMet, heroActions, runDemo, setupMobile, show as showTab, splash } from "./mobile.js";
 
 const $ = (id) => document.getElementById(id);
 const horizon = new Horizon.Server("https://horizon-testnet.stellar.org");
@@ -36,7 +36,7 @@ const MIN_RUN_M = 1000;
 /** What to run so the proof clears the goal: the v2 circuit joins 256 points in straight lines and floors each stretch
  *  to the decimetre, ~0.2–0.5% under the GPS on a normal route (v1 floored to the metre, ~1–2%). */
 const safeMeters = (goal) => Math.ceil((goal * (currentRegistry().circuit === 2 ? 1.01 : 1.02) + 100) / 100) * 100;
-let me = null, cfg = null, usdc = null, rows = [], events = [];
+let me = null, cfg = null, usdc = null, rows = [], events = [], rowsOf = null; // rowsOf: whose challenges `rows` holds
 
 // ---------- small helpers ----------
 /** The server's API: GETs are retried once on 502/503/504 with a friendly message (net.js). A linked phone sends its
@@ -229,7 +229,7 @@ async function balance() {
   $("whoBal").textContent = `${money(usdc)} USDC`;
   $("faucetBox").hidden = usdc >= 20;
   updateSummary();
-  if (!rows.some((c) => c.runner === me)) drawHero(rows, heroCtx()); // the first-challenge card asks for test USDC first
+  if (rowsOf === me && !rows.some((c) => c.runner === me)) drawHero(rows, heroCtx()); // the first-challenge card asks for test USDC first
 }
 
 /** Testnet only: friendbot XLM if needed, a USDC trustline, and 50 XLM swapped to USDC on the testnet DEX. */
@@ -574,8 +574,10 @@ async function refresh() {
   try {
     const [all] = await Promise.all([api(`/api/challenges?address=${me}`), loadEvents(), loadDuels(me, api)]);
     rows = all.filter((c) => c.runner === me || c.witness === me);
+    rowsOf = me;
     loadAgenda({ me, api, rows: () => rows, status }).catch(() => drawAgenda());
     if (!rows.length && W.kind === "device") {
+      if ($("hero")) $("hero").hidden = true;
       $("mineTitle").textContent = t("Your challenges");
       list.innerHTML = `<p class="hint">${t("No challenges yet. Create one on your computer (Varial) or with a passkey; it shows up here to prove your runs.")}</p>`;
       return;
@@ -593,7 +595,8 @@ async function refresh() {
     $("closeCreate").hidden = false;
     if ($("create").hidden) $("newBtn").hidden = false;
     // the ones running now first (ending soonest), then the ones about to start, then the finished ones (newest first)
-    const rank = (c) => (c.met && now() <= c.t_end + 86400 ? 0 : c.met || c.flags?.resolved || now() > c.t_end ? 2 : now() < c.t_start ? 1 : 0); // met today: first
+    const seen = metSeen(rows.filter((c) => c.met && c.runner === me).map((c) => c.id), now());
+    const rank = (c) => (recentlyMet(c, now(), seen) ? 0 : c.met || c.flags?.resolved || now() > c.t_end ? 2 : now() < c.t_start ? 1 : 0); // met today: first
     const ordered = [...rows].sort((a, b) => rank(a) - rank(b) || (rank(a) === 2 ? b.t_end - a.t_end : a.t_end - b.t_end));
     list.innerHTML = ordered.map(card).join("");
     drawHero(rows, heroCtx());

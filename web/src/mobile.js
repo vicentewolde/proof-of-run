@@ -32,7 +32,7 @@ export function setupMobile() {
   const hero = document.createElement("section");
   hero.id = "hero";
   hero.className = "hero-ch";
-  hero.hidden = true;
+  hero.innerHTML = '<div class="hc hc-wait"><div class="skeleton"></div></div>'; // until the challenges load
   ($("nextStrip") ?? document.querySelector("#app .account"))?.before(hero);
   // the coach and the new-challenge form open from buttons anywhere: show the tab they live in
   for (const id of ["create", "coachSec"]) {
@@ -58,50 +58,96 @@ const ring = (pct) => {
   return `<svg class="ring" viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="${r}" class="ring-track"/><circle cx="60" cy="60" r="${r}" class="ring-fill" style="stroke-dasharray:${(c * f).toFixed(1)} ${c.toFixed(1)}"/></svg>`;
 };
 
+/** When this phone first saw each challenge as met (the chain has no "met at"): a goal met leads Home for 12 hours. */
+const MET = "rop-met-seen";
+export function metSeen(ids, nowS) {
+  let m = null;
+  try { m = JSON.parse(localStorage.getItem(MET) ?? "null"); } catch { /* fine */ }
+  const first = !m; // the first time on this phone: the goals already met are old news
+  m ??= {};
+  if (first && !ids.length) return m; // nothing loaded yet
+  let changed = first;
+  for (const id of ids) if (!m[id]) { m[id] = first ? 1 : nowS; changed = true; }
+  if (changed) try { localStorage.setItem(MET, JSON.stringify(m)); } catch { /* fine */ }
+  return m;
+}
+/** A goal this phone first saw met less than 12 hours ago (it leads Home and the Challenges list). */
+export const recentlyMet = (c, nowS, seen) => !!c.met && !!seen[c.id] && nowS - seen[c.id] < 12 * 3600;
+
 /**
- * The hero on Home: the open challenge that ends first (or the one starting next, or the last one met), from the rows
- * the app already loaded. `h` = { me, km, money, now, left, title }.
+ * The hero on Home: every challenge of yours that is live, one card each, swiped sideways (dots below, arrows on a
+ * computer). Order: a goal met in the last 12 hours, then the running ones ending soonest, then the ones about to start.
+ * With none live, the last goal met. `h` = { me, km, money, now, left, when, title }.
  */
 export function drawHero(rows, h) {
   const box = $("hero");
   if (!box) return;
-  const mine = rows.filter((c) => c.runner === h.me && !c.error && !c.event && !c.bounty && c.destination?.kind !== "duel");
+  const mine = rows.filter((c) => c.runner === h.me && !c.error && c.destination?.kind !== "duel");
   const now = h.now();
-  const open = mine.filter((c) => !c.met && !c.flags?.disputed && !c.flags?.resolved && now >= c.t_start && now <= c.t_end).sort((a, b) => a.t_end - b.t_end);
-  const soon = mine.filter((c) => now < c.t_start).sort((a, b) => a.t_start - b.t_start);
+  const live = (c) => !c.flags?.disputed && !c.flags?.resolved && now <= c.t_end;
   const done = mine.filter((c) => c.met).sort((a, b) => b.t_end - a.t_end);
-  // a goal met today (its window still open, or closed less than a day ago) stays on Home as "Goal met" for a day
-  const fresh = done.filter((c) => now <= c.t_end + 86400);
-  const c = fresh[0] ?? open[0] ?? soon[0] ?? done[0];
-  if (!c && h.usdc != null && h.usdc < 20) {
+  const seen = metSeen(done.map((c) => c.id), now);
+  const fresh = done.filter((c) => recentlyMet(c, now, seen));
+  const open = mine.filter((c) => !c.met && live(c) && now >= c.t_start).sort((a, b) => a.t_end - b.t_end);
+  const soon = mine.filter((c) => !c.met && live(c) && now < c.t_start).sort((a, b) => a.t_start - b.t_start);
+  let cards = [...fresh, ...open, ...soon];
+  if (!cards.length && done[0]) cards = [done[0]];
+  if (!cards.length && h.usdc != null && h.usdc < 20) {
     // a new account with no test USDC yet (a wallet brought from elsewhere): get it first, one tap
     box.hidden = false;
     box.innerHTML = `<div class="hc-empty"><div class="hc-kicker">${t("Step 1 of 2")}</div><h2>${t("Get free test USDC")}</h2><p>${t("Run or Pay runs on Stellar testnet: the money is for practice. One approval and you have 100+ USDC to stake.")}</p><button type="button" class="btn primary wide" data-hero-faucet="1">${t("Get test USDC")}</button></div>`;
     return;
   }
-  if (!c) {
+  if (!cards.length) {
     box.hidden = false;
     box.innerHTML = `<div class="hc-empty"><div class="hc-kicker">${t("Your goal")}</div><h2>${t("Put money on your next run")}</h2><p>${t("Pick a distance and a date, stake a few USDC. Hit it and the money comes back.")}</p><button type="button" class="btn primary wide" data-hero-new="1">${t("Create a challenge")}</button></div>`;
     return;
   }
+  const keep = box.querySelector(".hc-track")?.dataset.at; // stay on the card you swiped to when the list redraws
+  const n = cards.length;
+  box.hidden = false;
+  box.innerHTML = `<div class="hc-car${n > 1 ? " many" : ""}">
+      <div class="hc-track">${cards.map((c, i) => heroCard(c, h, now, i, n)).join("")}</div>
+      ${n > 1 ? `<button type="button" class="hc-arrow prev" aria-label="${esc(t("Previous"))}">‹</button><button type="button" class="hc-arrow next" aria-label="${esc(t("Next"))}">›</button>
+      <div class="hc-dots" role="tablist">${cards.map((c, i) => `<button type="button" role="tab" aria-label="${esc(h.title(c))}" data-dot="${i}"></button>`).join("")}</div>` : ""}
+    </div>`;
+  const track = box.querySelector(".hc-track"), dots = [...box.querySelectorAll("[data-dot]")];
+  const go = (i, smooth = true) => { i = Math.max(0, Math.min(n - 1, i)); track.scrollTo({ left: i * track.clientWidth, behavior: smooth ? "smooth" : "auto" }); };
+  const mark = () => {
+    const i = Math.round(track.scrollLeft / Math.max(1, track.clientWidth));
+    track.dataset.at = String(cards[i]?.id ?? "");
+    dots.forEach((d, j) => d.setAttribute("aria-selected", String(i === j)));
+    box.querySelector(".hc-arrow.prev")?.toggleAttribute("disabled", i === 0);
+    box.querySelector(".hc-arrow.next")?.toggleAttribute("disabled", i === n - 1);
+  };
+  track.addEventListener("scroll", () => requestAnimationFrame(mark), { passive: true });
+  dots.forEach((d, j) => d.addEventListener("click", () => go(j)));
+  box.querySelector(".hc-arrow.prev")?.addEventListener("click", () => go(Math.round(track.scrollLeft / track.clientWidth) - 1));
+  box.querySelector(".hc-arrow.next")?.addEventListener("click", () => go(Math.round(track.scrollLeft / track.clientWidth) + 1));
+  const at = cards.findIndex((c) => String(c.id) === keep);
+  requestAnimationFrame(() => { if (at > 0) go(at, false); mark(); });
+}
+
+function heroCard(c, h, now, i, n) {
   const pct = Math.min(100, (100 * c.proven_m) / c.goal_m);
   const state = c.met ? "met" : now < c.t_start ? "soon" : "open";
-  const kicker = state === "met" ? t("Goal met") : state === "soon" ? t("Starts soon") : t("Your challenge");
-  const when = state === "open" ? h.left(c.t_end) : state === "soon" ? t("starts {when}", { when: h.when(c.t_start) }) : t("Stake returned");
-  const others = open.filter((x) => x !== c).length;
-  const more = others > 0 ? `<button type="button" class="hc-more" data-tab-go="challenges">${t(others === 1 ? "+1 more challenge" : "+{n} more challenges", { n: others })} →</button>` : "";
-  box.hidden = false;
-  box.innerHTML = `<div class="hc is-${state}">
-      <div class="hc-kicker">${kicker}</div>
-      <div class="hc-title">${esc(h.title(c))}</div>
+  const kind = c.bounty ? t("Brand challenge") : c.event ? t("Race") : t("Your challenge");
+  const kicker = state === "met" ? t("Goal met") : state === "soon" ? t("Starts soon") : kind;
+  const when = state === "open" ? h.left(c.t_end) : state === "soon" ? t("starts {when}", { when: h.when(c.t_start) }) : c.amount != null ? t("Stake returned") : t("Done");
+  const title = c.bounty?.name || c.event?.name || h.title(c);
+  const money = c.amount != null ? `<div><dt>${t("At stake")}</dt><dd>${h.money(c.amount)} <small>USDC</small></dd></div>`
+    : c.bounty?.reward ? `<div><dt>${t("Reward")}</dt><dd>${h.money(c.bounty.reward)} <small>USDC</small></dd></div>` : "";
+  const sub = title !== h.title(c) ? `<div class="hc-sub">${esc(h.title(c))}</div>` : "";
+  return `<article class="hc is-${state}" aria-roledescription="slide" aria-label="${i + 1} / ${n}">
+      <div class="hc-kicker">${kicker}${n > 1 ? `<span class="hc-count">${i + 1}/${n}</span>` : ""}</div>
+      <div class="hc-title">${esc(title)}</div>${sub}
       <div class="hc-ring">${ring(pct)}<div class="hc-ring-in"><b>${h.km(c.proven_m)}</b><span>${t("of {g} km", { g: h.km(c.goal_m) })}</span></div></div>
-      <dl class="hc-facts">
-        <div><dt>${t("At stake")}</dt><dd>${c.amount != null ? h.money(c.amount) : "?"} <small>USDC</small></dd></div>
+      <dl class="hc-facts${money ? "" : " one"}">
+        ${money}
         <div><dt>${state === "open" ? t("Time left") : t("Status")}</dt><dd class="hc-when">${esc(when)}</dd></div>
       </dl>
       ${state === "open" ? `<button type="button" class="btn primary wide" data-hero-prove="${c.id}">${t("Prove a run")}</button>` : state === "met" ? `<button type="button" class="btn dark wide" data-hero-new="1">${t("New challenge")}</button>` : ""}
-      ${more}
-    </div>`;
+    </article>`;
 }
 
 /** The hero's buttons, acting through the challenge cards (the same code as on a computer). */
