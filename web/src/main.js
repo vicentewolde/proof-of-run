@@ -227,6 +227,7 @@ async function balance() {
   $("whoBal").textContent = `${money(usdc)} USDC`;
   $("faucetBox").hidden = usdc >= 20;
   updateSummary();
+  if (!rows.some((c) => c.runner === me)) drawHero(rows, heroCtx()); // the first-challenge card asks for test USDC first
 }
 
 /** Testnet only: friendbot XLM if needed, a USDC trustline, and 50 XLM swapped to USDC on the testnet DEX. */
@@ -376,7 +377,7 @@ function setupForm() {
   $("closeCreate").addEventListener("click", () => showCreate(false));
   updateSummary();
 }
-const heroCtx = () => ({ me, km, money, now, left, when, title: (c) => challengeTag(c, lang) || t("{g} km challenge", { g: km(c.goal_m) }) });
+const heroCtx = () => ({ me, usdc, km, money, now, left, when, title: (c) => challengeTag(c, lang) || t("{g} km challenge", { g: km(c.goal_m) }) });
 
 function showCreate(on) {
   if (on && W.kind === "device") return toast(W.phoneSignText(), "", 8000);
@@ -1670,6 +1671,7 @@ async function signOutHere() {
   W.signOut();
   toast(was === "device" ? t("This phone is unlinked. Link it again any time from your computer.") : was === "passkey"
     ? t("Signed out. The passkey stays on this device: sign in with it again any time.")
+    : was === "walletconnect" ? t("Signed out. Connect your wallet again any time.")
     : t("Varial is disconnected in this browser. Connect it again any time, or try the passkey wallet as someone without a wallet."), "ok");
   setTimeout(() => location.reload(), 1400);
 }

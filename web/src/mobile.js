@@ -71,6 +71,12 @@ export function drawHero(rows, h) {
   const soon = mine.filter((c) => now < c.t_start).sort((a, b) => a.t_start - b.t_start);
   const done = mine.filter((c) => c.met).sort((a, b) => b.t_end - a.t_end);
   const c = open[0] ?? soon[0] ?? done[0];
+  if (!c && h.usdc != null && h.usdc < 20) {
+    // a new account with no test USDC yet (a wallet brought from elsewhere): get it first, one tap
+    box.hidden = false;
+    box.innerHTML = `<div class="hc-empty"><div class="hc-kicker">${t("Step 1 of 2")}</div><h2>${t("Get free test USDC")}</h2><p>${t("Run or Pay runs on Stellar testnet: the money is for practice. One approval and you have 100+ USDC to stake.")}</p><button type="button" class="btn primary wide" data-hero-faucet="1">${t("Get test USDC")}</button></div>`;
+    return;
+  }
   if (!c) {
     box.hidden = false;
     box.innerHTML = `<div class="hc-empty"><div class="hc-kicker">${t("Your goal")}</div><h2>${t("Put money on your next run")}</h2><p>${t("Pick a distance and a date, stake a few USDC. Hit it and the money comes back.")}</p><button type="button" class="btn primary wide" data-hero-new="1">${t("Create a challenge")}</button></div>`;
@@ -101,6 +107,7 @@ export function heroActions({ newChallenge }) {
     const go = e.target.closest("[data-tab-go]");
     if (go) return show(go.dataset.tabGo);
     if (e.target.closest("[data-hero-new]")) { show("challenges"); return newChallenge(); }
+    if (e.target.closest("[data-hero-faucet]")) return $("faucet")?.click();
     const p = e.target.closest("[data-hero-prove]");
     if (!p) return;
     const card = document.querySelector(`[data-card="${p.dataset.heroProve}"]`);
