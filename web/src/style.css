@@ -514,3 +514,8 @@ body { padding-top: env(safe-area-inset-top, 0px); }
 .dlg { grid-template-columns: minmax(0, 1fr); }
 #prove .row.end .btn { white-space: normal; text-align: center; }
 @media (max-width: 480px) { #prove .row.end .btn { flex: 1 1 auto; } }
+
+/* A button never makes the page wider than the screen: wide and primary buttons wrap their label onto two lines
+   (long labels like "Stake 10 USDC and get the invite link", or the Spanish ones), the rest shrink to fit. */
+.btn { max-width: 100%; min-width: 0; }
+.btn.wide, .btn.primary, form .btn { white-space: normal; text-wrap: balance; text-align: center; line-height: 1.1; }

@@ -289,3 +289,6 @@ body:not([data-tab="home"]):not([data-tab="challenges"]) .auto-bar { display: no
   #prove .win .num { font-size: 3.4rem; }
   #prove .row.end .btn { flex: 1 1 auto; }
 }
+
+/* Phone safety net: whatever slips through, the page itself never scrolls sideways (clip keeps sticky headers working). */
+@media (max-width: 720px) { html, body { overflow-x: clip; } }
