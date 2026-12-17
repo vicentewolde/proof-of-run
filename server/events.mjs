@@ -69,6 +69,8 @@ function pub(ev, { withCode = false } = {}) {
   };
 }
 
+/** The events an organizer runs (a club's coach), public view with their invite codes: for the club's members. */
+export const eventsBy = (organizer) => Object.values(store.events).filter((ev) => ev.organizer === organizer).map((ev) => pub(ev, { withCode: true }));
 /** One stored event (read-only use: brand bounties attached to an event read its terms and attendees). */
 export const eventById = (id) => store.events[Number(id)] ?? null;
 /** The meeting time shown to people: `meet` when the counting window is wider (the whole day, the whole week), else the start. */

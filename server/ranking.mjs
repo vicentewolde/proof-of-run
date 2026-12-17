@@ -96,5 +96,7 @@ export function rankingRoutes({ db, view, need }) {
     res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-cache" }).end(html);
     return true;
   }
-  return { api, route };
+  /** Every challenge's view (cached), for other modules (clubs.mjs). */
+  const all = () => (loading ??= views().finally(() => { loading = null; }));
+  return { api, route, all };
 }

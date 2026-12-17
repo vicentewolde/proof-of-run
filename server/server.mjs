@@ -20,6 +20,7 @@ import { duelRoutes } from "./duels.mjs";
 import { backerRoutes } from "./backers.mjs";
 import { coachRoutes } from "./coach-ai.mjs";
 import { bountyFor, bountyRoutes, runProblem, sawRun } from "./bounties.mjs";
+import { clubRoutes } from "./clubs.mjs";
 import { rankingRoutes } from "./ranking.mjs";
 import { startTelegram } from "./telegram.mjs";
 import { agentRoutes } from "./agent.mjs";
@@ -322,6 +323,8 @@ const bnty = bountyRoutes({
 Object.assign(api, bnty.api);
 const rank = rankingRoutes({ db, view, need });
 Object.assign(api, rank.api);
+// running clubs: a coach and their runners, this week's goals for each (server/clubs.mjs)
+Object.assign(api, clubRoutes({ dataDir: DATA, need, isG, all: rank.all }));
 // "Agregar a mi wallet": a challenge or event as a ticket asset in the runner's wallet (server/tickets.mjs)
 const tix = ticketRoutes({ dataDir: DATA, need, isG, db, view, publicUrl: PUBLIC_URL, homeDomain: process.env.TICKET_HOME_DOMAIN ?? env.TICKET_HOME_DOMAIN });
 Object.assign(api, tix.api);

@@ -19,6 +19,7 @@ import { challengeTag, sportName, sportOf, ymd } from "./goals.js";
 import { formGoal, formProblem, formSport, formTerms, formTitle, formType, goalSummary, resetGoalForm, setupGoalForm } from "./goal-form.js";
 import { addressOf, attachPicker, hydrateNames, lookupName, openContacts, setAddress, who } from "./contacts.js";
 import { stravaLinks } from "./strava-link.js";
+import { rememberInvite, renderClub } from "./club.js";
 import { installed, registerSW, setupInstall, shareLabel, shareLink } from "./pwa.js";
 import { qr } from "./qr.js";
 import { apiJson } from "./net.js";
@@ -26,7 +27,7 @@ import { drawAgenda, loadAgenda, setupAgenda } from "./agenda.js";
 import { addTicket } from "./ticket-app.js";
 import { pickPlace } from "./place-map.js";
 import "./mobile.css";
-import { drawHero, getApp, heroActions, runDemo, setupMobile, splash } from "./mobile.js";
+import { drawHero, getApp, heroActions, runDemo, setupMobile, show as showTab, splash } from "./mobile.js";
 
 const $ = (id) => document.getElementById(id);
 const horizon = new Horizon.Server("https://horizon-testnet.stellar.org");
@@ -156,6 +157,7 @@ async function enter() {
   lookupName(me).then((n) => { if (n) $("whoAddr").textContent = n; });
   renderStrava();
   renderTelegram();
+  renderClub(clubCtx());
   homeOn = true;
   loadBounties();
   renderHome(); // in parallel with the challenges (the activities' "counted for" lines update when they arrive)
@@ -377,6 +379,7 @@ function setupForm() {
   $("closeCreate").addEventListener("click", () => showCreate(false));
   updateSummary();
 }
+const clubCtx = () => ({ me, api, km, money, toast, locale, newRace: () => { showTab("more"); $("evNewBtn")?.click(); } });
 const heroCtx = () => ({ me, usdc, km, money, now, left, when, title: (c) => challengeTag(c, lang) || t("{g} km challenge", { g: km(c.goal_m) }) });
 
 function showCreate(on) {
@@ -1575,7 +1578,7 @@ async function boot() {
   registerSW();
   splash();
   heroActions({ newChallenge: () => showCreate(true) });
-  setupInstall($("installBtn"), toast, t); getApp(); runDemo();
+  setupInstall($("installBtn"), toast, t); getApp(); runDemo(); rememberInvite();
   $("langBtn")?.addEventListener("click", () => setLang(lang === "es" ? "en" : "es"));
   if ($("langBtn")) $("langBtn").textContent = lang === "es" ? "EN" : "ES";
   loadBoard();

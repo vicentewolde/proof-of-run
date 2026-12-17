@@ -123,8 +123,10 @@ body:has(#app:not([hidden])) .tabbar { display: grid; }
 body[data-tab="home"] #app > :is(section, .next-strip):not(#hero, .account, .next-strip) { display: none; }
 body[data-tab="challenges"] #app > :is(section, .next-strip):not(#mine, #create, #coachSec) { display: none; }
 body[data-tab="passport"] #app > :is(section, .next-strip):not(#profile) { display: none; }
+body[data-tab="club"] #app > :is(section, .next-strip):not(#clubSec) { display: none; }
 body[data-tab="activity"] #app > :is(section, .next-strip):not(#activities) { display: none; }
-body[data-tab="more"] #app > :is(section, .next-strip):not(#agenda, #events, #bounties, .explain) { display: none; }
+body[data-tab="more"] #app > :is(section, .next-strip):not(#agenda, #activities, #events, #bounties, .explain) { display: none; }
+body:not([data-tab="club"]) #clubSec { display: none; }
 body[data-tab] #app > section { margin-top: 14px; }
 #app > .activities { margin-top: 14px; }
 

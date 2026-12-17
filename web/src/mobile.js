@@ -11,8 +11,8 @@ const MARK = '<svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" heigh
 const TABS = [
   { id: "home", label: "Home", icon: '<path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/>' },
   { id: "challenges", label: "Challenges", icon: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.5"/>' },
+  { id: "club", label: "Club", icon: '<circle cx="8.5" cy="8" r="3"/><circle cx="16.5" cy="9" r="2.4"/><path d="M3 19c.6-3.6 2.8-5.4 5.5-5.4s4.9 1.8 5.5 5.4M14.2 13.9c2.6-.4 5.6.6 6.3 4.6"/>' },
   { id: "passport", label: "Passport", icon: '<rect x="5" y="3" width="14" height="18" rx="2"/><circle cx="12" cy="11" r="3.2"/><path d="M9 17h6"/>' },
-  { id: "activity", label: "Activity", icon: '<path d="M3 13h4l3-7 4 12 3-5h4"/>' },
   { id: "more", label: "More", icon: '<circle cx="6" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="18" cy="12" r="1.4"/>' },
 ];
 
