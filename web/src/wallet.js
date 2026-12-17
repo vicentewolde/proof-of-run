@@ -15,7 +15,7 @@
 
 const NETWORK = "Test SDF Network ; September 2015";
 const HORIZON = "https://horizon-testnet.stellar.org";
-const PK_KEY = "rop-passkey", KIND_KEY = "rop-wallet", DEV_KEY = "rop-device";
+const PK_KEY = "rop-passkey", LOCAL_KEY = "rop-passkey-local", KIND_KEY = "rop-wallet", DEV_KEY = "rop-device";
 const enc = new TextEncoder();
 
 export let kind = null;     // "varial" | "passkey" | "device" once connected (or restored)
@@ -95,12 +95,29 @@ async function passkeyGet(credentialId) {
       extensions: { prf: { eval: { first: await SALT() } } },
     } });
   } catch (e) { throw niceError(e); }
+  const id = b64u(cred.rawId);
   const first = cred?.getClientExtensionResults?.().prf?.results?.first;
-  if (!first) throw noPrf();
-  return { credentialId: b64u(cred.rawId), address: await unlock(await seedFrom(first)) };
+  if (first) return { credentialId: id, address: await unlock(await seedFrom(first)) };
+  // no PRF (Bitwarden and other password managers): the key kept on this device for this passkey, if it is the one
+  const kept = store.get(LOCAL_KEY)?.[id];
+  if (kept) return { credentialId: id, address: await unlock(unb64u(kept)) };
+  throw new Error(say(
+    "That passkey can't open a Run or Pay account on this device (it was saved in a password manager without key support, or on another device). Tap “Create my wallet” to make a new one here.",
+    "Esa passkey no puede abrir una cuenta de Run or Pay en este dispositivo (se guardó en un gestor de contraseñas sin soporte de llaves, o en otro dispositivo). Toca “Crear mi wallet” para hacer una nueva aquí."));
+}
+/**
+ * The fallback when the passkey's provider has no PRF (Bitwarden, 1Password and other password managers on iOS): a
+ * random key kept in this browser's storage next to the passkey's id, and the passkey still has to be used to open it.
+ * Testnet only; with PRF (Apple Passwords, Google Password Manager) nothing secret is ever stored.
+ */
+async function localWallet(credentialId) {
+  const s = crypto.getRandomValues(new Uint8Array(32));
+  const address = await unlock(s);
+  store.set(LOCAL_KEY, { ...(store.get(LOCAL_KEY) ?? {}), [credentialId]: b64u(s) }); // kept across sign-outs
+  return { credentialId, address, created: true, local: true };
 }
 async function passkeyCreate() {
-  if ((await passkeySupport()) === false) throw noPrf();
+  if (!window.isSecureContext || !window.PublicKeyCredential || !navigator.credentials?.create) throw noPrf();
   let cred;
   try {
     cred = await navigator.credentials.create({ publicKey: {
@@ -114,10 +131,10 @@ async function passkeyCreate() {
     } });
   } catch (e) { throw niceError(e); }
   const prf = cred.getClientExtensionResults?.().prf;
-  if (prf?.enabled === false) throw noPrf();
   const id = b64u(cred.rawId);
-  // some authenticators only evaluate PRF on get(): ask once more, for this very credential
   if (prf?.results?.first) return { credentialId: id, address: await unlock(await seedFrom(prf.results.first)), created: true };
+  if (prf?.enabled !== true) return localWallet(id); // no PRF here: a key kept on this device, opened with the passkey
+  // PRF on, but some authenticators only evaluate it on get(): ask once more, for this very credential
   return { ...(await passkeyGet(id)), created: true };
 }
 

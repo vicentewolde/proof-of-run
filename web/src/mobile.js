@@ -140,3 +140,34 @@ export function getApp() {
   new MutationObserver(sync).observe(btn, { attributes: true, attributeFilter: ["hidden"] });
   cta.addEventListener("click", () => btn.click());
 }
+
+/**
+ * The landing's moving picture on a phone: a run drawn on a map (the route, the runner's dot, the km counting up to the
+ * goal), then "Goal met · proof verified · 10 USDC back" stamps in, and it starts again. The whole idea in 5 seconds.
+ * Still (the finished run) when the phone asks for reduced motion.
+ */
+export function runDemo() {
+  const box = $("runDemo"), route = $("rdRoute"), dot = $("rdDot"), kmEl = $("rdKm"), lane = $("rdLane");
+  if (!box || !route) return;
+  const len = route.getTotalLength(), GOAL = 10, RUN = 3600, HOLD = 2600;
+  const at = (f) => {
+    const p = route.getPointAtLength(len * f);
+    dot.setAttribute("transform", `translate(${p.x.toFixed(1)} ${p.y.toFixed(1)})`);
+    route.style.strokeDashoffset = String(100 - 100 * f);
+    kmEl.textContent = (GOAL * f).toFixed(1);
+    lane.style.width = `${(100 * f).toFixed(1)}%`;
+  };
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) { at(1); box.classList.add("done"); return; }
+  let t0 = null;
+  const ease = (x) => 1 - Math.pow(1 - x, 2.2);
+  const frame = (now) => {
+    if ($("landing")?.hidden) return; // signed in: stop
+    t0 ??= now;
+    const e = now - t0;
+    if (e < RUN) { box.classList.remove("done"); at(ease(e / RUN)); }
+    else if (e < RUN + HOLD) { at(1); box.classList.add("done"); }
+    else t0 = now;
+    requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame);
+}

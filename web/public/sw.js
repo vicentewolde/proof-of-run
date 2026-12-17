@@ -10,7 +10,7 @@
 //   manifest, icons, offline page                                                                  → stale-while-revalidate
 //
 // Bump VERSION when this file's rules change: activate deletes every older "rop-*" cache (never the proving key's).
-const VERSION = "v2";
+const VERSION = "v3";
 const SHELL = `rop-shell-${VERSION}`; // offline page, manifest, icons, the app's pages
 const ASSETS = `rop-assets-${VERSION}`; // hashed /assets/* files
 const ZK = "run-or-pay-zk-v1"; // shared with web/src/main.js loadZkey(): v1's 80 MB proving key lives only here
@@ -99,7 +99,7 @@ async function staleWhileRevalidate(req, name, e) {
   return fresh;
 }
 
-/** Pages: the cached copy at once (refreshed in the background), the network when there is none, else offline.html. */
+/** Pages: the network (cached for next time), the cached copy when the network is slow or down, else offline.html. */
 async function page(e) {
   const req = e.request, cache = await caches.open(SHELL);
   const hit = await cache.match(req);
@@ -112,7 +112,11 @@ async function page(e) {
     }
     return res;
   })();
-  if (hit) { e.waitUntil(fresh.catch(() => {})); return hit; }
+  if (hit) {
+    // the network first, so a new version shows on the next open; the cached copy if it is slow (3 s) or offline
+    e.waitUntil(fresh.catch(() => {}));
+    return Promise.race([fresh.catch(() => hit), new Promise((r) => setTimeout(() => r(hit), 3000))]);
+  }
   try { return await fresh; } catch { return (await cache.match(OFFLINE)) ?? new Response("Sin conexión", { status: 503, headers: { "Content-Type": "text/plain; charset=utf-8" } }); }
 }
 

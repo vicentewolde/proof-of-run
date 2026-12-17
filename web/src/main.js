@@ -25,7 +25,7 @@ import { drawAgenda, loadAgenda, setupAgenda } from "./agenda.js";
 import { addTicket } from "./ticket-app.js";
 import { pickPlace } from "./place-map.js";
 import "./mobile.css";
-import { drawHero, getApp, heroActions, setupMobile, splash } from "./mobile.js";
+import { drawHero, getApp, heroActions, runDemo, setupMobile, splash } from "./mobile.js";
 
 const $ = (id) => document.getElementById(id);
 const horizon = new Horizon.Server("https://horizon-testnet.stellar.org");
@@ -115,7 +115,7 @@ async function loadBoard() {
 async function connect(k) {
   if (!(await needConfig())) return;
   k = typeof k === "string" ? k : await W.preferred();
-  if (k === "passkey" && (await W.passkeySupport()) === false) return toast(noPrfText(), "bad", 0);
+  if (k === "passkey" && !window.PublicKeyCredential) return toast(noPrfText(), "bad", 0); // no PRF is fine (a key kept here), no WebAuthn is not
   if (k === "passkey" && !W.remembered()) return $("pkDialog").showModal();
   return connectWith(k, "auto");
 }
@@ -1570,7 +1570,7 @@ async function boot() {
   registerSW();
   splash();
   heroActions({ newChallenge: () => showCreate(true) });
-  setupInstall($("installBtn"), toast, t); getApp();
+  setupInstall($("installBtn"), toast, t); getApp(); runDemo();
   $("langBtn")?.addEventListener("click", () => setLang(lang === "es" ? "en" : "es"));
   if ($("langBtn")) $("langBtn").textContent = lang === "es" ? "EN" : "ES";
   loadBoard();

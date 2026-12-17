@@ -14,6 +14,12 @@ export function setLang(l) { try { localStorage.setItem("rop-lang", l); } catch 
 
 /** English → Spanish, for the static page. */
 const STATIC = {
+  "Morning run": "Carrera de la mañana",
+  "Goal met": "Meta cumplida",
+  "Proof verified on Stellar · 10 USDC back": "Prueba verificada en Stellar · vuelven 10 USDC",
+  "New here? Create your wallet with Face ID or Touch ID. It comes with test USDC.": "¿Primera vez? Crea tu wallet con Face ID o Touch ID. Viene con USDC de prueba.",
+  "Create my wallet": "Crear mi wallet",
+  "I already have one": "Ya tengo una",
   "Stake USDC on your next run. Hit the goal, get it back. Miss it, it funds your club or a cause.":
     "Apuesta USDC a tu próxima carrera. Si cumples, vuelve. Si no, va a tu club o a una causa.",
   "Sign in with Face ID or Touch ID": "Entrar con Face ID o Touch ID",

@@ -53,6 +53,18 @@
   <main id="landing">
     <section class="hero wrap">
       <div class="hero-copy">
+        <div class="run-demo" id="runDemo" aria-hidden="true">
+          <svg class="rd-map" viewBox="0 0 340 150" preserveAspectRatio="xMidYMid slice">
+            <g class="rd-streets"><path d="M0 38h340M0 92h340M0 128h340M58 0v150M150 0v150M236 0v150M300 0v150M0 10l120 140M200 0l140 110"/></g>
+            <path class="rd-route-bg" d="M22 88 C 58 90, 70 46, 110 48 S 150 88, 190 76 S 224 40, 262 42 S 318 66, 318 86"/>
+            <path class="rd-route" id="rdRoute" pathLength="100" d="M22 88 C 58 90, 70 46, 110 48 S 150 88, 190 76 S 224 40, 262 42 S 318 66, 318 86"/>
+            <circle class="rd-start" cx="22" cy="88" r="4"/>
+            <g class="rd-dot" id="rdDot"><circle r="11" class="rd-halo"/><circle r="5.5"/></g>
+          </svg>
+          <div class="rd-top"><span><i class="rd-live"></i>Morning run</span><span class="rd-stake"><b>10</b> USDC</span></div>
+          <div class="rd-bottom"><div class="rd-km"><b id="rdKm">0.0</b><span>/ 10 km</span></div><div class="rd-lane"><i id="rdLane"></i></div></div>
+          <div class="rd-stamp"><b>Goal met</b><span>Proof verified on Stellar · 10 USDC back</span></div>
+        </div>
         <p class="kicker">Stellar · Zero knowledge · Trustless Work</p>
         <h1>Put money on <span class="hl">your run.</span></h1>
         <p class="lede">Stake USDC on your next run. Hit the goal, get it back. Miss it, it funds your club or a cause.</p>
@@ -433,10 +445,9 @@
   <dialog id="pkDialog" class="sheet">
     <div class="dlg pk-dlg">
       <div class="row between"><h3>Passkey wallet</h3><button class="x" id="pkX" aria-label="Close">✕</button></div>
-      <p class="hint">Face ID, fingerprint or your phone's screen lock. No extension. Testnet only.</p>
-      <button class="btn primary big" id="pkCreate">Create a passkey wallet</button>
-      <button class="btn ghost big" id="pkSignin">I already have one: sign in</button>
-      <p class="fine">The key is derived from your passkey on this device and never stored; delete the passkey and you lose the account. For real money we will use smart wallets (Passkey Kit).</p>
+      <p class="hint">New here? Create your wallet with Face ID or Touch ID. It comes with test USDC.</p>
+      <button class="btn primary big" id="pkCreate">Create my wallet</button>
+      <button class="btn ghost big" id="pkSignin">I already have one</button>
     </div>
   </dialog>
 
