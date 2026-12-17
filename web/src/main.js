@@ -832,8 +832,9 @@ function renderStrava() {
   if (!box) return;
   box.hidden = !cfg?.strava;
   box.innerHTML = s?.access_token
-    ? `<span class="dot"></span><span>${t("Strava connected")}${s.athlete?.name ? t(" as <b>{name}</b>", { name: esc(s.athlete.name) }) : ""}</span><button class="btn link" id="stravaOff">${t("Disconnect")}</button>`
+    ? `<span class="dot"></span><span>${t("Strava connected")}${s.athlete?.name ? t(" as <b>{name}</b>", { name: esc(s.athlete.name) }) : ""}<label class="auto-sw"><input type="checkbox" id="stravaAuto" ${autoOn() ? "checked" : ""}> ${t("Count new runs automatically")}</label></span><button class="btn link" id="stravaOff">${t("Disconnect")}</button>`
     : `<span>${t("Connect Strava to prove runs without exporting files.")}</span><a class="btn sm strava" href="/api/strava/login">${t("Connect Strava")}</a>`;
+  $("stravaAuto")?.addEventListener("change", (e) => { try { localStorage.setItem(AUTO_KEY, e.target.checked ? "on" : "off"); } catch { /* fine */ } if (e.target.checked) stravaNew(); });
   $("stravaOff")?.addEventListener("click", () => { stravaSet(null); renderStrava(); toast(t("Strava disconnected from this browser."), "ok", 3000); });
 }
 // ---------- Telegram: reminders and results from @RunOrPayChileBot (server/telegram.mjs) ----------
@@ -884,6 +885,7 @@ async function stravaNew() {
     stravaRuns = (await stravaFetch(`/athlete/activities?after=${after - STRAVA_LEAD}&per_page=50`)).filter((a) => open.some((c) => isOutdoorActivity(a, sportOf(c))));
   } catch { return; }
   const proven = provenGet();
+  if (autoOn()) autoProve(open, proven); // counts them by itself; the "new run" button below stays as the manual way
   for (const c of open) {
     const fresh = stravaRuns.filter((a) => isOutdoorActivity(a, sportOf(c)) && inWindow(a, c) && !(proven[c.id] ?? []).includes(String(a.id)));
     const slot = document.querySelector(`[data-new="${c.id}"]`);
@@ -892,6 +894,69 @@ async function stravaNew() {
     slot.innerHTML = `<button class="newruns" data-strava="${c.id}"><span class="dot"></span><span><b>${fresh.length === 1 ? t("1 new run on Strava") : t("{n} new runs on Strava", { n: fresh.length })}</b> · ${t("{km} km not counted yet", { km: km(kmSum, 1) })}</span><span class="go">${t("Prove →")}</span></button>`;
     slot.hidden = false;
   }
+}
+
+/**
+ * New Strava runs count by themselves: when the app opens (or the list refreshes) every new run that fits an open
+ * challenge is proven in this browser, one after another, with no dialog: the route never leaves the phone, only the
+ * proof goes to the server. A small bar on Home says what is happening; a toast says what was counted. Runs that
+ * cannot count (outside the hours, too short, overlap) are set aside quietly; a failure is retried next time.
+ * Off with the switch under Strava (rop-strava-auto = "off").
+ */
+const AUTO_KEY = "rop-strava-auto", TRIED_KEY = "rop-strava-skip";
+const autoOn = () => { try { return localStorage.getItem(AUTO_KEY) !== "off"; } catch { return true; } };
+let autoBusy = false;
+async function autoProve(open, proven) {
+  if (autoBusy || document.hidden || !window.snarkjs) return;
+  let skip = {};
+  try { skip = JSON.parse(localStorage.getItem(TRIED_KEY) ?? "{}"); } catch { /* fine */ }
+  const todo = [];
+  for (const a of [...stravaRuns].sort((x, y) => Date.parse(x.start_date) - Date.parse(y.start_date))) {
+    const cs = open.filter((c) => !c.met && !c.flags?.released && isOutdoorActivity(a, sportOf(c)) && inWindow(a, c) && (a.distance ?? 0) >= MIN_RUN_M
+      && !(proven[c.id] ?? []).includes(String(a.id)) && !(skip[c.id] ?? []).includes(String(a.id)));
+    if (cs.length) todo.push({ a, cs });
+  }
+  if (!todo.length) return;
+  autoBusy = true;
+  const bar = autoBar();
+  const set = (html) => { bar.hidden = false; bar.innerHTML = html; };
+  const setAside = (cid, aid) => { (skip[cid] ??= []).push(String(aid)); try { localStorage.setItem(TRIED_KEY, JSON.stringify(skip)); } catch { /* fine */ } };
+  const counted = [];
+  let anyMet = false;
+  try {
+    for (const { a, cs } of todo) {
+      set(`<span class="spin"></span><span>${t("Counting your run from Strava")} · <b>${esc(a.name)}</b> · ${km(a.distance, 1)} km</span>`);
+      const raw = streamsToPoints(a, await stravaFetch(`/activities/${a.id}/streams?keys=latlng,time,heartrate&key_by_type=true`));
+      if (raw.length < 2) { cs.forEach((c) => setAside(c.id, a.id)); continue; }
+      for (const c of cs) {
+        const plan = await planRun(c, raw);
+        if (plan.problem) { setAside(c.id, a.id); continue; }
+        const { r } = await proveOne(plan, (stage, d) => {
+          if (stage === "key" && !d.cached) set(`<span class="spin"></span><span>${t("Getting the prover ready (once): {p}%", { p: Math.round(100 * d.f) })}</span>`);
+          if (stage === "prove") set(`<span class="spin"></span><span>${t("Proving {km} km for {name} on this phone…", { km: km(plan.provable, 1), name: esc(c.bounty?.name || c.event?.name || t("{g} km challenge", { g: km(c.goal_m) })) })}</span>`);
+        });
+        markProven(c.id, a.id);
+        counted.push({ c, m: plan.provable, met: r.challenge?.met });
+        anyMet ||= !!r.challenge?.met;
+      }
+    }
+  } catch (e) {
+    console.warn("auto-prove", e); // offline, Strava's limit, memory: the next refresh tries again
+  } finally {
+    autoBusy = false;
+    bar.hidden = true;
+  }
+  if (!counted.length) return;
+  const met = counted.filter((x) => x.met);
+  toast(met.length
+    ? t("Goal met! Your Strava run counted: {name}.", { name: met.map((x) => x.c.bounty?.name || x.c.event?.name || t("{g} km challenge", { g: km(x.c.goal_m) })).join(", ") })
+    : t("Your Strava run counted: +{km} km.", { km: km(Math.max(...counted.map((x) => x.m)), 1) }), "ok", 8000);
+  afterProofs(anyMet);
+}
+function autoBar() {
+  let el = $("autoBar");
+  if (!el) { el = document.createElement("div"); el.id = "autoBar"; el.className = "auto-bar"; el.setAttribute("role", "status"); el.hidden = true; ($("hero") ?? $("mine")).before(el); }
+  return el;
 }
 
 /** Strava activities that overlap a challenge's window (a time trial or an early-bird slot may start before it opens:

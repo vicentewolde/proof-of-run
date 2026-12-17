@@ -169,6 +169,12 @@ body:has(#app:not([hidden])) .top .net { display: none; }
 .hc-facts .hc-when { color: var(--ink); font-size: 1.55rem; overflow-wrap: anywhere; }
 .hc .btn.wide, .hc-empty .btn.wide { border-radius: 14px; padding: 16px; font-size: 1.35rem; }
 .hc-wait { min-height: 420px; place-items: stretch; } .hc-wait .skeleton { height: auto; border-radius: 16px; opacity: .35; }
+/* a new Strava run being counted by itself (main.js autoProve) */
+.auto-bar { display: flex; align-items: center; gap: 10px; margin: 10px 0 0; padding: 11px 14px; border-radius: 14px; background: color-mix(in srgb, var(--accent) 10%, var(--card)); border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--line)); font-size: .9rem; color: var(--ink); }
+.auto-bar > span:last-child { min-width: 0; overflow-wrap: anywhere; }
+body:not([data-tab="home"]):not([data-tab="challenges"]) .auto-bar { display: none; }
+.auto-sw { display: flex; align-items: center; gap: 6px; margin-top: 6px; font-size: .85rem; color: var(--muted); cursor: pointer; }
+.auto-sw input { accent-color: var(--accent); width: 16px; height: 16px; }
 /* several live challenges: one card each, swiped sideways */
 #hero, .hc-car { position: relative; min-width: 0; max-width: 100%; }
 .hc-car .hc-track { width: 100%; }
