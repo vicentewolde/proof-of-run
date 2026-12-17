@@ -292,3 +292,7 @@ body:not([data-tab="home"]):not([data-tab="challenges"]) .auto-bar { display: no
 
 /* Phone safety net: whatever slips through, the page itself never scrolls sideways (clip keeps sticky headers working). */
 @media (max-width: 720px) { html, body { overflow-x: clip; } }
+/* No double-tap zoom anywhere (a quick double tap on "Duel a friend" zoomed the page and it stayed zoomed);
+   pinch still works. Inputs at 16px so focusing one never zooms the page either. */
+html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+@media (max-width: 720px) { input, select, textarea { font-size: max(16px, 1em); } }
