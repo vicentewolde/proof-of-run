@@ -29,7 +29,6 @@
       if ((!sa || seen) && !/[?&]splash/.test(location.search)) return;
       var d = document.createElement("div"); d.className = "splash"; d.id = "splash";
       d.innerHTML = '<div class="splash-mark"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#39ff14"/><path d="M9 22l5-12 4 7 2-3 3 8" stroke="#050810" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></div><div class="splash-word">Run or Pay</div><div class="splash-tag"></div>';
-      d.style.cssText = "position:fixed;inset:0;z-index:100;display:grid;place-content:center;justify-items:center;gap:14px;background:#050810";
       document.body.appendChild(d);
     })();
   </script>

@@ -125,10 +125,14 @@ export function splash() {
     el.innerHTML = `<div class="splash-mark">${MARK}</div><div class="splash-word">Run or Pay</div><div class="splash-tag"></div>`;
     document.body.appendChild(el);
   }
-  el.style.cssText = "";
   el.querySelector(".splash-tag").textContent = t("Run it, or pay it.");
-  setTimeout(() => el.classList.add("out"), 1500);
-  setTimeout(() => el.remove(), 2100);
+  // the name comes in once its font is here (in the fallback font it is wider and the first frame looked cut)
+  const fonts = document.fonts?.ready ?? Promise.resolve();
+  Promise.race([fonts, new Promise((r) => setTimeout(r, 900))]).then(() => {
+    el.classList.add("ready");
+    setTimeout(() => el.classList.add("out"), 1400);
+    setTimeout(() => el.remove(), 2000);
+  });
 }
 
 /** "Get the app" on the landing: shows when the header's install button would (not installed yet), and presses it. */

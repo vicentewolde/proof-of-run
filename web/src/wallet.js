@@ -105,9 +105,9 @@ async function passkeyGet(credentialId) {
   // no PRF (Bitwarden and other password managers): the key kept on this device for this passkey, if it is the one
   const kept = store.get(LOCAL_KEY)?.[id];
   if (kept) return { credentialId: id, address: await unlock(unb64u(kept)) };
-  throw new Error(say(
+  throw Object.assign(new Error(say(
     "That passkey can't open a Run or Pay account on this device (it was saved in a password manager without key support, or on another device). Tap “Create my wallet” to make a new one here.",
-    "Esa passkey no puede abrir una cuenta de Run or Pay en este dispositivo (se guardó en un gestor de contraseñas sin soporte de llaves, o en otro dispositivo). Toca “Crear mi wallet” para hacer una nueva aquí."));
+    "Esa passkey no puede abrir una cuenta de Run or Pay en este dispositivo (se guardó en un gestor de contraseñas sin soporte de llaves, o en otro dispositivo). Toca “Crear mi wallet” para hacer una nueva aquí.")), { noKey: true });
 }
 /**
  * The fallback when the passkey's provider has no PRF (Bitwarden, 1Password and other password managers on iOS): a
@@ -138,8 +138,9 @@ async function passkeyCreate() {
   const id = b64u(cred.rawId);
   if (prf?.results?.first) return { credentialId: id, address: await unlock(await seedFrom(prf.results.first)), created: true };
   if (prf?.enabled !== true) return localWallet(id); // no PRF here: a key kept on this device, opened with the passkey
-  // PRF on, but some authenticators only evaluate it on get(): ask once more, for this very credential
-  return { ...(await passkeyGet(id)), created: true };
+  // PRF said on, but some authenticators only evaluate it on get(): ask once more, for this very credential. Some
+  // password managers (Bitwarden on iOS) say "on" and then never give a result: then the key kept on this device.
+  try { return { ...(await passkeyGet(id)), created: true }; } catch (e) { if (e.noKey) return localWallet(id); throw e; }
 }
 
 /** Testnet: friendbot XLM, a USDC trustline and 50 XLM swapped to USDC on the DEX, signed with the in-memory seed. */

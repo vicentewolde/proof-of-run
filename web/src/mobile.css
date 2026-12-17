@@ -7,8 +7,10 @@ body { font-size: 16px; }
 .splash.out { opacity: 0; pointer-events: none; }
 .splash-mark { width: 96px; height: 96px; filter: drop-shadow(0 0 28px rgb(57 255 20 / .55)); animation: splash-pop .7s cubic-bezier(.2,.9,.3,1.3) both; }
 .splash-mark svg { width: 100%; height: 100%; display: block; }
-.splash-word { font: italic 400 2.6rem/1 var(--display); text-transform: uppercase; letter-spacing: .04em; color: var(--ink); animation: splash-up .6s .25s cubic-bezier(.2,.8,.2,1) both; }
-.splash-tag { font: 600 .78rem var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--accent); animation: splash-up .6s .45s cubic-bezier(.2,.8,.2,1) both; }
+.splash-word { font: italic 400 2.6rem/1 var(--display); text-transform: uppercase; letter-spacing: .04em; color: var(--ink); white-space: nowrap; opacity: 0; }
+.splash-tag { font: 600 .78rem var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--accent); white-space: nowrap; opacity: 0; }
+.splash.ready .splash-word { animation: splash-up .6s .05s cubic-bezier(.2,.8,.2,1) both; }
+.splash.ready .splash-tag { animation: splash-up .6s .25s cubic-bezier(.2,.8,.2,1) both; }
 @keyframes splash-pop { from { transform: scale(.6); opacity: 0; } to { transform: none; opacity: 1; } }
 @keyframes splash-up { from { transform: translateY(10px); opacity: 0; } to { transform: none; opacity: 1; } }
 
