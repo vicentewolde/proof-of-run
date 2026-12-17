@@ -24,7 +24,7 @@ export function setupMobile() {
   bar.className = "tabbar";
   bar.setAttribute("aria-label", t("Sections"));
   bar.innerHTML = TABS.map((x) => `<button type="button" data-tab="${x.id}"><svg viewBox="0 0 24 24" aria-hidden="true">${x.icon}</svg><span>${esc(t(x.label))}</span></button>`).join("");
-  document.body.appendChild(bar);
+  $("app").before(bar); // on a computer it sits on top of the app (sticky); on a phone it is fixed at the bottom
   bar.addEventListener("click", (e) => {
     const b = e.target.closest("button[data-tab]");
     if (b) show(b.dataset.tab);

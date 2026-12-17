@@ -187,7 +187,7 @@ export const HOME = {
   "Stamp": "Sello",
   "Half": "Media",
   "Marathon": "Maratón",
-  "proven time trial #{id}": "contrarreloj probada #{id}",
+  "proven time trial": "contrarreloj probada",
   "From the details of your last {n} runs on Strava (fetched a few per visit, kept in this browser).":
     "Del detalle de tus últimas {n} carreras en Strava (se leen unas pocas por visita y quedan en este navegador).",
   "Connect Strava to see your best 5k, 10k, half and marathon times. Without it, only proven time trials show here.":
@@ -209,8 +209,8 @@ export const HOME = {
   "bpm": "ppm",
   "Cadence": "Cadencia",
   "Calories": "Calorías",
-  "counted for #{id} ({km} km goal)": "contó para el #{id} (meta de {km} km)",
-  "Fits challenge #{id}, not proven yet": "Sirve para el desafío #{id}, aún sin probar",
+  "counted for your {km} km challenge": "contó para tu desafío de {km} km",
+  "Fits your {km} km challenge": "Sirve para tu desafío de {km} km",
   "Not part of a challenge": "No es parte de un desafío",
   "no GPS": "sin GPS",
   "View on Strava": "Ver en Strava",

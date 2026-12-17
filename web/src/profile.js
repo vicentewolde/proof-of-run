@@ -163,7 +163,7 @@ async function renderBest(ctx, p) {
     box.innerHTML = BEST.map(([, key]) => {
       const b = best[key];
       const label = { "5k": "5K", "10k": "10K", half: t("Half"), marathon: t("Marathon") }[key];
-      return `<div class="best${b ? "" : " none"}"><span class="label">${label}</span><b>${b ? `${b.src === "proof" ? "≤ " : ""}${dur(b.s)}` : "–"}</b><small>${b ? (b.src === "proof" ? t("proven time trial #{id}", { id: b.ch }) : `<a href="https://www.strava.com/activities/${esc(b.id)}" target="_blank" rel="noopener">${new Date(b.at * 1000).toLocaleDateString(locale, { day: "numeric", month: "short", year: "2-digit" })} ↗</a>`) : ""}</small></div>`;
+      return `<div class="best${b ? "" : " none"}"><span class="label">${label}</span><b>${b ? `${b.src === "proof" ? "≤ " : ""}${dur(b.s)}` : "–"}</b><small>${b ? (b.src === "proof" ? t("proven time trial") : `<a href="https://www.strava.com/activities/${esc(b.id)}" target="_blank" rel="noopener">${new Date(b.at * 1000).toLocaleDateString(locale, { day: "numeric", month: "short", year: "2-digit" })} ↗</a>`) : ""}</small></div>`;
     }).join("");
   }
 }
@@ -211,8 +211,8 @@ export async function renderActivities(ctx, { force = false } = {}) {
     const fits = counted.length ? [] : mine.filter((c) => !c.met && !c.flags?.disputed && Date.now() / 1000 <= c.t_end && Date.now() / 1000 >= c.t_start
       && isOutdoorActivity(a, sportOf(c)) && ctx.inWindow(a, c));
     const chLine = counted.length
-      ? `<span class="act-ch ok">✓ ${counted.map((c) => t("counted for #{id} ({km} km goal)", { id: c.id, km: km(c.goal_m) })).join(" · ")}</span>`
-      : fits.length ? fits.map((c) => `<span class="act-ch"><span>${t("Fits challenge #{id}, not proven yet", { id: c.id })}</span><button type="button" class="btn sm dark" data-prove-act="${esc(a.id)}" data-ch="${c.id}">${t("Prove →")}</button></span>`).join("")
+      ? `<span class="act-ch ok">✓ ${counted.map((c) => t("counted for your {km} km challenge", { km: km(c.goal_m) })).join(" · ")}</span>`
+      : fits.length ? fits.map((c) => `<span class="act-ch"><span>${t("Fits your {km} km challenge", { km: km(c.goal_m) })}</span><button type="button" class="btn sm dark" data-prove-act="${esc(a.id)}" data-ch="${c.id}">${t("Prove →")}</button></span>`).join("")
       : `<span class="act-ch none">${t("Not part of a challenge")}</span>`;
     const when = new Date(a.start_date).toLocaleString(locale, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
     return `<article class="act-card">
