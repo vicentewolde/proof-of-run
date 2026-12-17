@@ -287,6 +287,7 @@ Object.assign(STATIC, {
 });
 
 const DYN = {
+  "+1 more challenge": "+1 desafío más",
   "Step 1 of 2": "Paso 1 de 2",
   "Get free test USDC": "Consigue USDC de prueba gratis",
   "Run or Pay runs on Stellar testnet: the money is for practice. One approval and you have 100+ USDC to stake.": "Run or Pay funciona en la testnet de Stellar: la plata es de práctica. Una aprobación y tienes más de 100 USDC para apostar.",

@@ -590,7 +590,7 @@ async function refresh() {
     $("closeCreate").hidden = false;
     if ($("create").hidden) $("newBtn").hidden = false;
     // the ones running now first (ending soonest), then the ones about to start, then the finished ones (newest first)
-    const rank = (c) => (c.met || c.flags?.resolved || now() > c.t_end ? 2 : now() < c.t_start ? 1 : 0);
+    const rank = (c) => (c.met && now() <= c.t_end + 86400 ? 0 : c.met || c.flags?.resolved || now() > c.t_end ? 2 : now() < c.t_start ? 1 : 0); // met today: first
     const ordered = [...rows].sort((a, b) => rank(a) - rank(b) || (rank(a) === 2 ? b.t_end - a.t_end : a.t_end - b.t_end));
     list.innerHTML = ordered.map(card).join("");
     drawHero(rows, heroCtx());

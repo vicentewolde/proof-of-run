@@ -70,7 +70,9 @@ export function drawHero(rows, h) {
   const open = mine.filter((c) => !c.met && !c.flags?.disputed && !c.flags?.resolved && now >= c.t_start && now <= c.t_end).sort((a, b) => a.t_end - b.t_end);
   const soon = mine.filter((c) => now < c.t_start).sort((a, b) => a.t_start - b.t_start);
   const done = mine.filter((c) => c.met).sort((a, b) => b.t_end - a.t_end);
-  const c = open[0] ?? soon[0] ?? done[0];
+  // a goal met today (its window still open, or closed less than a day ago) stays on Home as "Goal met" for a day
+  const fresh = done.filter((c) => now <= c.t_end + 86400);
+  const c = fresh[0] ?? open[0] ?? soon[0] ?? done[0];
   if (!c && h.usdc != null && h.usdc < 20) {
     // a new account with no test USDC yet (a wallet brought from elsewhere): get it first, one tap
     box.hidden = false;
@@ -86,7 +88,8 @@ export function drawHero(rows, h) {
   const state = c.met ? "met" : now < c.t_start ? "soon" : "open";
   const kicker = state === "met" ? t("Goal met") : state === "soon" ? t("Starts soon") : t("Your challenge");
   const when = state === "open" ? h.left(c.t_end) : state === "soon" ? t("starts {when}", { when: h.when(c.t_start) }) : t("Stake returned");
-  const more = open.length > 1 ? `<button type="button" class="hc-more" data-tab-go="challenges">${t("+{n} more challenges", { n: open.length - 1 })} →</button>` : "";
+  const others = open.filter((x) => x !== c).length;
+  const more = others > 0 ? `<button type="button" class="hc-more" data-tab-go="challenges">${t(others === 1 ? "+1 more challenge" : "+{n} more challenges", { n: others })} →</button>` : "";
   box.hidden = false;
   box.innerHTML = `<div class="hc is-${state}">
       <div class="hc-kicker">${kicker}</div>
