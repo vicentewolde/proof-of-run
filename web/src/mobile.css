@@ -144,6 +144,9 @@ body { font-size: 16px; }
   .account #phoneBox { display: none !important; }
   .account .bal-big { font-size: 2rem; }
   .account .passlink { display: none; }
+  /* signing out (or into another account) is a real button, not a link lost in the label */
+  .account .label { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+  .account .sign-out { margin-left: auto; border: 1px solid var(--line); border-radius: 99px; padding: 7px 14px; font: 600 .85rem var(--body); color: var(--ink); text-decoration: none; text-transform: none; letter-spacing: 0; background: var(--card); }
   .next-strip { margin-top: 14px; }
   .ns-item { padding: 10px 14px; }
 
