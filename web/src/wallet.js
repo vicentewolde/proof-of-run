@@ -1,6 +1,10 @@
 // The wallet every page signs with: Varial (the browser extension) or a passkey (Face ID / fingerprint, no extension,
 // so it works on phones). Same surface either way: available(), connect() → G address, network(), sign(xdr) → signed
-// xdr, kind ("varial" | "passkey" | "device"). Testnet only.
+// xdr, kind ("varial" | "passkey" | "walletconnect" | "device"). Testnet only.
+//
+// "walletconnect": a wallet app on the phone (Varial mobile, Freighter, LOBSTR…) through WalletConnect, for browsers
+// without the Varial extension (an iPhone has none). "Connect wallet" falls back to it when the extension is missing.
+// Stellar Wallets Kit and Reown AppKit are big, so they load only when that path is taken.
 //
 // "device": a phone linked from the runner's computer ("Abrir en mi teléfono", server/devices.mjs). It holds a device
 // token for one address, not a key: it can read and prove runs, and sign() refuses with a message that says where to
@@ -18,7 +22,7 @@ const HORIZON = "https://horizon-testnet.stellar.org";
 const PK_KEY = "rop-passkey", LOCAL_KEY = "rop-passkey-local", KIND_KEY = "rop-wallet", DEV_KEY = "rop-device";
 const enc = new TextEncoder();
 
-export let kind = null;     // "varial" | "passkey" | "device" once connected (or restored)
+export let kind = null;     // "varial" | "passkey" | "walletconnect" | "device" once connected (or restored)
 export let address = null;
 
 let seed = null;            // passkey only: the raw ed25519 seed, in memory, never stored
@@ -61,7 +65,7 @@ export async function available() {
 /** The wallet to use without asking: the last one used here, else Varial if installed, else a passkey. */
 export async function preferred() {
   const k = store.get(KIND_KEY);
-  if (k === "passkey" || k === "varial") return k; // "off" (signed out) falls through to what this browser has
+  if (k === "passkey" || k === "varial" || k === "walletconnect") return k; // "off" (signed out) falls through to what this browser has
   return (await hasVarial()) ? "varial" : "passkey";
 }
 
@@ -159,6 +163,79 @@ export async function fund(usdc, onStep = () => {}) {
   await horizon.submitTransaction(TransactionBuilder.fromXDR(await sign(b.setTimeout(120).build().toXDR()), NETWORK));
 }
 
+// ---------- WalletConnect: a wallet app on the phone ----------
+// Reown (WalletConnect) project id. Public by design: it is in every page that offers WalletConnect, and it is the same
+// one AgentPey's public bundle ships. Reown limits which origins may use it, not who can read it.
+const WALLETCONNECT_PROJECT_ID = "8f7e2fc8598e28997fc878164b123f96";
+const WC_ID = "wallet_connect"; // the kit's id for its WalletConnect module
+
+// The kit starts once per page, with only the WalletConnect module, on testnet, the first time it is needed.
+let wcKit = null;
+function walletConnect() {
+  return (wcKit ??= startWalletConnect().catch((e) => { wcKit = null; throw e; }));
+}
+async function startWalletConnect() {
+  const [{ StellarWalletsKit }, { WalletConnectModule, WalletConnectTargetChain }, { Networks }, { wcSessionPaths }] = await Promise.all([
+    import("@creit.tech/stellar-wallets-kit/sdk"),
+    import("@creit.tech/stellar-wallets-kit/modules/wallet-connect"),
+    import("@creit.tech/stellar-wallets-kit/types"),
+    import("@creit.tech/stellar-wallets-kit/state"),
+  ]);
+  const module = new WalletConnectModule({
+    projectId: WALLETCONNECT_PROJECT_ID,
+    metadata: { name: "Run or Pay", description: "Run or Pay", url: location.origin, icons: [new URL("/icons/icon-192.png", location.origin).href] },
+    allowedChains: [WalletConnectTargetChain.TESTNET],
+    // No email or social sign-in, no swaps or on-ramp, no analytics: only "connect a wallet".
+    appKitOptions: { features: { email: false, socials: false, swaps: false, onramp: false, analytics: false } },
+  });
+  StellarWalletsKit.init({ modules: [module], selectedWalletId: WC_ID, network: Networks.TESTNET });
+  // the module starts its WalletConnect client in the background (it also reloads the sessions saved here): wait for it
+  for (let i = 0; !(await module.isAvailable()); i++) {
+    if (i > 150) throw new Error(say("WalletConnect did not start. Check your connection and try again.", "WalletConnect no arrancó. Revisa tu conexión y vuelve a intentar."));
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  return { StellarWalletsKit, module, wcSessionPaths };
+}
+/** The kit rejects with { code, message } objects, not Errors: one message in the page's language. */
+function wcError(e, during) {
+  const m = String(e?.message ?? e ?? "");
+  if (/reject|declin|denied|cancel|closed|dismiss/i.test(m)) return new Error(during === "sign"
+    ? say("you declined the signature in your wallet", "rechazaste la firma en tu wallet")
+    : say("wallet connection cancelled", "cancelaste la conexión de la wallet"));
+  if (/expired|no walletconnect session/i.test(m)) return new Error(say(
+    "The link with your wallet app expired. Sign out and connect your wallet again.",
+    "El vínculo con tu app de wallet expiró. Cierra sesión y vuelve a conectar tu wallet."));
+  return e instanceof Error ? e : new Error(m || say("wallet error", "error de la wallet"));
+}
+/** A live WalletConnect session on testnet for `addr`, if this browser still has one. */
+function wcSession(module, addr) {
+  const now = Date.now() / 1000;
+  return module.signClient.session.getAll().find((s) => s.expiry > now && s.namespaces?.stellar?.accounts?.includes(`stellar:testnet:${addr}`));
+}
+/** Opens WalletConnect (a QR on a computer, the list of wallet apps on a phone) and returns the G address approved. */
+async function wcConnect() {
+  const { StellarWalletsKit, module } = await walletConnect();
+  // a fresh pairing each time: an old session of this browser (another account, or half dead) would only confuse
+  for (const s of module.signClient.session.getAll()) await module.closeSession(s.topic).catch(() => {});
+  StellarWalletsKit.setWallet(WC_ID);
+  // closing the WalletConnect window does not end the request (it waits minutes for the wallet): treat it as a cancel.
+  // The window also closes right after a wallet approves, hence the short grace before giving up.
+  let unsub = () => {}, wasOpen = false;
+  const closed = new Promise((_, reject) => {
+    unsub = module.modal.subscribeState((st) => {
+      if (st.open) wasOpen = true;
+      else if (wasOpen) setTimeout(() => reject({ message: "closed" }), 1500);
+    });
+  });
+  try {
+    const { address: a } = await Promise.race([StellarWalletsKit.fetchAddress(), closed]);
+    if (!/^G[A-Z2-7]{55}$/.test(a ?? "")) throw new Error(say("the wallet sent no Stellar account", "la wallet no envió una cuenta Stellar"));
+    return a;
+  } catch (e) {
+    throw wcError(e, "connect");
+  } finally { unsub(); }
+}
+
 // ---------- a linked phone: a device token, no key ----------
 /** The linked-phone record kept here ({ token, address, id, expires }), if any. */
 export const device = () => store.get(DEV_KEY);
@@ -190,9 +267,10 @@ export async function connect(k, { mode = "auto", usdc = null, onStep } = {}) {
     const v = await varial();
     let c;
     try { c = await v.isConnected(); } catch { c = { isConnected: false }; }
-    if (!c.isConnected) throw new Error(say(
-      "Varial is not installed in this browser. Install it from varialwallet.com, switch it to Testnet, then connect, or sign in with a passkey.",
-      "Varial no está instalada en este navegador. Instálala desde varialwallet.com, pásala a Testnet y conecta, o entra con una passkey."));
+    if (!c.isConnected) k = "walletconnect"; // no extension here (a phone): a wallet app through WalletConnect
+  }
+  if (k === "varial") {
+    const v = await varial();
     const a = await v.requestAccess();
     if (a.error) throw new Error(a.error.message ?? say("Wallet access declined", "Rechazaste el acceso a la wallet"));
     const n = await v.getNetwork();
@@ -201,6 +279,12 @@ export async function connect(k, { mode = "auto", usdc = null, onStep } = {}) {
       "Varial está en otra red. Abre Varial → Settings → Network → Testnet y vuelve a intentar."));
     kind = "varial"; address = a.address; seed = null;
     store.set(KIND_KEY, "varial");
+    return address;
+  }
+  if (k === "walletconnect") {
+    const a = await wcConnect();
+    kind = "walletconnect"; address = a; seed = null;
+    store.set(KIND_KEY, "walletconnect");
     return address;
   }
   const mem = remembered();
@@ -224,6 +308,20 @@ export async function restore() {
     return null;
   }
   if (k === "passkey" && mem?.address) { kind = "passkey"; address = mem.address; return address; }
+  if (k === "walletconnect") {
+    // only while the WalletConnect session is still alive (about a week, or until the wallet app ends it): no prompt
+    try {
+      const { StellarWalletsKit, module, wcSessionPaths } = await walletConnect();
+      const a = (await StellarWalletsKit.getAddress().catch(() => null))?.address;
+      const s = a && wcSession(module, a);
+      if (s) {
+        // the kit signs with the session it remembers for that address: make sure it remembers this one
+        if (!wcSessionPaths.value.some((p) => p.publicKey === a && p.topic === s.topic)) wcSessionPaths.value = [...wcSessionPaths.value, { publicKey: a, topic: s.topic }];
+        kind = "walletconnect"; address = a; return address;
+      }
+    } catch { /* WalletConnect could not start (offline): nothing to restore */ }
+    store.set(KIND_KEY, null);
+  }
   try {
     const v = await varial();
     if ((await v.isConnected()).isConnected && (await v.isAllowed()).isAllowed) {
@@ -246,6 +344,15 @@ export async function sign(xdr) {
     tx.sign(Keypair.fromRawEd25519Seed(seed));
     return tx.toXDR();
   }
+  if (kind === "walletconnect") {
+    // the request goes to the wallet app over WalletConnect's relay: the runner opens the app and approves it there
+    const { StellarWalletsKit } = await walletConnect();
+    let r;
+    try { r = await StellarWalletsKit.signTransaction(xdr, { networkPassphrase: NETWORK, address }); } catch (e) { throw wcError(e, "sign"); }
+    if (r?.signerAddress && r.signerAddress !== address) throw new Error(say("the wallet signed with another account", "la wallet firmó con otra cuenta"));
+    if (typeof r?.signedTxXdr !== "string" || !r.signedTxXdr) throw new Error(say("the wallet returned no signed transaction", "la wallet no devolvió la transacción firmada"));
+    return r.signedTxXdr;
+  }
   const v = await varial();
   const r = await v.signTransaction(xdr, { networkPassphrase: NETWORK, address });
   if (r.error) throw new Error(/reject|declin|denied/i.test(r.error.message ?? "") ? say("you declined the signature in Varial", "rechazaste la firma en Varial") : r.error.message ?? "signature declined");
@@ -255,19 +362,26 @@ export async function sign(xdr) {
 /** Sign out in this browser: forget the passkey account (the passkey itself stays on the device) and stop restoring
  * Varial on load (the extension keeps its own permission; connecting again here turns it back on). */
 export function signOut() {
+  // WalletConnect: end the session in the wallet app too (the kit is already loaded: restore() or connect() started it)
+  if (kind === "walletconnect") walletConnect().then(({ StellarWalletsKit }) => StellarWalletsKit.disconnect()).catch(() => {});
   seed = null; kind = null; address = null;
   store.set(PK_KEY, null); store.set(DEV_KEY, null); store.set(KIND_KEY, "off");
 }
 
-/** "Join with Varial" → "Join with your passkey" (and the Spanish ones) when the wallet is a passkey. */
+/** "Join with Varial" → "Join with your passkey" (and the Spanish ones) when the wallet is a passkey, "… with your
+ * wallet" when it is a wallet app over WalletConnect (it may be Varial mobile, or another one). */
 export function relabel(s, k = kind) {
+  if (k === "walletconnect" && typeof s === "string") {
+    return s.replace(/\b(en|in|with|con) Varial\b/g, (_, p) => ({ en: "en tu wallet", con: "con tu wallet", in: "in your wallet", with: "with your wallet" })[p])
+      .replace(/\bVarial\b/g, say("your wallet", "tu wallet"));
+  }
   if (k !== "passkey" || typeof s !== "string") return s;
   return s.replace(/\b(en|in|with|con) Varial\b/g, (_, p) => ({ en: "con tu passkey", con: "con tu passkey", in: "with your passkey", with: "with your passkey" })[p])
     .replace(/\bVarial\b/g, "passkey");
 }
 /** relabel() every string (and string-returning function) of a page's strings object, in place. */
 export function relabelAll(obj, k) {
-  if (k !== "passkey") return obj;
+  if (k !== "passkey" && k !== "walletconnect") return obj;
   for (const [key, v] of Object.entries(obj)) {
     if (typeof v === "string") obj[key] = relabel(v, k);
     else if (typeof v === "function") obj[key] = (...a) => { const r = v(...a); return Array.isArray(r) ? r.map((x) => relabel(x, k)) : relabel(r, k); };

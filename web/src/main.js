@@ -144,7 +144,7 @@ async function enter() {
   $("addr").textContent = short(me) + "  ";
   $("addr").title = `${me} (click to copy)`;
   $("passLink").href = $("navPass").href = `/p/${me}`;
-  $("walletKind").textContent = W.kind === "passkey" ? "Passkey" : W.kind === "device" ? t("Linked phone") : "Varial";
+  $("walletKind").textContent = W.kind === "passkey" ? "Passkey" : W.kind === "device" ? t("Linked phone") : W.kind === "walletconnect" ? "WalletConnect" : "Varial";
   $("signOut").hidden = false;
   setupMobile();
   if (W.kind === "device") $("signOut").textContent = t("Unlink this phone");
@@ -231,7 +231,7 @@ async function balance() {
 /** Testnet only: friendbot XLM if needed, a USDC trustline, and 50 XLM swapped to USDC on the testnet DEX. */
 async function faucet() {
   const btn = $("faucet");
-  btn.disabled = true; btn.innerHTML = '<span class="spin"></span> ' + (W.kind === "passkey" ? t("Waiting for your passkey…") : t("Waiting for Varial…"));
+  btn.disabled = true; btn.innerHTML = '<span class="spin"></span> ' + (W.kind === "passkey" ? t("Waiting for your passkey…") : wl(t("Waiting for Varial…")));
   try {
     let acc = await horizon.loadAccount(me).catch(() => null);
     if (!acc) {
