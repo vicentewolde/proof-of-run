@@ -68,7 +68,7 @@ const LENIENT = !/^(0|false|no|off)$/i.test(String(process.env.LENIENT ?? env.LE
 const oauthStates = new Map(); // state -> expiry, against forged callbacks
 const oauthHand = new Map(); // state -> { h, app, o }: the page's one-time hand-off id (see /api/strava/handoff)
 const handoffs = new Map(); // h -> { payload, until }: a Strava token waiting for the page that asked, 10 minutes, read once
-const ORIGINS = new Set([PUBLIC_URL, "https://dell-t3600.taila131c0.ts.net", "https://dell-t3600.taila131c0.ts.net:10000", "http://localhost:8787"]);
+const ORIGINS = new Set([PUBLIC_URL, "https://proofofrun.verning.cl", "https://dell-t3600.taila131c0.ts.net", "https://dell-t3600.taila131c0.ts.net:10000", "http://localhost:8787"]);
 const oauthBack = new Map(); // state -> "/p/G…" when the sign-in started on a passport
 async function stravaToken(params) {
   const r = await fetch("https://www.strava.com/oauth/token", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ client_id: STRAVA.id, client_secret: STRAVA.secret, ...params }) });
