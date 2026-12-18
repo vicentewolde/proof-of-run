@@ -808,7 +808,7 @@ circom 2.2 (only to recompile the circuit).
 cd circuits && npm install
 
 # 2. the proving key (80 MB) is a release asset, not in git
-curl -L -o build/run.zkey https://github.com/vicentewolde/run-or-pay/releases/download/v0.1-testnet/run.zkey
+curl -L -o build/run.zkey https://github.com/vicentewolde/proof-of-run/releases/download/v0.1-testnet/run.zkey
 sha256sum build/run.zkey   # 640de9a9166677320dfcc8b47a00a372a7b5b345d21f20db8d4aff6ecab3a0f2
 
 # 2b. the v2 proving key (45 MB, what new challenges use): build it as in "v2" above, or take the one a server

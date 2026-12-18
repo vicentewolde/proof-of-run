@@ -229,7 +229,7 @@ export function agentRoutes({ api, publicUrl, registry, registries = [], usdcIss
       pages: { challenge: "/c/<id>", passport: "/p/<G...>", event: "/e/<id>?code=…", duel: "/d/<id>?code=…", organizations: "/empresas" },
       limits: { perIpPerMinute: 60, prepareSponsorPer10Min: 10, auth: "none (read-only, testnet)" },
       related: { agentpey: "https://agentpey.com (identity credentials and payments for AI agents on Stellar)", verning: "https://verning.cl (race certificates)" },
-      source: "https://github.com/vicentewolde/run-or-pay",
+      source: "https://github.com/vicentewolde/proof-of-run",
     };
   }
 
