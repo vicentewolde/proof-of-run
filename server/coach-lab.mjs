@@ -1,0 +1,248 @@
+// Training lab (#coach-v1): the owner's marathon coach, fed by his own Garmin data (official Garmin Connect Personal API),
+// never by Strava (the Strava API Policy, effective 2026-06-01, §5.3, bans Strava data in any AI application).
+//
+// Owner only: the Personal API key belongs to one Garmin account, so the lab answers one Stellar address (COACH_OWNER)
+// with a valid owner session (server/owner.mjs). Everyone else gets 403.
+//
+//   POST /api/lab/status  { token, address }                  → { garmin: { configured, lastSync, counts }, profile }
+//   POST /api/lab/profile { token, address, profile }         → { profile }              (race, goal, PRs, HR, days/week)
+//   POST /api/lab/sync    { token, address, days? (≤ 365) }   → { counts, lastSync }     (pulls Garmin into DATA_DIR/lab)
+//   POST /api/lab/state   { token, address }                  → the athlete state: paces, predictions, load, readiness
+//
+// Garmin Personal API (https://developer.garmin.com/gc-developer-program/personal/personal-faq/): the key (from
+// GARMIN_PERSONAL_API_KEY, never logged) is exchanged for a 24 h bearer token at TOKEN_PATH; data calls are GETs on
+// BASE with that bearer. Response shapes are parsed defensively; unknown fields are ignored.
+//
+// Storage: DATA_DIR/lab/{profile,activities,wellness,sync}.json. Only training summaries are kept (no GPS tracks).
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { criticalSpeed, hrvReadiness, longRunCheck, marathonEnsemble, pmc, raceTime, trainingPaces, trimp, vdot } from "./coach-models.mjs";
+
+export const BASE = "https://personal.connectapi.garmin.com";
+export const TOKEN_PATH = "/personalapitoken-service/personal-api/personal-api-key/token";
+const MARATHON = 42195;
+const DIST = { "5k": 5000, "10k": 10000, half: 21097.5, marathon: MARATHON };
+const DAY = 86400_000;
+
+const ymd = (d) => new Date(d).toISOString().slice(0, 10);
+const n = (x) => (typeof x === "number" && Number.isFinite(x) ? x : typeof x === "string" && x.trim() !== "" && Number.isFinite(+x) ? +x : null);
+const clean = (s, max) => String(s ?? "").replace(/[\u0000-\u001f\u007f<>]/g, " ").replace(/\s+/g, " ").trim().slice(0, max);
+/** "3:15:00" | "45:30" → seconds, or null. */
+export function hms(s) {
+  const m = /^(\d{1,2}):([0-5]\d)(?::([0-5]\d))?$/.exec(String(s ?? "").trim());
+  if (!m) return null;
+  return m[3] === undefined ? +m[1] * 60 + +m[2] : +m[1] * 3600 + +m[2] * 60 + +m[3];
+}
+const isDate = (s) => /^\d{4}-\d{2}-\d{2}$/.test(String(s ?? "")) && !Number.isNaN(Date.parse(s));
+
+/** Validates and normalizes the profile the owner types in the lab. Throws Bad on nonsense. */
+export function cleanProfile(p, Bad) {
+  const bad = (m) => { throw new Bad(m); };
+  if (!p || typeof p !== "object") bad("profile required");
+  const out = {
+    race: { name: clean(p.race?.name, 60) || "Sydney Marathon", date: isDate(p.race?.date) ? p.race.date : bad("race date must be YYYY-MM-DD") },
+    goal: p.goal ? (hms(p.goal) && hms(p.goal) >= 2 * 3600 && hms(p.goal) <= 7 * 3600 ? p.goal : bad("goal must be a marathon time like 3:15:00")) : null,
+    prs: [],
+    hrMax: n(p.hrMax) && p.hrMax >= 120 && p.hrMax <= 230 ? Math.round(p.hrMax) : null,
+    hrRest: n(p.hrRest) && p.hrRest >= 25 && p.hrRest <= 110 ? Math.round(p.hrRest) : null,
+    sex: p.sex === "f" ? "f" : "m",
+    daysPerWeek: n(p.daysPerWeek) && p.daysPerWeek >= 2 && p.daysPerWeek <= 7 ? Math.round(p.daysPerWeek) : 4,
+    notes: clean(p.notes, 400),
+  };
+  for (const r of Array.isArray(p.prs) ? p.prs.slice(0, 8) : []) {
+    if (!DIST[r?.dist]) continue;
+    const s = hms(r.time);
+    if (!s) bad(`time for ${r.dist} must look like 45:30 or 1:39:00`);
+    out.prs.push({ dist: r.dist, time: r.time, date: isDate(r.date) ? r.date : null });
+  }
+  if (out.hrMax && out.hrRest && out.hrRest >= out.hrMax) bad("resting HR must be below max HR");
+  return out;
+}
+
+/** One Garmin activity summary → our row, or null when it is not a run. */
+export function normActivity(a) {
+  const type = String(a?.activityType?.typeKey ?? a?.activityTypeDTO?.typeKey ?? "");
+  if (!/running/.test(type)) return null;
+  const start = String(a.startTimeLocal ?? a.startTimeGMT ?? "").replace(" ", "T");
+  const distM = n(a.distance), durS = n(a.duration) ?? n(a.elapsedDuration);
+  if (!isDate(start.slice(0, 10)) || !(distM > 0) || !(durS > 0)) return null;
+  return {
+    id: String(a.activityId), date: start.slice(0, 10), start, type, distM, durS,
+    movingS: n(a.movingDuration), avgHr: n(a.averageHR), maxHr: n(a.maxHR), elevGain: n(a.elevationGain),
+    cadence: n(a.averageRunningCadenceInStepsPerMinute), vo2max: n(a.vO2MaxValue), trainingLoad: n(a.activityTrainingLoad),
+  };
+}
+
+/** Garmin wellness responses → { "YYYY-MM-DD": { hrv, rhr, sleepS, sleepScore } } merged into `into`. */
+export function mergeWellness(into, { hrv, summaries, sleep } = {}) {
+  const day = (d) => (into[d] ??= {});
+  const list = (x, ...keys) => (Array.isArray(x) ? x : keys.map((k) => x?.[k]).find(Array.isArray) ?? []);
+  for (const h of list(hrv, "hrvSummaries", "data")) {
+    const d = h?.calendarDate, v = n(h?.lastNightAvg) ?? n(h?.lastNight) ?? n(h?.hrvValue);
+    if (isDate(d) && v > 0) day(d).hrv = v;
+  }
+  for (const s of list(summaries, "data", "dailySummaries")) {
+    const d = s?.calendarDate, v = n(s?.restingHeartRate);
+    if (isDate(d) && v > 0) day(d).rhr = v;
+  }
+  for (const s of list(sleep, "data", "dailySleepSummaries", "sleepSummaries")) {
+    const dto = s?.dailySleepDTO ?? s, d = dto?.calendarDate;
+    if (!isDate(d)) continue;
+    const t = n(dto.sleepTimeSeconds), sc = n(dto.sleepScores?.overall?.value) ?? n(dto.sleepScore);
+    if (t > 0) day(d).sleepS = t;
+    if (sc > 0) day(d).sleepScore = sc;
+  }
+  return into;
+}
+
+/** The Garmin Personal API client: key → bearer (cached until 1 h before expiry) → GETs. */
+export function garminClient({ key, fetchImpl = fetch, now = () => Date.now() }) {
+  let bearer = null, exp = 0;
+  async function token() {
+    if (bearer && now() < exp - 3600_000) return bearer;
+    const k = key();
+    if (!k) throw Object.assign(new Error("Garmin is not connected: GARMIN_PERSONAL_API_KEY is missing on the server"), { status: 409 });
+    const r = await fetchImpl(BASE + TOKEN_PATH, { method: "POST", headers: { Accept: "*/*", Authorization: `ApiKey ${k}` } });
+    if (!r.ok) throw Object.assign(new Error(`Garmin refused the key (${r.status}). Create a new one in Garmin Connect.`), { status: 502 });
+    bearer = (await r.text()).trim();
+    let e = now() + 23 * 3600_000;
+    try { const p = JSON.parse(Buffer.from(bearer.split(".")[1], "base64url").toString()); if (p.exp) e = p.exp * 1000; } catch { /* not a JWT */ }
+    exp = e;
+    return bearer;
+  }
+  async function get(path, params) {
+    const q = params ? `?${new URLSearchParams(params)}` : "";
+    const r = await fetchImpl(BASE + path + q, { headers: { Accept: "application/json", Authorization: `Bearer ${await token()}` } });
+    if (r.status === 401) { bearer = null; }
+    if (!r.ok) throw Object.assign(new Error(`Garmin ${path.split("/")[1]} answered ${r.status}`), { status: 502 });
+    const txt = await r.text();
+    return txt ? JSON.parse(txt) : null;
+  }
+  return { get, token };
+}
+
+const read = (f, d) => { try { return JSON.parse(readFileSync(f, "utf8")); } catch { return d; } };
+const write = (f, v) => writeFileSync(f, JSON.stringify(v));
+const chunks = (from, to, size) => { const out = []; for (let a = from; a <= to; a += size * DAY) out.push([ymd(a), ymd(Math.min(a + (size - 1) * DAY, to))]); return out; };
+
+/** The athlete state the lab shows and the coach explains. Pure: data in, numbers out. */
+export function athleteState({ profile, activities, wellness }, today = ymd(Date.now())) {
+  const t0 = Date.parse(today);
+  const runs = [...(activities ?? [])].sort((a, b) => a.start.localeCompare(b.start));
+  const since = (days) => runs.filter((r) => Date.parse(r.date) > t0 - days * DAY && r.date <= today);
+  const p = profile ?? null;
+
+  // weekly km, last 8 weeks (oldest first; week 8 = the 7 days ending today)
+  const weeklyKm = Array.from({ length: 8 }, (_, i) => {
+    const hi = t0 - (7 - i) * 7 * DAY, lo = hi - 7 * DAY;
+    return runs.filter((r) => Date.parse(r.date) > lo && Date.parse(r.date) <= hi).reduce((a, r) => a + r.distM, 0) / 1000;
+  });
+  const last8 = since(56), km8 = last8.reduce((a, r) => a + r.distM, 0) / 1000;
+  const meanWeeklyKm = km8 / 8;
+  const trainingPaceS = km8 > 0 ? last8.reduce((a, r) => a + (r.movingS ?? r.durS), 0) / km8 : null;
+  const longest30 = Math.max(0, ...since(30).map((r) => r.distM / 1000));
+
+  // best fitness anchor: the PR with the highest VDOT in the last 12 months (or any, if none is dated)
+  const anchors = (p?.prs ?? []).map((r) => ({ ...r, distM: DIST[r.dist], timeS: hms(r.time) }))
+    .map((r) => ({ ...r, vdot: vdot(r.distM, r.timeS) }))
+    .filter((r) => r.vdot && (!r.date || Date.parse(r.date) > t0 - 365 * DAY));
+  const best = anchors.sort((a, b) => b.vdot - a.vdot)[0] ?? null;
+
+  // critical speed from the fastest runs of 2–25 min (whole activities: a rough floor until we read the FIT laps)
+  const cs = criticalSpeed(since(56).map((r) => ({ distM: r.distM, timeS: r.movingS ?? r.durS })));
+
+  // load: Banister TRIMP when there is HR and the profile has max/rest HR, else minutes × 1 (labelled)
+  const hrOk = p?.hrMax && p?.hrRest;
+  const loads = runs.map((r) => ({ date: r.date, load: (hrOk && r.avgHr ? trimp((r.movingS ?? r.durS) / 60, r.avgHr, p.hrRest, p.hrMax, p.sex) : null) ?? (r.movingS ?? r.durS) / 60 }));
+  const chart = pmc(loads, today);
+  const form = chart.at(-1) ?? null;
+
+  // readiness: HRV vs baseline, plus resting HR vs its 30-day mean
+  const days = Object.keys(wellness ?? {}).filter((d) => d <= today).sort();
+  const hrv = hrvReadiness(days.map((d) => wellness[d].hrv).filter(Boolean));
+  const rhrs = days.slice(-30).map((d) => wellness[d].rhr).filter(Boolean);
+  const rhrToday = wellness?.[today]?.rhr ?? wellness?.[days.at(-1)]?.rhr ?? null;
+  const rhrMean = rhrs.length ? rhrs.reduce((a, b) => a + b, 0) / rhrs.length : null;
+
+  const prediction = marathonEnsemble({ best: best && best.distM < MARATHON ? best : null, cs: cs?.cs > 2 && cs.cs < 7 ? cs.cs : null, weeklyKm: meanWeeklyKm || null, trainingPaceS });
+  const goalS = hms(p?.goal);
+  let goalVdot = null;
+  if (goalS) { let lo = 20, hi = 85; for (let i = 0; i < 60; i++) { const m = (lo + hi) / 2; if (raceTime(m, MARATHON) > goalS) lo = m; else hi = m; } goalVdot = (lo + hi) / 2; }
+  const raceDate = p?.race?.date ?? null;
+
+  return {
+    today,
+    race: raceDate ? { ...p.race, weeks: Math.round(((Date.parse(raceDate) - t0) / DAY / 7) * 10) / 10 } : null,
+    volume: { weeklyKm: weeklyKm.map((x) => Math.round(x * 10) / 10), meanWeeklyKm: Math.round(meanWeeklyKm * 10) / 10, trainingPaceS, runs8w: last8.length, longest30Km: Math.round(longest30 * 10) / 10 },
+    fitness: best ? { anchor: { dist: best.dist, time: best.time, date: best.date }, vdot: Math.round(best.vdot * 10) / 10, paces: trainingPaces(best.vdot) } : null,
+    goal: goalS ? { time: p.goal, vdot: Math.round(goalVdot * 10) / 10, paceS: goalS / (MARATHON / 1000), gapVdot: best ? Math.round((goalVdot - best.vdot) * 10) / 10 : null } : null,
+    prediction,
+    criticalSpeed: cs,
+    load: form ? { ctl: Math.round(form.ctl), atl: Math.round(form.atl), tsb: Math.round(form.tsb), basis: hrOk ? "trimp" : "minutes", last42: chart.slice(-42).map((r) => ({ date: r.date, ctl: Math.round(r.ctl), atl: Math.round(r.atl), tsb: Math.round(r.tsb) })) } : null,
+    readiness: { hrv, rhr: rhrToday, rhrMean: rhrMean && Math.round(rhrMean * 10) / 10, rhrUp: rhrToday && rhrMean ? rhrToday - rhrMean >= 5 : null },
+    guards: { nextLongRunMaxKm: Math.round((longRunCheck(1, longest30 || null)?.limitKm ?? 10) * 10) / 10 },
+    recent: runs.slice(-10).reverse().map(({ id, date, distM, durS, movingS, avgHr }) => ({ id, date, km: Math.round(distM / 100) / 10, paceS: (movingS ?? durS) / (distM / 1000), avgHr })),
+  };
+}
+
+/** @param {{ dataDir: string, Bad: typeof Error, owners: { check(token: string, address: string): true }, owner: () => string | null, key: () => string | null, fetchImpl?: typeof fetch, now?: () => number }} o */
+export function labRoutes({ dataDir, Bad, owners, owner, key, fetchImpl = fetch, now = () => Date.now() }) {
+  const dir = join(dataDir, "lab");
+  mkdirSync(dir, { recursive: true });
+  const f = (name) => join(dir, `${name}.json`);
+  const garmin = garminClient({ key, fetchImpl, now });
+  let syncing = null;
+
+  function allow(b) {
+    const o = owner();
+    if (!o) throw Object.assign(new Bad("the training lab has no owner yet (COACH_OWNER)"), { status: 403 });
+    owners.check(b?.token, b?.address);
+    if (b.address !== o) throw Object.assign(new Bad("the training lab belongs to another runner"), { status: 403 });
+  }
+  const status = () => {
+    const acts = read(f("activities"), []), well = read(f("wellness"), {}), sync = read(f("sync"), null);
+    return { garmin: { configured: !!key(), lastSync: sync?.at ?? null, error: sync?.error ?? null, counts: { runs: acts.length, days: Object.keys(well).length } }, profile: read(f("profile"), null) };
+  };
+
+  async function sync(days) {
+    const to = now(), from = to - days * DAY;
+    // activities: page through the search (newest first) until we pass `from`
+    const byId = new Map(read(f("activities"), []).map((a) => [a.id, a]));
+    for (let start = 0; start < 2000; start += 100) {
+      const page = await garmin.get("/activitylist-service/activities/search/activities", { start, limit: 100, startDate: ymd(from), endDate: ymd(to) });
+      const list = Array.isArray(page) ? page : page?.activityList ?? page?.activities ?? [];
+      for (const a of list) { const r = normActivity(a); if (r) byId.set(r.id, r); }
+      if (list.length < 100) break;
+    }
+    const wellness = read(f("wellness"), {});
+    for (const [a, b] of chunks(from, to, 28)) {
+      const [hrv, summaries, sleep] = await Promise.all([
+        garmin.get(`/hrv-service/hrv/daily/${a}/${b}`).catch(() => null),
+        garmin.get("/usersummary-service/v2/dailysummaries", { startDate: a, endDate: b }).catch(() => null),
+        garmin.get("/sleep-service/sleep/dailySleepSummariesByDate", { startDate: a, endDate: b }).catch(() => null),
+      ]);
+      mergeWellness(wellness, { hrv, summaries, sleep });
+    }
+    const acts = [...byId.values()].sort((x, y) => x.start.localeCompare(y.start));
+    write(f("activities"), acts); write(f("wellness"), wellness); write(f("sync"), { at: new Date(now()).toISOString() });
+    return status().garmin;
+  }
+
+  return {
+    "POST /api/lab/status": async (b) => { allow(b); return status(); },
+    "POST /api/lab/profile": async (b) => { allow(b); const p = cleanProfile(b.profile, Bad); write(f("profile"), p); return { profile: p }; },
+    "POST /api/lab/sync": async (b) => {
+      allow(b);
+      const days = Math.min(Math.max(Math.round(n(b.days) ?? 120), 7), 365);
+      if (!syncing) syncing = sync(days).catch((e) => { write(f("sync"), { ...(read(f("sync"), {})), error: e.message }); throw e; }).finally(() => { syncing = null; });
+      try { return await syncing; } catch (e) { throw Object.assign(new Bad(e.message), { status: e.status ?? 502 }); }
+    },
+    "POST /api/lab/state": async (b) => {
+      allow(b);
+      return athleteState({ profile: read(f("profile"), null), activities: read(f("activities"), []), wellness: read(f("wellness"), {}) }, ymd(now()));
+    },
+    /** For the coach tools (server/agent.mjs): the same state without an HTTP session. */
+    state: () => athleteState({ profile: read(f("profile"), null), activities: read(f("activities"), []), wellness: read(f("wellness"), {}) }, ymd(now())),
+    hasData: () => existsSync(f("activities")),
+  };
+}

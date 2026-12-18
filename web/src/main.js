@@ -1744,7 +1744,7 @@ async function boot() {
     $(to)?.scrollIntoView({ behavior: "smooth", block: "start" });
   });
   document.querySelectorAll("[data-open-coach]").forEach((b) => b.addEventListener("click", openCoach));
-  setupCoach({ cfg: () => cfg, api, stravaFetch, stravaGet, useGoal: useCoachGoal, formGoal: formGoalForCoach });
+  setupCoach({ cfg: () => cfg, api, stravaFetch, stravaGet, useGoal: useCoachGoal, formGoal: formGoalForCoach, me: () => me, asOwner });
   $("pClose").addEventListener("click", () => $("prove").close());
   $("pX").addEventListener("click", () => $("prove").close());
   $("fClose").addEventListener("click", () => $("flow").close());

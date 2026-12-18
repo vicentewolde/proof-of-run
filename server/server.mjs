@@ -20,6 +20,7 @@ import { sponsorRoutes } from "./sponsors.mjs";
 import { duelRoutes } from "./duels.mjs";
 import { backerRoutes } from "./backers.mjs";
 import { coachRoutes } from "./coach-ai.mjs";
+import { labRoutes } from "./coach-lab.mjs";
 import { bountyFor, bountyRoutes, runProblem, sawRun } from "./bounties.mjs";
 import { clubRoutes } from "./clubs.mjs";
 import { rankingRoutes } from "./ranking.mjs";
@@ -149,7 +150,7 @@ let recent = null;
 const api = {
   "GET /api/config": async () => ({
     registry: REGISTRY, registries: registriesInfo(), judge: judgeKey().publicKey(), witness: WITNESS, causes: CAUSES, usdc: { code: "USDC", issuer: USDC.getIssuer() }, maxStake: MAX_STAKE, strava: Boolean(STRAVA.id && STRAVA.secret),
-    lenient: LENIENT, publicUrl: PUBLIC_URL,
+    lenient: LENIENT, publicUrl: PUBLIC_URL, coachOwner: envNow("COACH_OWNER"),
   }),
 
   /** Step 1: the escrow for a new challenge, unsigned (the runner signs; it stakes nothing yet). */
@@ -316,6 +317,11 @@ const bets = backerRoutes({ dataDir: DATA, need, isG, isC, noJudge: NO_JUDGE, kn
 Object.assign(api, bets.api);
 // AI coach: a day-by-day plan from Claude, from aggregated numbers only (server/coach-ai.mjs)
 Object.assign(api, coachRoutes({ Bad, key: () => process.env.ANTHROPIC_API_KEY || env.ANTHROPIC_API_KEY }));
+// training lab: the owner's marathon coach on his own Garmin data, never Strava (server/coach-lab.mjs).
+// The .env is re-read on each use so a new GARMIN_PERSONAL_API_KEY works without a restart.
+const envNow = (k) => process.env[k] || (readFileSync(join(ROOT, ".env"), "utf8").match(new RegExp(`^\\s*${k}\\s*=\\s*(.*?)\\s*$`, "m"))?.[1] ?? null);
+const lab = labRoutes({ dataDir: DATA, Bad, owners: runner.owners, owner: () => envNow("COACH_OWNER"), key: () => envNow("GARMIN_PERSONAL_API_KEY") });
+for (const k of Object.keys(lab)) if (k.includes(" /api/")) api[k] = lab[k];
 // brand bounties (server/bounties.mjs) and the public ranking (server/ranking.mjs)
 const bnty = bountyRoutes({
   dataDir: DATA, need, isG, isC, noJudge: NO_JUDGE,

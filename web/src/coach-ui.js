@@ -6,6 +6,7 @@
 import { lang, locale, t } from "./i18n.js";
 import { formatPace, suggestChallenges, summarizeHistory } from "./coach.js";
 import { ymd } from "./goals.js";
+import { labEntry } from "./lab.js";
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
@@ -15,7 +16,7 @@ const addDays = (s, n) => { const d = new Date(`${s}T12:00:00`); d.setDate(d.get
 
 let ctx = null, loaded = false, coach = { sum: null, options: [] }, weeks = 1;
 /**
- * ctx: { cfg(), api, stravaFetch, stravaGet, useGoal(option), formGoal() → { km, start, end, days } | null }
+ * ctx: { cfg(), api, stravaFetch, stravaGet, useGoal(option), formGoal() → { km, start, end, days } | null, me(), asOwner(fn) }
  */
 export function setupCoach(c) {
   ctx = c;
@@ -24,6 +25,8 @@ export function setupCoach(c) {
 /** Show the coach section and load it (once). With the New challenge form open, the plan aims at that goal. */
 export function openCoach() {
   $("coachSec").hidden = false;
+  // the training lab (web/src/lab.js): only for the runner whose Garmin feeds it (COACH_OWNER on the server)
+  if (!$("coachSec").querySelector(".lab") && ctx.cfg()?.coachOwner && ctx.cfg().coachOwner === ctx.me?.()) $("coachBox").before(labEntry(ctx));
   load();
   syncTarget();
   $("coachSec").scrollIntoView({ behavior: "smooth", block: "start" });

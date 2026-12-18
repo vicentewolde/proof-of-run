@@ -1,0 +1,82 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { athleteState, BASE, cleanProfile, hms, labRoutes, mergeWellness, normActivity, TOKEN_PATH } from "./coach-lab.mjs";
+
+class Bad extends Error {}
+const OWNER = "GD2MCESI2DMMOU4F2SI6ZHDZDDCN5LA7PMKUVZSKTKVGU5RLTCNIK5GN";
+const owners = { check: (tok, addr) => { if (tok !== "ok") throw Object.assign(new Bad("sign in"), { status: 401 }); return true; } };
+const NOW = Date.parse("2026-12-18T12:00:00Z");
+const day = (i) => new Date(NOW - i * 86400_000).toISOString().slice(0, 10);
+
+const garminRun = (i, km, min, hr) => ({ activityId: 1000 + i, activityType: { typeKey: "running" }, startTimeLocal: `${day(i)} 07:00:00`, distance: km * 1000, duration: min * 60, movingDuration: min * 60, averageHR: hr, maxHR: hr + 20 });
+
+test("hms and profile validation", () => {
+  assert.equal(hms("3:15:00"), 11700); assert.equal(hms("45:30"), 2730); assert.equal(hms("3:75:00"), null);
+  const p = cleanProfile({ race: { date: "2027-08-29" }, goal: "3:15:00", prs: [{ dist: "half", time: "1:35:00", date: "2026-09-01" }, { dist: "mile", time: "6:00" }], hrMax: 188, hrRest: 48 }, Bad);
+  assert.equal(p.race.name, "Sydney Marathon"); assert.equal(p.prs.length, 1); assert.equal(p.daysPerWeek, 4);
+  assert.throws(() => cleanProfile({ race: { date: "soon" } }, Bad), /race date/);
+  assert.throws(() => cleanProfile({ race: { date: "2027-08-29" }, goal: "1:00:00" }, Bad), /goal/);
+});
+
+test("Garmin parsing keeps runs only and reads wellness shapes", () => {
+  assert.equal(normActivity({ ...garminRun(1, 10, 50, 150), activityType: { typeKey: "cycling" } }), null);
+  const r = normActivity(garminRun(1, 10, 50, 150));
+  assert.equal(r.distM, 10000); assert.equal(r.date, day(1)); assert.equal(r.avgHr, 150);
+  const w = mergeWellness({}, {
+    hrv: { hrvSummaries: [{ calendarDate: "2026-12-17", lastNightAvg: 62 }] },
+    summaries: [{ calendarDate: "2026-12-17", restingHeartRate: 47 }],
+    sleep: [{ dailySleepDTO: { calendarDate: "2026-12-17", sleepTimeSeconds: 27000, sleepScores: { overall: { value: 81 } } } }],
+  });
+  assert.deepEqual(w["2026-12-17"], { hrv: 62, rhr: 47, sleepS: 27000, sleepScore: 81 });
+});
+
+test("athlete state: volume, anchor, goal gap, load, guards", () => {
+  const activities = [];
+  for (let i = 1; i <= 56; i += 2) activities.push(normActivity(garminRun(i, i % 14 === 1 ? 18 : 8, i % 14 === 1 ? 100 : 44, 145)));
+  const wellness = {}; for (let i = 0; i < 30; i++) wellness[day(i)] = { hrv: 60 + (i % 3), rhr: 48 };
+  const profile = cleanProfile({ race: { date: "2027-08-29" }, goal: "3:15:00", prs: [{ dist: "10k", time: "44:00", date: "2026-11-01" }], hrMax: 188, hrRest: 48 }, Bad);
+  const s = athleteState({ profile, activities, wellness }, day(0));
+  assert.equal(s.volume.weeklyKm.length, 8);
+  assert.ok(s.volume.meanWeeklyKm > 30 && s.volume.meanWeeklyKm < 50);
+  assert.equal(s.volume.longest30Km, 18); assert.equal(s.guards.nextLongRunMaxKm, 19.8);
+  assert.ok(s.fitness.vdot > 45 && s.fitness.vdot < 48);
+  assert.ok(s.goal.vdot > 47 && s.goal.gapVdot > 0, "3:15 needs a bit more than a 44:00 10K");
+  assert.equal(s.load.basis, "trimp"); assert.ok(s.load.ctl > 0);
+  assert.equal(s.readiness.hrv.status, "green"); assert.equal(s.readiness.rhrUp, false);
+  assert.ok(s.prediction.low < s.prediction.high);
+  assert.ok(s.race.weeks > 36 && s.race.weeks < 37);
+});
+
+test("routes: owner only, key exchange, sync and state", async () => {
+  const calls = [];
+  const fetchImpl = async (url, init = {}) => {
+    calls.push([url, init.headers?.Authorization]);
+    const ok = (body) => ({ ok: true, status: 200, text: async () => (typeof body === "string" ? body : JSON.stringify(body)) });
+    if (url === BASE + TOKEN_PATH) return ok("header.eyJleHAiOjk5OTk5OTk5OTl9.sig");
+    if (url.includes("/activitylist-service/")) return ok([garminRun(1, 10, 50, 150), garminRun(3, 12, 62, 148)]);
+    if (url.includes("/hrv-service/")) return ok({ hrvSummaries: [{ calendarDate: day(1), lastNightAvg: 58 }] });
+    if (url.includes("/usersummary-service/")) return ok({ data: [{ calendarDate: day(1), restingHeartRate: 49 }] });
+    return ok([]);
+  };
+  const r = labRoutes({ dataDir: mkdtempSync(join(tmpdir(), "lab-")), Bad, owners, owner: () => OWNER, key: () => "k3y", fetchImpl, now: () => NOW });
+  await assert.rejects(r["POST /api/lab/status"]({ token: "ok", address: "GBADDRESS" }), /another runner/);
+  await assert.rejects(r["POST /api/lab/status"]({ token: "no", address: OWNER }), /sign in/);
+  const me = { token: "ok", address: OWNER };
+  assert.equal((await r["POST /api/lab/status"](me)).garmin.configured, true);
+  const g = await r["POST /api/lab/sync"]({ ...me, days: 30 });
+  assert.deepEqual(g.counts, { runs: 2, days: 1 });
+  assert.equal(calls[0][1], "ApiKey k3y");
+  assert.ok(calls.slice(1).every(([, a]) => a === "Bearer header.eyJleHAiOjk5OTk5OTk5OTl9.sig"));
+  assert.equal(calls.filter(([u]) => u === BASE + TOKEN_PATH).length, 1, "the bearer is cached");
+  await r["POST /api/lab/profile"]({ ...me, profile: { race: { date: "2027-08-29" }, goal: "3:30:00" } });
+  const s = await r["POST /api/lab/state"](me);
+  assert.equal(s.recent.length, 2); assert.equal(s.goal.time, "3:30:00");
+});
+
+test("routes: a missing key is a clear 409", async () => {
+  const r = labRoutes({ dataDir: mkdtempSync(join(tmpdir(), "lab-")), Bad, owners, owner: () => OWNER, key: () => null, now: () => NOW });
+  await assert.rejects(r["POST /api/lab/sync"]({ token: "ok", address: OWNER }), (e) => e.status === 409 && /GARMIN_PERSONAL_API_KEY/.test(e.message));
+});
