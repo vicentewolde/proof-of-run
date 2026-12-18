@@ -1,7 +1,7 @@
 {
   "id": "/",
-  "name": "Run or Pay",
-  "short_name": "Run or Pay",
+  "name": "Proof of Run",
+  "short_name": "Proof of Run",
   "description": "Stake USDC on your running goal. Prove every run with a zero-knowledge proof on Stellar; your route never leaves your phone.",
   "lang": "es",
   "start_url": "/",

@@ -14,8 +14,8 @@ const pickLang = () => {
   return "en";
 };
 const T = {
-  es: { home: "← Run or Pay", agenda: "Mi agenda", passport: "Mi pasaporte", ranking: "Ranking", brands: "Para marcas", nav: "Navegación" },
-  en: { home: "← Run or Pay", agenda: "My schedule", passport: "My passport", ranking: "Ranking", brands: "For brands", nav: "Navigation" },
+  es: { home: "← Proof of Run", agenda: "Mi agenda", passport: "Mi pasaporte", ranking: "Ranking", brands: "Para marcas", nav: "Navegación" },
+  en: { home: "← Proof of Run", agenda: "My schedule", passport: "My passport", ranking: "Ranking", brands: "For brands", nav: "Navigation" },
 };
 
 function draw(me) {

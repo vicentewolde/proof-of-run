@@ -94,7 +94,7 @@ export function drawHero(rows, h) {
   if (!cards.length && h.usdc != null && h.usdc < 20) {
     // a new account with no test USDC yet (a wallet brought from elsewhere): get it first, one tap
     box.hidden = false;
-    box.innerHTML = `<div class="hc-empty"><div class="hc-kicker">${t("Step 1 of 2")}</div><h2>${t("Get free test USDC")}</h2><p>${t("Run or Pay runs on Stellar testnet: the money is for practice. One approval and you have 100+ USDC to stake.")}</p><button type="button" class="btn primary wide" data-hero-faucet="1">${t("Get test USDC")}</button></div>`;
+    box.innerHTML = `<div class="hc-empty"><div class="hc-kicker">${t("Step 1 of 2")}</div><h2>${t("Get free test USDC")}</h2><p>${t("Proof of Run runs on Stellar testnet: the money is for practice. One approval and you have 100+ USDC to stake.")}</p><button type="button" class="btn primary wide" data-hero-faucet="1">${t("Get test USDC")}</button></div>`;
     return;
   }
   if (!cards.length) {

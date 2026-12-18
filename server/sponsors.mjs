@@ -70,7 +70,7 @@ const summary = (list) => ({
 function check(e, judge, rec) {
   const r = e?.roles ?? {};
   const terms = parseSponsor(e?.engagementId);
-  if (!e || !terms) throw new Error("not a Run or Pay sponsor escrow");
+  if (!e || !terms) throw new Error("not a Proof of Run sponsor escrow");
   if (r.approver !== approverKey().publicKey() || r.releaseSigner !== judge || r.disputeResolver !== judge || r.platformAddress !== judge)
     throw new Error("the judge does not hold this escrow's approver, release and dispute roles");
   if (Number(e.amount) !== terms.cap) throw new Error("the escrow's amount is not the pledge's cap");

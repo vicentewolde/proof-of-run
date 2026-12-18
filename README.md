@@ -1,4 +1,4 @@
-# Run or Pay
+# Proof of Run
 
 **Put money on your running goal. Prove every run with zero knowledge. Your route never leaves your phone.**
 
@@ -13,7 +13,7 @@ Commitment contracts work: when people put their own money on a habit, they stic
 (StepBet reports 73% of players meeting their goal). But today they need a company to hold your money and to see
 your GPS tracks to judge you.
 
-Run or Pay removes both:
+Proof of Run removes both:
 
 1. **Commit.** Set a goal ("10 km between Dec 8 and Dec 20"), stake USDC in a
    [Trustless Work](https://www.trustlesswork.com) escrow, and choose where it goes if you fail: a cause, or your
@@ -324,7 +324,7 @@ challenge (`/c/<id>`) a 3-step diagram ("¿Cómo funciona el patrocinio?") and t
 run for a cause, push a friend, a brand that backs runners) explain it. The sponsor picks a rate (0.5, 1, 2 or any
 amount from 0.01 to 100 USDC per km), a cap (10, 20, 50 or any whole number from 1 to 1000) and **who gets the money**:
 one of the causes (`CAUSES` in `server/server.mjs`: three fictional demo causes with testnet accounts, plus the test
-cause), **the runner** (a prize per km), or **another account** (a Run or Pay name, `name*domain` or a G… address,
+cause), **the runner** (a prize per km), or **another account** (a Proof of Run name, `name*domain` or a G… address,
 resolved through `/api/names/resolve`). Then two wallet signatures: create the escrow, deposit the cap. A "Get test
 USDC" link does the testnet faucet (friendbot, trustline, XLM→USDC on the DEX).
 
@@ -395,7 +395,7 @@ for the cards), and `?bettor=<G…>`: every bet of one account with both pools, 
 pay back if the challenge ended now: the bet plus its pro-rata share of the losing side, from the real pools), its
 status and, once settled, `final` (what it paid). Bets live in `DATA_DIR/backers.json`. Tests: `node --test server/backers.test.mjs`.
 
-**Bettors see their bets**, Run or Pay users or not: after betting, `/c/<id>` shows "Tu apuesta: 5 USDC al SÍ · si
+**Bettors see their bets**, Proof of Run users or not: after betting, `/c/<id>` shows "Tu apuesta: 5 USDC al SÍ · si
 termina así ganarías ~6,3 USDC" (also on later visits from the same browser or wallet), where the money is (their own
 escrow, linked on Stellar Expert) and a link to "Mis apuestas" on their passport `/p/<address>#apuestas`.
 
@@ -418,7 +418,7 @@ both signatures, the time bounds and that the nonce was not used before. Names: 
 | --- | --- |
 | `GET /api/names/<G…>` | `{ address, name, source, federation }` or 404 (`source`: `runorpay`, or `agentpey` via its `/federation?type=id`, cached 10 min) |
 | `GET /api/names?addresses=G1,G2` | the names of up to 60 accounts at once |
-| `GET /api/names/resolve?q=` | a Run or Pay name, `name*domain` (SEP-2: `stellar.toml` → `FEDERATION_SERVER` → `?q=…&type=name`) or a G… → `{ address, name, source }` or 404 |
+| `GET /api/names/resolve?q=` | a Proof of Run name, `name*domain` (SEP-2: `stellar.toml` → `FEDERATION_SERVER` → `?q=…&type=name`) or a G… → `{ address, name, source }` or 404 |
 | `GET /api/names/challenge?address=G…` | `{ xdr, expires }` to sign |
 | `POST /api/names {address, name, xdr}` | claim or change the name |
 | `GET /.well-known/stellar.toml`, `GET /federation` | SEP-1 / SEP-2 for `name*<host>` |
@@ -455,7 +455,7 @@ session (`server/owner.mjs`).
 
 - **Navigation.** The app's nav has *Mi agenda*, *Mi pasaporte*, *Bounties de marcas* and *Ranking*; the profile's name
   and avatar open the passport. Every other page (`/c`, `/p`, `/d`, `/e`, `/b`, `/r`, `/ceremonia`, `/empresas`) has a
-  slim bar under the header (`web/src/topbar.js`): "← Run or Pay", Ranking, and, when the browser already has a wallet
+  slim bar under the header (`web/src/topbar.js`): "← Proof of Run", Ranking, and, when the browser already has a wallet
   (`W.restore()`, no prompt), *Mi agenda* and *Mi pasaporte*.
 - **Mi agenda** (`web/src/agenda.js`): everything the address is in, from the APIs that already exist: its challenges
   (as runner or witness), events (organized or joined), duels, bets (`GET /api/bets?bettor=`), sponsorships given
@@ -468,7 +468,7 @@ session (`server/owner.mjs`).
   `home_domain` is this server's host. The runner signs ONE transaction: `changeTrust` (limit 1) plus a payment of 1
   unit from the issuer; the server checks it is exactly the transaction it prepared (same hash), adds the issuer's
   signature and submits it. Only the runner of a challenge, or the organizer / an attendee of an event, can get one.
-  `/.well-known/stellar.toml` lists every ticket under `[[CURRENCIES]]` with a name ("Run or Pay · 70 km · 14–20 dic"),
+  `/.well-known/stellar.toml` lists every ticket under `[[CURRENCIES]]` with a name ("Proof of Run · 70 km · 14–20 dic"),
   a description and the app's icon. **Reserve:** each trustline keeps **0.5 XLM** of the runner's balance locked (Stellar's
   base reserve) until the trustline is removed; the server checks there is room first. **Limit:** wallets read the
   stellar.toml at `https://<home_domain>/.well-known/stellar.toml`, on port 443 and with no port in the domain; this
@@ -680,7 +680,7 @@ transaction (or simply the `/c/<id>` link) to a person who signs.
 
 ## For organizations
 
-`/empresas` (also `/orgs`, `web/orgs.html`, ES/EN) explains Run or Pay for companies (wellness: a per-km fund for a
+`/empresas` (also `/orgs`, `web/orgs.html`, ES/EN) explains Proof of Run for companies (wellness: a per-km fund for a
 cause or matched stakes; the company sees totals, never routes), health insurers (exploring: the insurer learns only
 "≥ 40 km this month"), municipalities and clubs ("Santiago Corre": a per-km pledge to a local cause, ranking and
 stamps per event) and AI agents, all on pieces that exist today, with what is missing said plainly. No pilots yet;
@@ -767,7 +767,7 @@ event, duel and bounty pages and the ranking all go through it, so every flow wo
 or any browser without Varial it is the main button. No extension and no smart contract: the passkey only derives the
 key of a normal Stellar account, so the escrows, the registry and Trustless Work see an ordinary G address.
 
-- **Create**: `navigator.credentials.create` with rp "Run or Pay" (id = the site's hostname), a random user handle,
+- **Create**: `navigator.credentials.create` with rp "Proof of Run" (id = the site's hostname), a random user handle,
   a discoverable credential (`residentKey: "required"`), `userVerification: "required"` and the PRF extension with a
   fixed 32-byte app salt, `SHA-256("run-or-pay/stellar/v1")`. If the authenticator does not return the PRF output at
   creation, the app asks the same passkey once more with `credentials.get`.

@@ -10,8 +10,8 @@ import { fetchRanking, periodTabs, rankTable, rt } from "./ranking-view.js";
 registerSW();
 
 const P = {
-  es: { kicker: "Run or Pay · testnet", title: "Ranking", sub: (p) => `Corredores por km probados · ${p}`, event: (n) => `Evento: ${n}`, all: "Ver el ranking general", foot: "Run or Pay · Build Your Bridge · solo testnet", source: "Código ↗", app: "Abrir Run or Pay", brands: "Para marcas: crear recompensa →" },
-  en: { kicker: "Run or Pay · testnet", title: "Ranking", sub: (p) => `Runners by km proven · ${p}`, event: (n) => `Event: ${n}`, all: "See the overall ranking", foot: "Run or Pay · Build Your Bridge · testnet only", source: "Source ↗", app: "Open Run or Pay", brands: "For brands: create a bounty →" },
+  es: { kicker: "Proof of Run · testnet", title: "Ranking", sub: (p) => `Corredores por km probados · ${p}`, event: (n) => `Evento: ${n}`, all: "Ver el ranking general", foot: "Proof of Run · Build Your Bridge · solo testnet", source: "Código ↗", app: "Abrir Proof of Run", brands: "Para marcas: crear recompensa →" },
+  en: { kicker: "Proof of Run · testnet", title: "Ranking", sub: (p) => `Runners by km proven · ${p}`, event: (n) => `Event: ${n}`, all: "See the overall ranking", foot: "Proof of Run · Build Your Bridge · testnet only", source: "Source ↗", app: "Open Proof of Run", brands: "For brands: create a bounty →" },
 }[lang === "es" ? "es" : "en"];
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);

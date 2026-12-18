@@ -23,7 +23,7 @@ const EXPERT = "https://stellar.expert/explorer/testnet";
 // ---------- strings ----------
 const T = {
   es: {
-    testnet: "Testnet", foot: "Run or Pay · Build Your Bridge · solo testnet", source: "Código ↗", other: "EN", otherLang: "en",
+    testnet: "Testnet", foot: "Proof of Run · Build Your Bridge · solo testnet", source: "Código ↗", other: "EN", otherLang: "en",
     race: "Carrera", social: "Salida social", marathon: "Maratón", trail: "Trail", club: "Entrenamiento de club", event: "Evento",
     collect: "El coleccionable de este evento", collectHint: "Cada asistente se lleva esta medalla, numerada y guardada en Stellar para siempre.",
     yours: (n, of) => `Tu coleccionable · #${n} de ${of}`, doorTitle: "Check-in en el lugar", doorText: (p) => `Ve${p ? ` a ${p}` : ""} y escanea el QR de quien organiza: te llevas el coleccionable, sin probar nada más.`,
@@ -37,14 +37,14 @@ const T = {
     joinNote: "Una firma en Varial: abre tu desafío del evento en el registro de carreras. Sin depósito, sin apuesta.",
     joined: "Estás dentro", joinedText: (n) => `Tu desafío #${n} del evento está en Stellar.`,
     howTitle: "Cómo hacer check-in",
-    how: (km, from, to) => [`Corre ${km} km entre ${from} y ${to}, con cualquier reloj o teléfono.`, "Abre Run or Pay: el evento aparece en «Tus desafíos». Sube el GPX, elígelo de Strava o prueba con una muestra.", "Tu navegador hace la prueba de conocimiento cero y Stellar la verifica. La estampa de asistencia llega sola."],
-    openApp: "Abrir Run or Pay", stampTitle: "Coleccionado ✓", stampText: "Probaste la carrera. Tu estampa de asistencia es tuya para siempre.", stampPending: "Probaste la carrera. Tu estampa se acuña apenas el contrato esté desplegado.",
+    how: (km, from, to) => [`Corre ${km} km entre ${from} y ${to}, con cualquier reloj o teléfono.`, "Abre Proof of Run: el evento aparece en «Tus desafíos». Sube el GPX, elígelo de Strava o prueba con una muestra.", "Tu navegador hace la prueba de conocimiento cero y Stellar la verifica. La estampa de asistencia llega sola."],
+    openApp: "Abrir Proof of Run", stampTitle: "Coleccionado ✓", stampText: "Probaste la carrera. Tu estampa de asistencia es tuya para siempre.", stampPending: "Probaste la carrera. Tu estampa se acuña apenas el contrato esté desplegado.",
     ended: "Este evento terminó.", live: "En curso", upcoming: "Próximo", over: "Terminado",
     noWallet: "Varial no está instalada en este navegador. Instálala desde varialwallet.com, pásala a Testnet y vuelve.",
     wrongNet: "Varial está en otra red. Abre Varial → Settings → Network → Testnet y vuelve a intentar.",
     declined: "Rechazaste la firma en Varial.", failed: "No se pudo unir: ",
     copy: "Copiar invitación", share: "Compartir invitación", copied: "¡Link copiado!", copyFail: "No se pudo copiar: ", whatsapp: "WhatsApp",
-    invite: (line) => `Corre conmigo: ${line}. Únete en Run or Pay:`,
+    invite: (line) => `Corre conmigo: ${line}. Únete en Proof of Run:`,
     locked: "Evento privado", lockedText: "Este evento solo se abre con su link de invitación. Pídeselo a quien organiza.",
     notFound: "Evento no encontrado", notFoundText: (id) => `No hay un evento #${id}.`, error: "No se pudo cargar el evento: ",
     zk: "La ruta nunca sale de tu teléfono: solo la prueba llega a Stellar.",
@@ -63,15 +63,15 @@ const T = {
     fee: "Trustless Work cobra 0,3% en cada pago.",
     staked: (n) => `Tus ${n} USDC están en tu escrow de Trustless Work. Termina la carrera y los recuperas, más tu parte del pozo.`,
     joinPool: (n) => `Unirme y apostar ${n} USDC`,
-    joinNotePool: (n) => `Tres firmas en Varial: tu propio escrow de Trustless Work, el depósito de ${n} USDC y tu desafío del evento. Run or Pay nunca toca la plata.`,
+    joinNotePool: (n) => `Tres firmas en Varial: tu propio escrow de Trustless Work, el depósito de ${n} USDC y tu desafío del evento. Proof of Run nunca toca la plata.`,
     stEscrow: "Crear tu escrow", stEscrowSub: "Trustless Work: solo tú puedes recuperarlo",
     stFund: "Depositar la apuesta", stFundSub: (n) => `${n} USDC entran al escrow`,
     stOpen: "Registrar en la cadena", stOpenSub: "Tu desafío del evento en el registro de carreras",
-    needUsdc: (n) => `Necesitas ${n} USDC en testnet. Abre Run or Pay, conecta Varial y usa «Conseguir USDC de prueba».`,
+    needUsdc: (n) => `Necesitas ${n} USDC en testnet. Abre Proof of Run, conecta Varial y usa «Conseguir USDC de prueba».`,
     missed: "no terminó",
   },
   en: {
-    testnet: "Testnet", foot: "Run or Pay · Build Your Bridge · testnet only", source: "Source ↗", other: "ES", otherLang: "es",
+    testnet: "Testnet", foot: "Proof of Run · Build Your Bridge · testnet only", source: "Source ↗", other: "ES", otherLang: "es",
     race: "Race", social: "Social run", marathon: "Marathon", trail: "Trail run", club: "Club training", event: "Event",
     collect: "This event's collectible", collectHint: "Everyone who shows up takes this medal home, numbered and kept on Stellar for good.",
     yours: (n, of) => `Your collectible · #${n} of ${of}`, doorTitle: "Check in at the meeting point", doorText: (p) => `Go${p ? ` to ${p}` : ""} and scan the organizer's QR: the collectible is yours, nothing else to prove.`,
@@ -85,14 +85,14 @@ const T = {
     joinNote: "One signature in Varial: it opens your event challenge in the run registry. No deposit, no stake.",
     joined: "You're in", joinedText: (n) => `Your event challenge #${n} is on Stellar.`,
     howTitle: "How to check in",
-    how: (km, from, to) => [`Run ${km} km between ${from} and ${to}, with any watch or phone.`, "Open Run or Pay: the event shows up under \"Your challenges\". Upload the GPX, pick it from Strava, or try a sample.", "Your browser makes the zero-knowledge proof and Stellar verifies it. The attendance stamp arrives on its own."],
-    openApp: "Open Run or Pay", stampTitle: "Collected ✓", stampText: "You proved the run. The attendance stamp is yours for good.", stampPending: "You proved the run. Your stamp is minted as soon as the contract is deployed.",
+    how: (km, from, to) => [`Run ${km} km between ${from} and ${to}, with any watch or phone.`, "Open Proof of Run: the event shows up under \"Your challenges\". Upload the GPX, pick it from Strava, or try a sample.", "Your browser makes the zero-knowledge proof and Stellar verifies it. The attendance stamp arrives on its own."],
+    openApp: "Open Proof of Run", stampTitle: "Collected ✓", stampText: "You proved the run. The attendance stamp is yours for good.", stampPending: "You proved the run. Your stamp is minted as soon as the contract is deployed.",
     ended: "This event has ended.", live: "On now", upcoming: "Upcoming", over: "Over",
     noWallet: "Varial is not installed in this browser. Install it from varialwallet.com, switch it to Testnet, and come back.",
     wrongNet: "Varial is on another network. Open Varial → Settings → Network → Testnet, then try again.",
     declined: "You declined the signature in Varial.", failed: "Could not join: ",
     copy: "Copy invite", share: "Share invite", copied: "Link copied!", copyFail: "Could not copy: ", whatsapp: "WhatsApp",
-    invite: (line) => `Run with me: ${line}. Join on Run or Pay:`,
+    invite: (line) => `Run with me: ${line}. Join on Proof of Run:`,
     locked: "Private event", lockedText: "This event only opens with its invite link. Ask the organizer for it.",
     notFound: "Event not found", notFoundText: (id) => `There is no event #${id}.`, error: "Could not load the event: ",
     zk: "Your route never leaves your phone: only the proof reaches Stellar.",
@@ -111,11 +111,11 @@ const T = {
     fee: "Trustless Work keeps 0.3% of each payment.",
     staked: (n) => `Your ${n} USDC is in your own Trustless Work escrow. Finish the run to get it back, plus your share of the pool.`,
     joinPool: (n) => `Join and stake ${n} USDC`,
-    joinNotePool: (n) => `Three signatures in Varial: your own Trustless Work escrow, the ${n} USDC deposit, and your event challenge. Run or Pay never touches the money.`,
+    joinNotePool: (n) => `Three signatures in Varial: your own Trustless Work escrow, the ${n} USDC deposit, and your event challenge. Proof of Run never touches the money.`,
     stEscrow: "Create your escrow", stEscrowSub: "Trustless Work: only you can get it back",
     stFund: "Deposit the stake", stFundSub: (n) => `${n} USDC into the escrow`,
     stOpen: "Register on chain", stOpenSub: "Your event challenge in the run registry",
-    needUsdc: (n) => `You need ${n} USDC on testnet. Open Run or Pay, connect Varial and use "Get test USDC".`,
+    needUsdc: (n) => `You need ${n} USDC on testnet. Open Proof of Run, connect Varial and use "Get test USDC".`,
     missed: "did not finish",
   },
 };
@@ -278,7 +278,7 @@ function draw() {
     : `<p class="hint">${esc(t.nobody)}</p>`;
   $("main").innerHTML = `
     <section class="sh-hero ev-hero">
-      <div class="kicker">${esc(t[ev.kind] ?? t.event)} #${ev.id} · Run or Pay</div>
+      <div class="kicker">${esc(t[ev.kind] ?? t.event)} #${ev.id} · Proof of Run</div>
       <h1 class="ev-name">${esc(ev.name)}</h1>
       <p class="sh-by"><b>${esc(km(ev.distance_m))} km</b> · ${esc(whenShort(meetAt()))}${ev.place ? ` · ${esc(ev.place)}` : ""}</p>
       <p class="hint ev-counts">${esc(countsText())}</p>
@@ -324,7 +324,7 @@ function wire() {
   if (cb) cb.textContent = t.share;
   // the share sheet (web/src/social.js): networks, copy, and an Instagram story of the event
   cb?.addEventListener("click", () => shareSheet({ url: inviteUrl(), title: document.title, lang: LANG, text: t.invite(line()),
-    story: ev ? { kicker: `${t[ev.kind] ?? t.event} #${ev.id} · Run or Pay`, who: ev.name, big: km(ev.distance_m), unit: "KM",
+    story: ev ? { kicker: `${t[ev.kind] ?? t.event} #${ev.id} · Proof of Run`, who: ev.name, big: km(ev.distance_m), unit: "KM",
       line: `${whenShort(meetAt())}${ev.place ? ` · ${ev.place}` : ""}`, progress: null, status: t.goingN(ev.count ?? ev.attendees.length), url: inviteUrl() } : null }));
   fillNames($("main"));
   $("joinBtn")?.addEventListener("click", join);

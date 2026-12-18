@@ -178,14 +178,14 @@ export function passport({ db, view, source, dataDir, root, publicUrl, Bad }) {
   const km = (m) => (m / 1000).toLocaleString("en-US", { maximumFractionDigits: 1 });
   const pl = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
   function meta(address, p) { // English, like the app by default (the page itself switches with ES/EN)
-    let title = `Runner passport · ${short(address)} · Run or Pay`;
+    let title = `Runner passport · ${short(address)} · Proof of Run`;
     let desc = "Every goal met is a stamp, proven on Stellar with zero knowledge. Your effort is forever.";
     if (p) {
       const t = p.totals;
       title = `Runner passport · ${pl(t.stamps, "stamp")} · ${km(t.proven_m)} km proven`;
       desc = `${short(address)}: ${t.met} of ${pl(t.challenges, "goal")} met${t.events ? `, ${pl(t.events, "event")}` : ""}. Every kilometre proven on Stellar with zero knowledge; the route was never revealed.`;
     }
-    const prop = [["og:type", "profile"], ["og:site_name", "Run or Pay"], ["og:title", title], ["og:description", desc], ["og:url", `${publicUrl}/p/${address}`]];
+    const prop = [["og:type", "profile"], ["og:site_name", "Proof of Run"], ["og:title", title], ["og:description", desc], ["og:url", `${publicUrl}/p/${address}`]];
     const name = [["description", desc], ["twitter:card", "summary"], ["twitter:title", title], ["twitter:description", desc]];
     const tags = prop.map(([k, c]) => `<meta property="${k}" content="${esc(c)}">`).concat(name.map(([k, c]) => `<meta name="${k}" content="${esc(c)}">`));
     return { title, tags: tags.join("\n  ") };

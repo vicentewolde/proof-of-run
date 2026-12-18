@@ -21,7 +21,7 @@ const EXPERT = "https://stellar.expert/explorer/testnet";
 // ---------- strings ----------
 const T = {
   es: {
-    testnet: "Testnet", foot: "Run or Pay · Build Your Bridge · solo testnet", source: "Código ↗", other: "EN", otherLang: "en",
+    testnet: "Testnet", foot: "Proof of Run · Build Your Bridge · solo testnet", source: "Código ↗", other: "EN", otherLang: "en",
     cover: "Pasaporte de corredor", coverSub: "Runner passport", holder: "Titular", since: "Miembro desde", number: "N.º", noSince: "Aún sin desafíos",
     motto: "Tu esfuerzo es eterno", account: "Ver cuenta ↗",
     km: "km probados", met: "metas cumplidas", stamps: "sellos", events: "eventos", wonBack: "USDC recuperados", streak: "metas seguidas", donated: "USDC donados", toPool: "USDC al pozo",
@@ -30,7 +30,7 @@ const T = {
     collFinisher: (k) => `${k} km cumplidos`, collCommon: (n) => (n === 1 ? "1 en común contigo" : `${n} en común contigo`), collYouToo: "Tú también",
     stampsTitle: "Sellos", stampsHint: "Cada sello es una meta probada en Stellar con conocimiento cero. La ruta nunca se reveló.",
     finisher: "Finisher", event: "Evento", organizer: "Organizador", bounty: "Recompensa", result: "Resultado oficial", onchain: "On-chain · NFT", verified: "Verificado · ZK",
-    ring: "Run or Pay · prueba ZK",
+    ring: "Proof of Run · prueba ZK",
     running: "En curso", progress: (a, b) => `${a} de ${b} km`, slot: "Próximo sello", page: "Pág.",
     goal: "meta", challenge: "Desafío",
     logTitle: "Historial", logHint: "Todos los desafíos de esta cuenta, cumplidos o no.", eventsTitle: "Eventos",
@@ -48,11 +48,11 @@ const T = {
     yes: "SÍ", no: "NO", bs_open: "Apuestas abiertas", bs_closed: "Cerradas · esperando el final", bs_settling: "Liquidando", bs_won: "Ganada", bs_lost: "Perdida", bs_refund: "Devuelta",
     pools: (y, n) => `Pozo: SÍ ${y} · NO ${n} USDC`, ifNow: (n) => `Si terminara ahora: ~${n} USDC`, ifBoth: (y, n) => `Si cumple: ~${y} · si no: ~${n} USDC`, final: (n) => `Recibió ${n} USDC`,
     escrow: "Escrow ↗", runnerOf: "de", betOn: (amt, side) => `${amt} USDC al ${side}`,
-    shareText: (n, k, m) => `${n ? `Pasaporte de ${n}` : "Mi pasaporte"} en Run or Pay: ${k} km probados con conocimiento cero en Stellar, ${m} metas cumplidas.`,
+    shareText: (n, k, m) => `${n ? `Pasaporte de ${n}` : "Mi pasaporte"} en Proof of Run: ${k} km probados con conocimiento cero en Stellar, ${m} metas cumplidas.`,
     storyKicker: "Pasaporte de corredor", storyLine: (m, c, s) => `${m} de ${c} metas cumplidas · ${s} sellos`, storyFoot: "Cada km probado en Stellar con conocimiento cero",
   },
   en: {
-    testnet: "Testnet", foot: "Run or Pay · Build Your Bridge · testnet only", source: "Source ↗", other: "ES", otherLang: "es",
+    testnet: "Testnet", foot: "Proof of Run · Build Your Bridge · testnet only", source: "Source ↗", other: "ES", otherLang: "es",
     cover: "Runner passport", coverSub: "Pasaporte de corredor", holder: "Holder", since: "Member since", number: "No.", noSince: "No challenges yet",
     motto: "Your effort is forever", account: "See account ↗",
     km: "km proven", met: "goals met", stamps: "stamps", events: "events", wonBack: "USDC won back", streak: "goals in a row", donated: "USDC donated", toPool: "USDC to the pool",
@@ -61,7 +61,7 @@ const T = {
     collFinisher: (k) => `${k} km goal met`, collCommon: (n) => (n === 1 ? "1 in common with you" : `${n} in common with you`), collYouToo: "You too",
     stampsTitle: "Stamps", stampsHint: "Each stamp is a goal proven on Stellar with zero knowledge. The route was never revealed.",
     finisher: "Finisher", event: "Event", organizer: "Organizer", bounty: "Bounty", result: "Official result", onchain: "On-chain · NFT", verified: "Verified · ZK",
-    ring: "Run or Pay · ZK proof",
+    ring: "Proof of Run · ZK proof",
     running: "Running", progress: (a, b) => `${a} of ${b} km`, slot: "Next stamp", page: "P.",
     goal: "goal", challenge: "Challenge",
     logTitle: "Log", logHint: "Every challenge of this account, met or not.", eventsTitle: "Events",
@@ -79,7 +79,7 @@ const T = {
     yes: "YES", no: "NO", bs_open: "Betting open", bs_closed: "Closed · waiting for the end", bs_settling: "Settling", bs_won: "Won", bs_lost: "Lost", bs_refund: "Refunded",
     pools: (y, n) => `Pool: YES ${y} · NO ${n} USDC`, ifNow: (n) => `If it ended now: ~${n} USDC`, ifBoth: (y, n) => `If met: ~${y} · if missed: ~${n} USDC`, final: (n) => `Got ${n} USDC`,
     escrow: "Escrow ↗", runnerOf: "of", betOn: (amt, side) => `${amt} USDC on ${side}`,
-    shareText: (n, k, m) => `${n ? `${n}'s` : "My"} Run or Pay passport: ${k} km proven with zero knowledge on Stellar, ${m} goals met.`,
+    shareText: (n, k, m) => `${n ? `${n}'s` : "My"} Proof of Run passport: ${k} km proven with zero knowledge on Stellar, ${m} goals met.`,
     storyKicker: "Runner passport", storyLine: (m, c, s) => `${m} of ${c} goals met · ${s} stamps`, storyFoot: "Every km proven on Stellar with zero knowledge",
   },
 };
@@ -159,7 +159,7 @@ function rectStamp(s) {
       <text x="120" y="42" class="s-kind" font-size="14" text-anchor="middle">${esc(kindLabel.toUpperCase())}</text>
       <line x1="${org ? 62 : 40}" y1="51" x2="${org ? 178 : 200}" y2="51" class="s-line" stroke-width="1.2"/>
       ${s.distance_m && !org ? bigKm(s.distance_m, 120, 100, 44) : `<text x="120" y="98" class="s-big" font-size="${Math.min(30, Math.round((org ? 160 : 190) / (big.length * 0.42)))}" text-anchor="middle">${esc(big)}</text>`}
-      <text x="120" y="${s.distance_m && !org ? 121 : 119}" class="s-small" font-size="11" text-anchor="middle">${esc(s.distance_m && !org ? title : "RUN OR PAY")}</text>
+      <text x="120" y="${s.distance_m && !org ? 121 : 119}" class="s-small" font-size="11" text-anchor="middle">${esc(s.distance_m && !org ? title : "PROOF OF RUN")}</text>
       <text x="120" y="${org ? 138 : 141}" class="s-ring" font-size="${org ? 10 : 11}" text-anchor="middle">${esc(foot)}</text>
     </g>
   </svg>`;
@@ -211,7 +211,7 @@ function cover(p) {
       </g><g transform="translate(40 40) scale(1.25)"><rect width="32" height="32" rx="7" fill="currentColor"/><path d="M9 22l5-12 4 7 2-3 3 8" stroke="#050810" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></g></svg>
     </div>
     <div class="pp-id">
-      <div class="pp-brand">Run or Pay · ${esc(t.coverSub)}</div>
+      <div class="pp-brand">Proof of Run · ${esc(t.coverSub)}</div>
       <h1 class="pp-title">${esc(t.cover)}</h1>
       <dl class="pp-fields">
         <div><dt>${esc(t.holder)}</dt><dd>${who(ADDRESS, { link: `${EXPERT}/account/${ADDRESS}`, external: true })}</dd></div>
@@ -251,7 +251,7 @@ function collection(p) {
   const common = mine && ADDRESS !== mine.address ? items.filter((b) => mine.keys.has(collKey(b))).length : 0;
   const card = (b) => {
     const isEv = Boolean(b.event), org = b.kind === "organizer";
-    const name = b.title && !/finisher · Run or Pay/i.test(b.title) ? b.title : t.collFinisher(km(b.goal_m ?? b.distance_m ?? 0));
+    const name = b.title && !/finisher · Proof of Run/i.test(b.title) ? b.title : t.collFinisher(km(b.goal_m ?? b.distance_m ?? 0));
     const href = isEv ? `/e/${b.event}` : b.challenge ? `/c/${b.challenge}` : null;
     const shared = mine && ADDRESS !== mine.address && mine.keys.has(collKey(b));
     const art = medalSvg({ medal: b.medal ?? FINISHER(b.goal_m ?? b.distance_m ?? 0), name, bottom: medalFoot({ date: b.date, distance_m: b.distance_m, locale: LOCALE }), edition: b.edition, total: b.edition ? b.count : null });
@@ -285,7 +285,7 @@ function book(p) {
     <div class="pp-page${empty ? " is-empty" : ""}">
       ${empty ? `<div class="pp-empty"><h3>${esc(t.emptyTitle)}</h3><p class="hint">${esc(t.emptyText)}</p><a class="btn primary" href="/">${esc(t.cta)}</a></div>` : ""}
       <div class="pp-grid">${items.join("")}</div>
-      <div class="pp-pageno"><span>Run or Pay</span><span>${esc(t.page)} 1</span></div>
+      <div class="pp-pageno"><span>Proof of Run</span><span>${esc(t.page)} 1</span></div>
     </div>
     ${p.stampsContract ? `<p class="hint pp-contract"><a href="${EXPERT}/contract/${esc(p.stampsContract)}" target="_blank" rel="noopener">${esc(t.contract)}</a></p>` : ""}
   </section>`;
@@ -368,7 +368,7 @@ async function openShare() {
   const p = passport, name = await nameOf(ADDRESS);
   shareSheet({
     url: shareUrl(), title: document.title, lang: LANG, text: p ? t.shareText(name, km(p.totals.proven_m), p.totals.met) : "",
-    story: p ? { kicker: `${t.storyKicker} · Run or Pay`, whoLabel: t.holder.toUpperCase(), who: name ?? short(ADDRESS), big: km(p.totals.proven_m), unit: "KM",
+    story: p ? { kicker: `${t.storyKicker} · Proof of Run`, whoLabel: t.holder.toUpperCase(), who: name ?? short(ADDRESS), big: km(p.totals.proven_m), unit: "KM",
       line: t.storyLine(p.totals.met, p.totals.challenges, p.totals.stamps), progress: null, url: shareUrl(), foot: t.storyFoot } : null,
   });
 }

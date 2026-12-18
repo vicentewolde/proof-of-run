@@ -174,11 +174,11 @@ export function checkLogoImage(dataUrl) {
   return { bytes, ext: png ? "png" : "jpg" };
 }
 
-/** Why escrow `e` cannot back bounty `b` (or any Run or Pay bounty, without `b`), or null when it can. */
+/** Why escrow `e` cannot back bounty `b` (or any Proof of Run bounty, without `b`), or null when it can. */
 export function escrowProblem(e, b) {
   const r = e?.roles ?? {}, J = judgeKey().publicKey();
   const t = parseBounty(e?.engagementId);
-  if (!e || !t) return "not a Run or Pay bounty escrow";
+  if (!e || !t) return "not a Proof of Run bounty escrow";
   if (r.approver !== approverKey().publicKey() || r.releaseSigner !== J || r.disputeResolver !== J || r.platformAddress !== J)
     return "the judge does not hold this escrow's approver, release and dispute roles";
   if (Math.abs(Number(e.amount) - (t.rewardCents * t.max) / 100) > 1e-7) return "the escrow's amount is not reward × runners";
@@ -527,8 +527,8 @@ export function bountyRoutes({ dataDir, need, isG, isC, track, noJudge }) {
     if (!existsSync(file)) { res.writeHead(404).end("bounty page not built (cd web && npx vite build)"); return true; }
     const isNew = m[1] === "new", b = isNew ? null : store.bounties[Number(m[1])];
     const open = b && b.status !== "draft";
-    const { title, desc } = isNew ? { title: "Run or Pay · crear una recompensa", desc: "Para marcas: paga USDC a los corredores que prueben una distancia en Stellar. El depósito queda en un escrow de Trustless Work." } : og(open ? b : null);
-    const tags = [["og:type", "website"], ["og:site_name", "Run or Pay"], ["og:title", title], ["og:description", desc], ["og:url", `${publicUrl}/b/${m[1]}`]]
+    const { title, desc } = isNew ? { title: "Proof of Run · crear una recompensa", desc: "Para marcas: paga USDC a los corredores que prueben una distancia en Stellar. El depósito queda en un escrow de Trustless Work." } : og(open ? b : null);
+    const tags = [["og:type", "website"], ["og:site_name", "Proof of Run"], ["og:title", title], ["og:description", desc], ["og:url", `${publicUrl}/b/${m[1]}`]]
       .map(([k, c]) => `<meta property="${k}" content="${escHtml(c)}">`)
       .concat([["description", desc], ["twitter:card", "summary"], ["twitter:title", title], ["twitter:description", desc]].map(([k, c]) => `<meta name="${k}" content="${escHtml(c)}">`))
       .join("\n  ");
@@ -550,7 +550,7 @@ const kmEs = (m) => (m / 1000).toLocaleString("es-CL", { maximumFractionDigits: 
 const usdEs = (n) => Number(n).toLocaleString("es-CL", { maximumFractionDigits: 2 });
 /** "Recompensa · 21,1 km · 5 USDC × 10 corredores · Lucky Run Store" (Spanish: the links travel in Chilean chats). */
 export function og(b) {
-  if (!b) return { title: "Run or Pay · recompensa", desc: "Una marca paga USDC a los corredores que prueben una distancia en Stellar, con conocimiento cero." };
+  if (!b) return { title: "Proof of Run · recompensa", desc: "Una marca paga USDC a los corredores que prueben una distancia en Stellar, con conocimiento cero." };
   const title = `Recompensa · ${kmEs(b.goal_m)} km · ${usdEs(reward(b))} USDC × ${b.max} corredor${b.max === 1 ? "" : "es"} · ${b.name}`;
   const day = (s) => new Date(s * 1000).toLocaleDateString("es-CL", { day: "numeric", month: "short", timeZone: "America/Santiago" }).replace(/\./g, "");
   const fin = finishersOf(b).length, left = Math.max(0, b.max - fin);

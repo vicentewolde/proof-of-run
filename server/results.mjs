@@ -1,5 +1,5 @@
 // Official race results ("registros oficiales"): a runner links the organizer's official results page for a race, and
-// Run or Pay keeps the evidence that the claimed time is real, so another race (or anyone) can check it.
+// Proof of Run keeps the evidence that the claimed time is real, so another race (or anyone) can check it.
 //
 //   POST /api/results { token, owner, race, date, distance_m, time, bib?, url, nameOnResults }  (owner session)
 //        → fetches the URL (server/safe-fetch.mjs: SSRF guard, 8 s, 3 MB), keeps sha256 of the body and the fetch

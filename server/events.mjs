@@ -360,16 +360,16 @@ export function serveEventPage(res, { root, publicUrl, registry }, id, code) {
   if (!existsSync(file)) return res.writeHead(404).end("event page not built (cd web && npx vite build)");
   const ev = store.events[id];
   const open = ev && (ev.public || code === ev.code);
-  let title = "Run or Pay · event", desc = "Run it, prove it with zero knowledge on Stellar, get a stamp.";
+  let title = "Proof of Run · event", desc = "Run it, prove it with zero knowledge on Stellar, get a stamp.";
   if (ev && open) {
     const km = (ev.distance_m / 1000).toLocaleString("en", { maximumFractionDigits: 1 });
     title = `${ev.name} · ${KINDS[ev.kind] ?? "Event"} ${km} km`;
-    desc = `${eventLine(ev).split(" · ").slice(2).join(" · ")}. ${ev.attendees.length ? `${ev.attendees.length} going. ` : ""}${ev.description || "Join on Run or Pay, run it, prove it on Stellar and take the medal home."}`.slice(0, 300);
-  } else if (ev) title = "Run or Pay · private event";
+    desc = `${eventLine(ev).split(" · ").slice(2).join(" · ")}. ${ev.attendees.length ? `${ev.attendees.length} going. ` : ""}${ev.description || "Join on Proof of Run, run it, prove it on Stellar and take the medal home."}`.slice(0, 300);
+  } else if (ev) title = "Proof of Run · private event";
   const url = `${publicUrl}/e/${id}${open && !ev.public ? `?code=${encodeURIComponent(code)}` : ""}`;
   // the link preview's picture (server/og.mjs): only for public events, private ones keep a plain card
   const img = ev?.public ? `${publicUrl}/og/e/${id}.jpg` : null;
-  const prop = [["og:type", "website"], ["og:site_name", "Run or Pay"], ["og:title", title], ["og:description", desc], ["og:url", url],
+  const prop = [["og:type", "website"], ["og:site_name", "Proof of Run"], ["og:title", title], ["og:description", desc], ["og:url", url],
     ...(img ? [["og:image", img], ["og:image:type", "image/jpeg"], ["og:image:width", "1200"], ["og:image:height", "630"], ["og:image:alt", title]] : [])];
   const name = [["description", desc], ["twitter:card", img ? "summary_large_image" : "summary"], ["twitter:title", title], ["twitter:description", desc], ...(img ? [["twitter:image", img]] : [])];
   const tags = prop.map(([k, c]) => `<meta property="${k}" content="${escHtml(c)}">`).concat(name.map(([k, c]) => `<meta name="${k}" content="${escHtml(c)}">`)).join("\n  ");

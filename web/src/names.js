@@ -2,7 +2,7 @@
 //
 //   nameOf(address)          → Promise<string | null>   "vicente", "vicente*agentpey.com", or null. Cached per page;
 //                              calls made in the same tick go out as one GET /api/names?addresses=… request.
-//   resolve(q)               → Promise<{ address, name, source }>  a Run or Pay name, name*domain (SEP-2) or a G…;
+//   resolve(q)               → Promise<{ address, name, source }>  a Proof of Run name, name*domain (SEP-2) or a G…;
 //                              throws when nobody has that name.
 //   claim(address, name, signFn) → Promise<{ address, name, federation }>  asks the server for a challenge, signs it
 //                              with signFn(xdr) → signed xdr (pass W.sign from wallet.js: Varial or passkey) and

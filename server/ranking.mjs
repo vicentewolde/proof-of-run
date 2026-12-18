@@ -86,9 +86,9 @@ export function rankingRoutes({ db, view, need }) {
     if (!(req.method === "GET" && /^\/r\/?$/.test(url.pathname))) return false;
     const file = join(root, "web/dist/ranking.html");
     if (!existsSync(file)) { res.writeHead(404).end("ranking page not built (cd web && npx vite build)"); return true; }
-    const title = "Ranking · Run or Pay", desc = "Corredores ordenados por km probados en Stellar con conocimiento cero. Todo es público en Stellar; la ruta no.";
+    const title = "Ranking · Proof of Run", desc = "Corredores ordenados por km probados en Stellar con conocimiento cero. Todo es público en Stellar; la ruta no.";
     const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-    const tags = [["og:type", "website"], ["og:site_name", "Run or Pay"], ["og:title", title], ["og:description", desc], ["og:url", `${publicUrl}/r`]]
+    const tags = [["og:type", "website"], ["og:site_name", "Proof of Run"], ["og:title", title], ["og:description", desc], ["og:url", `${publicUrl}/r`]]
       .map(([k, c]) => `<meta property="${k}" content="${esc(c)}">`).concat([["description", desc], ["twitter:card", "summary"]].map(([k, c]) => `<meta name="${k}" content="${esc(c)}">`)).join("\n  ");
     const html = readFileSync(file, "utf8")
       .replace(/<meta (?:property="og:[^"]*"|name="(?:description|twitter:[^"]*)") content="[^"]*">\s*/g, "")

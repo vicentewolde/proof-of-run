@@ -12,9 +12,9 @@ registerSW();
 
 const T = {
   es: {
-    testnet: "Testnet", foot: "Run or Pay · Build Your Bridge · solo testnet", source: "Código ↗", home: "App", other: "EN", otherLang: "en",
+    testnet: "Testnet", foot: "Proof of Run · Build Your Bridge · solo testnet", source: "Código ↗", home: "App", other: "EN", otherLang: "en",
     kicker: "Clave de pruebas v2 · ceremonia abierta", title: "Ceremonia",
-    why1: "Las pruebas de Run or Pay usan una clave que nace de números aleatorios secretos. Quien conociera esos números podría falsificar carreras.",
+    why1: "Las pruebas de Proof of Run usan una clave que nace de números aleatorios secretos. Quien conociera esos números podría falsificar carreras.",
     why2: "Por eso la clave se arma entre muchas personas: cada una mezcla su propia aleatoriedad encima de la anterior y la borra.",
     why3: "Si al menos una persona fue honesta y borró su aleatoriedad, nadie puede falsificar pruebas.",
     chainTitle: "La cadena", chainMeta: (n) => `${n} ${n === 1 ? "aporte" : "aportes"} · clave v2 (run_v2)`,
@@ -38,9 +38,9 @@ const T = {
     full: "hash completo", dl: ".zkey ↗", mb: (n) => `${n} MB`,
   },
   en: {
-    testnet: "Testnet", foot: "Run or Pay · Build Your Bridge · testnet only", source: "Source ↗", home: "App", other: "ES", otherLang: "es",
+    testnet: "Testnet", foot: "Proof of Run · Build Your Bridge · testnet only", source: "Source ↗", home: "App", other: "ES", otherLang: "es",
     kicker: "v2 proving key · open ceremony", title: "Ceremony",
-    why1: "Run or Pay's proofs use a key born from secret random numbers. Whoever knew those numbers could forge runs.",
+    why1: "Proof of Run's proofs use a key born from secret random numbers. Whoever knew those numbers could forge runs.",
     why2: "So the key is built by many people: each one mixes their own randomness on top of the previous key and deletes it.",
     why3: "If at least one person was honest and deleted their randomness, nobody can forge proofs.",
     chainTitle: "The chain", chainMeta: (n) => `${n} ${n === 1 ? "contribution" : "contributions"} · v2 key (run_v2)`,

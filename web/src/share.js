@@ -19,7 +19,7 @@ const FALLBACK_REGISTRY = "CDEX6HMZ35POWVDAQH6IDALPEFQNIEPCPOI3FWCMS4JM5WV5GTVKY
 // ---------- strings ----------
 const T = {
   es: {
-    testnet: "Testnet", foot: "Run or Pay · Build Your Bridge · solo testnet", source: "Código ↗", other: "EN", otherLang: "en",
+    testnet: "Testnet", foot: "Proof of Run · Build Your Bridge · solo testnet", source: "Código ↗", other: "EN", otherLang: "en",
     challenge: "Desafío", by: "antes del", runner: "Corredor", witness: "Testigo",
     phTitle: "Fotos de la carrera", phWhat: "¿Qué es esto? Fotos que el corredor agregó como evidencia extra. La hora de cada foto (EXIF) se compara con la ventana del desafío; la ubicación GPS se borró antes de subirla.",
     phIn: "Dentro de la ventana", phOut: "Fuera de la ventana", phNoTime: "Sin hora en la foto", phTz: "hora local del teléfono", phGps: "GPS borrado", phSha: "sha256 del original",
@@ -41,7 +41,7 @@ const T = {
     copy: "Copiar link", copied: "¡Link copiado!", share: "Compartir", copyFail: "No se pudo copiar: ",
     shareText: (g, amt, n) => `${n ? `${n} apostó` : "Aposté"} ${amt} USDC a que corre ${g} km. Cada km se prueba en Stellar con conocimiento cero. ¿Cumplirá?`,
     storyLine: (g, r, amt) => `de ${g} km · ${r} carrera${r === 1 ? "" : "s"} · ${amt} USDC en juego`,
-    certTitle: "Certificado · Run or Pay", certLead: "Se certifica que", certDid: "completó", certIn: (n) => `en ${n} carrera${n === 1 ? "" : "s"} · meta`,
+    certTitle: "Certificado · Proof of Run", certLead: "Se certifica que", certDid: "completó", certIn: (n) => `en ${n} carrera${n === 1 ? "" : "s"} · meta`,
     certVerified: "Verificado en Stellar con una prueba de conocimiento cero",
     certPrivate: "La ruta nunca se reveló: ni un solo punto GPS salió de su teléfono.",
     certDate: "Fecha", certNo: "Desafío", certSeal: "verificado", certMotto: "Tu distancia. Verificada. Para siempre.",
@@ -71,7 +71,7 @@ const T = {
     sponIf: (k, n, to) => `Si corre ${k} km, ${to} recibe ${n} USDC.`,
     sponHow: (cap) => `Depositas ${cap} USDC (el tope) en un escrow de Trustless Work. Lo que no se use vuelve a ti.`,
     benRunner: "El corredor", benRunnerAbout: "Un premio por km para motivarlo: el dinero va a su cuenta.",
-    benCustom: "Otra cuenta", benCustomAbout: "Un nombre de Run or Pay, nombre*dominio (ej. vicente*agentpey.com) o una cuenta G…",
+    benCustom: "Otra cuenta", benCustomAbout: "Un nombre de Proof of Run, nombre*dominio (ej. vicente*agentpey.com) o una cuenta G…",
     benFind: "Buscar", benFound: (a) => `Encontrado: ${a}`, benNotFound: "No encontramos esa cuenta: ",
     benDemo: "demo · ficticia", toRunner: "el corredor", toCustom: "esa cuenta",
     sponBadRate: "El monto por km va de 0,01 a 100 USDC.", sponBadCap: "El tope es un número entero de USDC, de 1 a 1000.", sponNeedBen: "Elige quién recibe el dinero (y busca la cuenta si es otra).",
@@ -121,7 +121,7 @@ const T = {
     myBetAll: "Ver todas mis apuestas ↗", myBetEscrow: "Tu escrow ↗",
   },
   en: {
-    testnet: "Testnet", foot: "Run or Pay · Build Your Bridge · testnet only", source: "Source ↗", other: "ES", otherLang: "es",
+    testnet: "Testnet", foot: "Proof of Run · Build Your Bridge · testnet only", source: "Source ↗", other: "ES", otherLang: "es",
     challenge: "Challenge", by: "by", runner: "Runner", witness: "Witness",
     phTitle: "Run photos", phWhat: "What is this? Photos the runner added as extra evidence. Each photo's time (EXIF) is compared with the challenge window; the GPS location was removed before upload.",
     phIn: "Inside the window", phOut: "Outside the window", phNoTime: "No time in the photo", phTz: "phone's local time", phGps: "GPS removed", phSha: "sha256 of the original",
@@ -143,7 +143,7 @@ const T = {
     copy: "Copy link", copied: "Link copied!", share: "Share", copyFail: "Could not copy: ",
     shareText: (g, amt, n) => `${n ? `${n} put` : "I put"} ${amt} USDC on running ${g} km. Every km is proven on Stellar with zero knowledge. Will they make it?`,
     storyLine: (g, r, amt) => `of ${g} km · ${r} run${r === 1 ? "" : "s"} · ${amt} USDC at stake`,
-    certTitle: "Certificate · Run or Pay", certLead: "This certifies that", certDid: "completed", certIn: (n) => `in ${n} run${n === 1 ? "" : "s"} · goal`,
+    certTitle: "Certificate · Proof of Run", certLead: "This certifies that", certDid: "completed", certIn: (n) => `in ${n} run${n === 1 ? "" : "s"} · goal`,
     certVerified: "Verified on Stellar with a zero-knowledge proof",
     certPrivate: "The route was never revealed: not a single GPS point left the runner's phone.",
     certDate: "Date", certNo: "Challenge", certSeal: "verified", certMotto: "Your distance. Verified. Forever.",
@@ -173,7 +173,7 @@ const T = {
     sponIf: (k, n, to) => `If they run ${k} km, ${to} gets ${n} USDC.`,
     sponHow: (cap) => `You deposit ${cap} USDC (the cap) into a Trustless Work escrow. Whatever is not used comes back to you.`,
     benRunner: "The runner", benRunnerAbout: "A prize per km to push them: the money goes to their account.",
-    benCustom: "Another account", benCustomAbout: "A Run or Pay name, name*domain (e.g. vicente*agentpey.com) or a G… account",
+    benCustom: "Another account", benCustomAbout: "A Proof of Run name, name*domain (e.g. vicente*agentpey.com) or a G… account",
     benFind: "Find", benFound: (a) => `Found: ${a}`, benNotFound: "We could not find that account: ",
     benDemo: "demo · fictional", toRunner: "the runner", toCustom: "that account",
     sponBadRate: "The amount per km goes from 0.01 to 100 USDC.", sponBadCap: "The cap is a whole number of USDC, from 1 to 1000.", sponNeedBen: "Choose who gets the money (and find the account if it is another one).",
@@ -318,7 +318,7 @@ function draw(c) {
   document.body.classList.toggle("is-met", met);
   $("main").innerHTML = `
     <section class="sh-hero">
-      <div class="kicker">${esc(t.challenge)} #${c.id} · Run or Pay</div>
+      <div class="kicker">${esc(t.challenge)} #${c.id} · Proof of Run</div>
       <h1 class="sh-goal">${km(c.goal_m)}<small>km</small></h1>
       ${challengeTag(c, LANG) ? `<p class="sh-kind">${esc(challengeTag(c, LANG))}</p>` : ""}
       <p class="sh-by">${goalLabel(c, LANG) ? esc(window_(c)) : `${esc(t.by)} ${esc(day(c.t_end))}`} · <b>${money(c.amount)} USDC</b></p>

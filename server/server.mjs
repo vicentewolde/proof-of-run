@@ -1,4 +1,4 @@
-// Run or Pay server: serves the web app and the proving files, keeps the Trustless Work API key off the browser,
+// Proof of Run server: serves the web app and the proving files, keeps the Trustless Work API key off the browser,
 // pays the fees for run proofs, and runs the judge every 30 s. It never holds the runner's funds or keys: every
 // escrow transaction it prepares is signed in the runner's (or the witness's) wallet.
 //
@@ -359,7 +359,7 @@ async function judgeAll() {
 /** A finisher stamp (kind 1) in the runner's passport once a challenge is met. */
 async function finisherStamp(id, v) {
   try {
-    const r = await mintStamp({ to: v.runner, kind: 1, refId: Number(id), title: `${goalLabel(v, "en") ?? `${(v.goal_m / 1000).toLocaleString("en", { maximumFractionDigits: 1 })} km`}${v.sport && v.sport !== "run" ? ` ${v.sport}` : ""} finisher · Run or Pay #${id}`, date: Math.floor(Date.now() / 1000) });
+    const r = await mintStamp({ to: v.runner, kind: 1, refId: Number(id), title: `${goalLabel(v, "en") ?? `${(v.goal_m / 1000).toLocaleString("en", { maximumFractionDigits: 1 })} km`}${v.sport && v.sport !== "run" ? ` ${v.sport}` : ""} finisher · Proof of Run #${id}`, date: Math.floor(Date.now() / 1000) });
     if (r.pending) return;
     db.challenges[id].stamp = { id: r.id, tx: r.tx ?? null };
     save();
@@ -388,7 +388,7 @@ function shareView(id) {
 const escHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const kmText = (m) => (m / 1000).toLocaleString("en", { maximumFractionDigits: 1 });
 function shareMeta(id, v) {
-  let title = `Run or Pay · challenge #${id}`, desc = "Stake USDC on your running goal. Prove each run with a zero-knowledge proof on Stellar.";
+  let title = `Proof of Run · challenge #${id}`, desc = "Stake USDC on your running goal. Prove each run with a zero-knowledge proof on Stellar.";
   if (v) {
     const by = new Date(v.t_end * 1000).toLocaleDateString("en", { weekday: "short", month: "short", day: "numeric" }).replace(",", "");
     // "Time trial · 5 km in 25:00", "Bike · Early bird · tomorrow 05:00–07:30", or "50 km by Sun Dec 20 · Bike"
@@ -404,7 +404,7 @@ function shareMeta(id, v) {
       desc = `${kmText(v.proven_m)} of ${kmText(v.goal_m)} km proven in ${runs} · ${days >= 1 ? `${days} day${days === 1 ? "" : "s"} left` : "last day"}. Every run is proven with zero knowledge on Stellar.`;
     }
   }
-  const prop = [["og:type", "website"], ["og:site_name", "Run or Pay"], ["og:title", title], ["og:description", desc], ["og:url", `${PUBLIC_URL}/c/${id}`]];
+  const prop = [["og:type", "website"], ["og:site_name", "Proof of Run"], ["og:title", title], ["og:description", desc], ["og:url", `${PUBLIC_URL}/c/${id}`]];
   const name = [["description", desc], ["twitter:card", "summary"], ["twitter:title", title], ["twitter:description", desc]];
   const tags = prop.map(([k, c]) => `<meta property="${k}" content="${escHtml(c)}">`).concat(name.map(([k, c]) => `<meta name="${k}" content="${escHtml(c)}">`));
   return { title, tags: tags.join("\n  ") };
@@ -461,17 +461,17 @@ createServer(async (req, res) => {
     let payload = { error: "Strava sign-in was cancelled or expired. Try again." };
     if (ok && url.searchParams.get("code") && (url.searchParams.get("scope") ?? "").includes("activity:read")) {
       try { payload = await stravaToken({ grant_type: "authorization_code", code: url.searchParams.get("code") }); } catch (e) { payload = { error: e.message }; }
-    } else if (ok && url.searchParams.get("code")) payload = { error: "Run or Pay needs permission to read your activities. Tick it on Strava's page." };
+    } else if (ok && url.searchParams.get("code")) payload = { error: "Proof of Run needs permission to read your activities. Tick it on Strava's page." };
     const js = JSON.stringify(payload).replace(/</g, "\\u003c");
     if (hand) {
       handoffs.set(hand.h, { payload, until: Date.now() + 10 * 60_000 });
       const good = !payload.error, title = good ? "Strava connected" : "Strava not connected";
       if (hand.app || !hand.o) return res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" })
-        .end(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Run or Pay</title><style>body{margin:0;min-height:100vh;display:grid;place-content:center;gap:14px;text-align:center;background:#050810;color:#f0f4f8;font:17px/1.45 system-ui,sans-serif;padding:24px}b{font-size:1.6rem;color:${good ? "#39ff14" : "#ff5d6c"}}span{color:#8892a6}</style><b>${good ? "✓ " : ""}${title}</b><span>${good ? "Close this window (✕ at the top) to go back to Run or Pay.<br>Cierra esta ventana (✕ arriba) para volver a Run or Pay." : String(payload.error).replace(/[<&]/g, "")}</span>`);
+        .end(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Proof of Run</title><style>body{margin:0;min-height:100vh;display:grid;place-content:center;gap:14px;text-align:center;background:#050810;color:#f0f4f8;font:17px/1.45 system-ui,sans-serif;padding:24px}b{font-size:1.6rem;color:${good ? "#39ff14" : "#ff5d6c"}}span{color:#8892a6}</style><b>${good ? "✓ " : ""}${title}</b><span>${good ? "Close this window (✕ at the top) to go back to Proof of Run.<br>Cierra esta ventana (✕ arriba) para volver a Proof of Run." : String(payload.error).replace(/[<&]/g, "")}</span>`);
       return res.writeHead(302, { Location: `${hand.o}${JSON.parse(back)}${JSON.parse(back).includes("?") ? "&" : "?"}strava=${hand.h}`, "Cache-Control": "no-store" }).end();
     }
     return res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" })
-      .end(`<!doctype html><meta charset="utf-8"><title>Run or Pay</title><script>try{localStorage.setItem("rop-strava",JSON.stringify(${js}))}catch(e){}location.replace(${back})</script>`);
+      .end(`<!doctype html><meta charset="utf-8"><title>Proof of Run</title><script>try{localStorage.setItem("rop-strava",JSON.stringify(${js}))}catch(e){}location.replace(${back})</script>`);
   }
   const page = req.method === "GET" && /^\/c\/(\d{1,12})\/?$/.exec(url.pathname);
   if (page) return servePage(res, Number(page[1])).catch((e) => { console.error("share", e.message); if (!res.headersSent) res.writeHead(500).end("error"); });
@@ -506,4 +506,4 @@ createServer(async (req, res) => {
   if (file.startsWith(dist) && serveFile(res, file)) return;
   if (serveFile(res, join(dist, "index.html"))) return;
   res.writeHead(404).end("not found");
-}).listen(PORT, () => console.log(`Run or Pay on http://localhost:${PORT} (new challenges: registry ${currentRegistry().key} ${REGISTRY}; also reads ${REGISTRIES.filter((r) => r !== currentRegistry()).map((r) => `${r.key} ${r.contract}`).join(", ")}; judge ${judgeKey().publicKey()})`));
+}).listen(PORT, () => console.log(`Proof of Run on http://localhost:${PORT} (new challenges: registry ${currentRegistry().key} ${REGISTRY}; also reads ${REGISTRIES.filter((r) => r !== currentRegistry()).map((r) => `${r.key} ${r.contract}`).join(", ")}; judge ${judgeKey().publicKey()})`));

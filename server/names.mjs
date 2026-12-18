@@ -1,9 +1,9 @@
-// Names: "vicente" instead of GDVX…NJZ6. A small directory of Run or Pay names, plus Stellar federation (SEP-2).
+// Names: "vicente" instead of GDVX…NJZ6. A small directory of Proof of Run names, plus Stellar federation (SEP-2).
 //
 //   GET  /api/names/<G…>             → { address, name, source, federation }   or 404
 //                                      source "runorpay" (claimed here) or "agentpey" (vicente*agentpey.com, cached)
 //   GET  /api/names?addresses=G1,G2  → { G1: { name, source, federation }, … } (only the ones with a name; ≤ 60)
-//   GET  /api/names/resolve?q=…      → { address, name, source } or 404. q is a Run or Pay name ("vicente"), a
+//   GET  /api/names/resolve?q=…      → { address, name, source } or 404. q is a Proof of Run name ("vicente"), a
 //                                      federation address ("vicente*agentpey.com": stellar.toml → FEDERATION_SERVER →
 //                                      ?q=…&type=name) or a G… address (echoed back, with its name if any)
 //   GET  /api/names/challenge?address=G…  → { xdr, expires }: a SEP-10 style challenge to sign in the wallet
@@ -156,7 +156,7 @@ export function nameRoutes({ dataDir, publicUrl, Bad, serverKey, fetchFn = fetch
         return { address: r.address, name: r.name, source: "federation" };
       }
       const a = byName().get(s.toLowerCase().replace(/^@/, ""));
-      if (!a) throw fail(`nobody is called ${s} on Run or Pay`, 404);
+      if (!a) throw fail(`nobody is called ${s} on Proof of Run`, 404);
       return { address: a, name: store.byAddress[a].name, source: "runorpay" };
     },
     "GET /api/names/challenge": async (_b, q) => {
@@ -196,7 +196,7 @@ export function nameRoutes({ dataDir, publicUrl, Bad, serverKey, fetchFn = fetch
     }
     if (url.pathname === "/.well-known/stellar.toml") {
       res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8", "Access-Control-Allow-Origin": "*" })
-        .end(`# Run or Pay names: payment names on Stellar for this host (SEP-1, SEP-2). Testnet.\nNETWORK_PASSPHRASE="${NETWORK}"\nFEDERATION_SERVER="${publicUrl}/federation"\n\n[DOCUMENTATION]\nORG_NAME="Run or Pay"\nORG_URL="${publicUrl}"\n${tomlExtra()}`);
+        .end(`# Proof of Run names: payment names on Stellar for this host (SEP-1, SEP-2). Testnet.\nNETWORK_PASSPHRASE="${NETWORK}"\nFEDERATION_SERVER="${publicUrl}/federation"\n\n[DOCUMENTATION]\nORG_NAME="Proof of Run"\nORG_URL="${publicUrl}"\n${tomlExtra()}`);
       return true;
     }
     if (url.pathname === "/federation") {

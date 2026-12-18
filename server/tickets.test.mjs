@@ -15,8 +15,8 @@ test("what the wallet shows", () => {
   const t0 = Date.UTC(2026, 11, 14, 12) / 1000, t1 = Date.UTC(2026, 11, 20, 23) / 1000;
   assert.equal(spanEs(t0, t1), "14–20 dic");
   assert.equal(spanEs(t0, t0 + 3600), "14 dic");
-  assert.equal(ticketText("c", { id: 11, goal_m: 70000, t_start: t0, t_end: t1 }).name, "Run or Pay · 70 km · 14–20 dic");
+  assert.equal(ticketText("c", { id: 11, goal_m: 70000, t_start: t0, t_end: t1 }).name, "Proof of Run · 70 km · 14–20 dic");
   const ev = ticketText("e", { name: "10K del parque", starts: t0, kind: "race", distance_m: 10000, place: "Parque Bicentenario", tz: "America/Santiago" });
-  assert.equal(ev.name, "Run or Pay · 10K del parque · 14 dic");
+  assert.equal(ev.name, "Proof of Run · 10K del parque · 14 dic");
   assert.match(ev.desc, /carrera de 10 km en Parque Bicentenario/);
 });

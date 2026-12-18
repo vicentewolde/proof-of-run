@@ -114,7 +114,7 @@ export function poolRoutes({ find, terms, need, isG, save }) {
       }
       need(Date.now() / 1000 < ev.ends, "this event has ended");
       const payload = challengeEscrow({ terms: terms(ev), nonce: `e${ev.id}n${Date.now()}`, amount: Number(ev.stake), runner, judge: judgeKey().publicKey(), witness: poolResolverKey().publicKey() });
-      payload.title = `Run or Pay pool · event #${ev.id}`.slice(0, 60);
+      payload.title = `Proof of Run pool · event #${ev.id}`.slice(0, 60);
       payload.description = `Club pool stake for "${ev.name}" (event #${ev.id}). Back to the runner if the run is proven; otherwise split equally among the event's finishers. If nobody finishes, back to each runner.`;
       const r = await call("POST", "/deployer/single-release", payload);
       return { unsignedTransaction: r.unsignedTransaction };

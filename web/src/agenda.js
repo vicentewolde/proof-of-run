@@ -180,15 +180,15 @@ function vevents(x) {
   const add = (key, at, end, title) => out.push("BEGIN:VEVENT", `UID:rop-ag-${x.key}-${key}@run-or-pay`, `DTSTAMP:${stamp(now())}`, `DTSTART:${stamp(at)}`, `DTEND:${stamp(end)}`,
     `SUMMARY:${icsText(title)}`, `DESCRIPTION:${icsText(`${x.title} · ${x.sub}\n${url}`)}`, `URL:${url}`,
     "BEGIN:VALARM", "ACTION:DISPLAY", `DESCRIPTION:${icsText(title)}`, "TRIGGER:-PT12H", "END:VALARM", "END:VEVENT");
-  if (x.kind === "event") add("event", x.start, x.end, `Run or Pay · ${x.title}`);
+  if (x.kind === "event") add("event", x.start, x.end, `Proof of Run · ${x.title}`);
   else {
-    if (x.start > now()) add("start", x.start, x.start + 1800, t("Run or Pay: {title} starts", { title: x.title }));
-    if (x.end > now()) add("end", Math.max(x.start, x.end - 3600), x.end, t("Run or Pay: {title} is due", { title: x.title }));
+    if (x.start > now()) add("start", x.start, x.start + 1800, t("Proof of Run: {title} starts", { title: x.title }));
+    if (x.end > now()) add("end", Math.max(x.start, x.end - 3600), x.end, t("Proof of Run: {title} is due", { title: x.title }));
   }
   return out;
 }
 function download(list, name) {
-  const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Run or Pay//Agenda//EN", "CALSCALE:GREGORIAN", "METHOD:PUBLISH", ...list.flatMap(vevents), "END:VCALENDAR"];
+  const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Proof of Run//Agenda//EN", "CALSCALE:GREGORIAN", "METHOD:PUBLISH", ...list.flatMap(vevents), "END:VCALENDAR"];
   const href = URL.createObjectURL(new Blob([lines.map(fold).join("\r\n") + "\r\n"], { type: "text/calendar;charset=utf-8" }));
   const a = Object.assign(document.createElement("a"), { href, download: name });
   document.body.append(a); a.click(); a.remove();

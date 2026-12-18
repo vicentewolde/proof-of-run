@@ -1,4 +1,4 @@
-# Run or Pay · Build Your Bridge (Stellar Chile, entrega 20-dic-2026 23:59)
+# Proof of Run · Build Your Bridge (Stellar Chile, entrega 20-dic-2026 23:59)
 
 ## La idea en una frase
 Apuestas tu propia plata a una meta de running ("40 km antes del 20"). Queda en un escrow de Trustless Work en Stellar.

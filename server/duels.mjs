@@ -51,7 +51,7 @@ const sideOf = (d, runner) => d.sides.find((s) => s.runner === runner) ?? (d.pen
 export function checkEscrow(e, d, side, judge = judgeKey().publicKey(), approver = approverKey().publicKey()) {
   const r = e?.roles ?? {};
   const t = parseDuel(e?.engagementId);
-  if (!e || !t) throw new Error("not a Run or Pay duel escrow");
+  if (!e || !t) throw new Error("not a Proof of Run duel escrow");
   if (t.duelId !== d.id) throw new Error("this escrow belongs to another duel");
   const want = termsOf(d, side);
   if (t.goal_m !== want.goal_m || t.t_start !== want.t_start || t.t_end !== want.t_end || t.vmax10 !== want.vmax10) throw new Error("the escrow's terms are not this duel's");
@@ -344,9 +344,9 @@ export function duelRoutes({ dataDir, need, isG, isC, causes, track, noJudge }) 
     if (!existsSync(file)) return res.writeHead(404).end("duel page not built (cd web && npx vite build)");
     const d = store.duels[id];
     const v = d && live(d) ? await pub(d, { withCode: code === d.code }).catch(() => null) : null;
-    const { title, desc } = v ? meta(d, v, lang) : { title: "Run or Pay · duel", desc: "Whoever misses pays the other. Every run proven with zero knowledge on Stellar." };
+    const { title, desc } = v ? meta(d, v, lang) : { title: "Proof of Run · duel", desc: "Whoever misses pays the other. Every run proven with zero knowledge on Stellar." };
     const url = `${publicUrl}/d/${id}${v && code === d.code ? `?code=${encodeURIComponent(code)}` : ""}`;
-    const prop = [["og:type", "website"], ["og:site_name", "Run or Pay"], ["og:title", title], ["og:description", desc], ["og:url", url]];
+    const prop = [["og:type", "website"], ["og:site_name", "Proof of Run"], ["og:title", title], ["og:description", desc], ["og:url", url]];
     const name = [["description", desc], ["twitter:card", "summary"], ["twitter:title", title], ["twitter:description", desc]];
     const tags = prop.map(([k, c]) => `<meta property="${k}" content="${escHtml(c)}">`).concat(name.map(([k, c]) => `<meta name="${k}" content="${escHtml(c)}">`)).join("\n  ");
     const boot = JSON.stringify({ id, registry, duel: v }).replace(/</g, "\\u003c");

@@ -3,7 +3,7 @@
 // Keys starting with "@" are attributes (placeholder, aria-label, title) of the static page.
 export const HOME = {
   // server restarting (main.js boot)
-  "The Run or Pay server is restarting or unreachable. Retrying in {s} s…": "El servidor de Run or Pay se está reiniciando o no responde. Reintentando en {s} s…",
+  "The Proof of Run server is restarting or unreachable. Retrying in {s} s…": "El servidor de Proof of Run se está reiniciando o no responde. Reintentando en {s} s…",
   "Retry now": "Reintentar ahora",
   "Connecting…": "Conectando…",
   "The server is not answering yet, so this button cannot work right now. It retries by itself: try again in a few seconds.":
@@ -66,8 +66,8 @@ export const HOME = {
   "Nothing yet. What you join (challenges, events, duels, bets, sponsorships, bounties) shows up here.":
     "Nada todavía. Lo que hagas (desafíos, eventos, duelos, apuestas, patrocinios, recompensas) aparece aquí.",
   "Next": "Próximo",
-  "Run or Pay: {title} starts": "Run or Pay: empieza {title}",
-  "Run or Pay: {title} is due": "Run or Pay: vence {title}",
+  "Proof of Run: {title} starts": "Proof of Run: empieza {title}",
+  "Proof of Run: {title} is due": "Proof of Run: vence {title}",
 
   // a "single run" bounty in the proof dialog
   "This bounty counts one run of {km} km; this one proves {p} km. Upload the whole run.":
@@ -128,7 +128,7 @@ export const HOME = {
   "@Club pool: a contact, name*domain or G address": "Pozo del club: un contacto, nombre*dominio o dirección G",
   "Pick a witness from your contacts, or type a name, a name*domain (Stellar federation) or a G address.":
     "Elige un testigo de tus contactos, o escribe un nombre, un nombre*dominio (federación de Stellar) o una dirección G.",
-  "Empty: {addr} (Run or Pay test witness)": "Vacío: {addr} (testigo de prueba de Run or Pay)",
+  "Empty: {addr} (Proof of Run test witness)": "Vacío: {addr} (testigo de prueba de Proof of Run)",
   "Witness: ": "Testigo: ",
   "Pick the club pool from your contacts, or paste its Stellar address (starts with G).": "Elige el pozo del club en tus contactos, o pega su dirección Stellar (empieza con G).",
   "Not sure how far or how much?": "¿No sabes cuánto correr o apostar?",

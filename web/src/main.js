@@ -365,7 +365,7 @@ function setupForm() {
   $("amount").addEventListener("input", () => { $("stake").querySelectorAll("button").forEach((x) => x.classList.toggle("on", x.dataset.usdc === $("amount").value)); updateSummary(); });
   $("cause").innerHTML = cfg.causes.map((c) => `<option value="${c.address}">${esc(t(c.name))}</option>`).join("");
   $("cause").addEventListener("change", updateSummary);
-  $("witness").placeholder = t("Empty: {addr} (Run or Pay test witness)", { addr: short(cfg.witness) });
+  $("witness").placeholder = t("Empty: {addr} (Proof of Run test witness)", { addr: short(cfg.witness) });
   attachPicker($("witness"), { kinds: ["friend", "club"], onChange: updateSummary });
   attachPicker($("pool"), { kinds: ["club", "friend"], onChange: updateSummary });
   document.querySelectorAll("[data-contacts]").forEach((b) => b.addEventListener("click", openContacts));
@@ -447,7 +447,7 @@ async function create() {
 
   const dlg = $("flow");
   $("fTitle").textContent = formTitle(terms_, t("{km} km by {date}", { km: km(terms_.goal_m), date: day(terms_.t_end) }));
-  $("fSub").textContent = wl(t("Approve each step in Varial. Your {n} USDC goes into a Trustless Work escrow, not to Run or Pay.", { n: money(amount) }));
+  $("fSub").textContent = wl(t("Approve each step in Varial. Your {n} USDC goes into a Trustless Work escrow, not to Proof of Run.", { n: money(amount) }));
   $("fSteps").querySelectorAll("li").forEach((li) => (li.className = ""));
   $("fDone").hidden = true; $("fClose").hidden = true;
   dlg.showModal();
@@ -733,12 +733,12 @@ function icsFor(c) {
   const url = `${location.origin}/c/${c.id}`, goal = km(c.goal_m);
   const evening = new Date(c.t_end * 1000); evening.setDate(evening.getDate() - 1); evening.setHours(19, 0, 0, 0);
   const events = [
-    { key: "deadline", at: c.t_end - 3600, end: c.t_end, title: t("Run or Pay: deadline for your {km} km", { km: goal }) },
-    { key: "evening", at: Math.floor(evening.getTime() / 1000), title: t("Run or Pay: your {km} km are due tomorrow", { km: goal }) },
-    { key: "halfway", at: Math.floor((c.t_start + c.t_end) / 2), title: t("Run or Pay: halfway to your {km} km", { km: goal }) },
+    { key: "deadline", at: c.t_end - 3600, end: c.t_end, title: t("Proof of Run: deadline for your {km} km", { km: goal }) },
+    { key: "evening", at: Math.floor(evening.getTime() / 1000), title: t("Proof of Run: your {km} km are due tomorrow", { km: goal }) },
+    { key: "halfway", at: Math.floor((c.t_start + c.t_end) / 2), title: t("Proof of Run: halfway to your {km} km", { km: goal }) },
   ].filter((e) => e.key === "deadline" || (e.at > now() && e.at < c.t_end - 3600));
   const desc = t("Challenge #{id}: {km} km by {date}, {amount} USDC at stake. Prove your runs here: {url}", { id: c.id, km: goal, date: day(c.t_end), amount: money(c.amount ?? 0), url });
-  const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Run or Pay//Reminders//EN", "CALSCALE:GREGORIAN", "METHOD:PUBLISH"];
+  const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Proof of Run//Reminders//EN", "CALSCALE:GREGORIAN", "METHOD:PUBLISH"];
   for (const e of events) {
     lines.push("BEGIN:VEVENT", `UID:rop-${c.id}-${e.key}@run-or-pay`, `DTSTAMP:${stamp(now())}`, `DTSTART:${stamp(e.at)}`, `DTEND:${stamp(e.end ?? e.at + 900)}`,
       `SUMMARY:${text(e.title)}`, `DESCRIPTION:${text(desc)}`, `URL:${url}`,
@@ -1304,7 +1304,7 @@ const kindLabel = (k) => t(KIND_LABEL[k] ?? "Event");
 const evLine = (ev) => [kindLabel(ev.kind), `${km(ev.distance_m)} km`, when(meetOf(ev)), ev.place].filter(Boolean).join(" · ");
 /** "Counts what you run between Sat Dec 20 00:00 and 23:59": the window an event (or its challenge) proves. */
 const countsLine = (a, b) => t("Counts what you run between {from} and {to}", { from: when(a), to: new Date(a * 1000).toDateString() === new Date(b * 1000).toDateString() ? hm(b) : when(b) });
-const waLink = (ev) => `https://wa.me/?text=${encodeURIComponent(`${t("Run with me: {line}. Join on Run or Pay:", { line: evLine(ev) })} ${eventUrl(ev)}`)}`;
+const waLink = (ev) => `https://wa.me/?text=${encodeURIComponent(`${t("Run with me: {line}. Join on Proof of Run:", { line: evLine(ev) })} ${eventUrl(ev)}`)}`;
 /** The window that counts: "day" (00:00–23:59 of the date), "week" (that day and the 6 after), "hour" (3 h from the
  *  meeting time) or "custom" (hours from the meeting time). The meeting time is kept apart, to show people. */
 function evTimes() {
@@ -1402,9 +1402,9 @@ async function copyClick(e) {
   if (c) {
     const done = Boolean(c.met || c.flags?.released), es = lang === "es";
     const { shareSheet } = await import("./social.js");
-    return shareSheet({ url, lang, title: `Run or Pay · ${km(c.goal_m)} km`,
+    return shareSheet({ url, lang, title: `Proof of Run · ${km(c.goal_m)} km`,
       text: es ? `Me comprometí a ${km(c.goal_m)} km. Sígueme, patrocíname o apuesta si lo cumplo:` : `I committed to ${km(c.goal_m)} km. Follow, sponsor me or bet on it:`,
-      story: { kicker: `${es ? "DESAFÍO" : "CHALLENGE"} #${c.id} · RUN OR PAY`, big: km(c.proven_m ?? 0), unit: "KM",
+      story: { kicker: `${es ? "DESAFÍO" : "CHALLENGE"} #${c.id} · PROOF OF RUN`, big: km(c.proven_m ?? 0), unit: "KM",
         line: es ? `de ${km(c.goal_m)} km` : `of ${km(c.goal_m)} km`, progress: Math.min(1, (c.proven_m ?? 0) / c.goal_m),
         who: short(c.runner ?? me), status: done ? (es ? "CUMPLIDO" : "DONE") : (es ? "EN CURSO" : "IN PROGRESS"), url,
         foot: es ? "Probado en Stellar con conocimiento cero" : "Proven on Stellar with zero knowledge" } });
@@ -1696,7 +1696,7 @@ function loadConfig() {
 function serverDown(wait) {
   const b = $("srvBanner");
   b.hidden = false;
-  b.innerHTML = `<span class="spin"></span><p>${t("The Run or Pay server is restarting or unreachable. Retrying in {s} s…", { s: wait })}</p><button type="button" class="btn sm dark" id="srvRetry">${t("Retry now")}</button>`;
+  b.innerHTML = `<span class="spin"></span><p>${t("The Proof of Run server is restarting or unreachable. Retrying in {s} s…", { s: wait })}</p><button type="button" class="btn sm dark" id="srvRetry">${t("Retry now")}</button>`;
   $("srvRetry").onclick = () => { b.querySelector("p").textContent = t("Connecting…"); retryConfig(); };
 }
 /** One immediate try (on a click), on top of the backoff loop. */

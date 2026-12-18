@@ -106,8 +106,8 @@ async function passkeyGet(credentialId) {
   const kept = store.get(LOCAL_KEY)?.[id];
   if (kept) return { credentialId: id, address: await unlock(unb64u(kept)) };
   throw Object.assign(new Error(say(
-    "That passkey can't open a Run or Pay account on this device (it was saved in a password manager without key support, or on another device). Tap “Create my wallet” to make a new one here.",
-    "Esa passkey no puede abrir una cuenta de Run or Pay en este dispositivo (se guardó en un gestor de contraseñas sin soporte de llaves, o en otro dispositivo). Toca “Crear mi wallet” para hacer una nueva aquí.")), { noKey: true });
+    "That passkey can't open a Proof of Run account on this device (it was saved in a password manager without key support, or on another device). Tap “Create my wallet” to make a new one here.",
+    "Esa passkey no puede abrir una cuenta de Proof of Run en este dispositivo (se guardó en un gestor de contraseñas sin soporte de llaves, o en otro dispositivo). Toca “Crear mi wallet” para hacer una nueva aquí.")), { noKey: true });
 }
 /**
  * The fallback when the passkey's provider has no PRF (Bitwarden, 1Password and other password managers on iOS): a
@@ -126,8 +126,8 @@ async function passkeyCreate() {
   try {
     cred = await navigator.credentials.create({ publicKey: {
       challenge: crypto.getRandomValues(new Uint8Array(32)),
-      rp: { name: "Run or Pay", id: location.hostname },
-      user: { id: crypto.getRandomValues(new Uint8Array(16)), name: `Run or Pay · ${new Date().toISOString().slice(0, 10)}`, displayName: "Run or Pay (testnet)" },
+      rp: { name: "Proof of Run", id: location.hostname },
+      user: { id: crypto.getRandomValues(new Uint8Array(16)), name: `Proof of Run · ${new Date().toISOString().slice(0, 10)}`, displayName: "Proof of Run (testnet)" },
       pubKeyCredParams: [{ type: "public-key", alg: -7 }, { type: "public-key", alg: -257 }],
       authenticatorSelection: { residentKey: "required", requireResidentKey: true, userVerification: "required" },
       timeout: 120_000,
@@ -184,7 +184,7 @@ async function startWalletConnect() {
   ]);
   const module = new WalletConnectModule({
     projectId: WALLETCONNECT_PROJECT_ID,
-    metadata: { name: "Run or Pay", description: "Run or Pay", url: location.origin, icons: [new URL("/icons/icon-192.png", location.origin).href] },
+    metadata: { name: "Proof of Run", description: "Proof of Run", url: location.origin, icons: [new URL("/icons/icon-192.png", location.origin).href] },
     allowedChains: [WalletConnectTargetChain.TESTNET],
     // No email or social sign-in, no swaps or on-ramp, no analytics: only "connect a wallet".
     appKitOptions: { features: { email: false, socials: false, swaps: false, onramp: false, analytics: false } },

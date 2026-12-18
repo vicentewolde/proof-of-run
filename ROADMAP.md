@@ -1,4 +1,4 @@
-# Run or Pay · roadmap
+# Proof of Run · roadmap
 
 Status of every idea on the list (Dec 13, 2026). ✅ live · 🛠 being built · ⏳ next · 💡 later.
 

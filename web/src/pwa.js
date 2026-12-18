@@ -22,7 +22,7 @@ export function setupInstall(btn, toast, t) {
   if (!btn || installed()) return;
   let deferred = null;
   addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); deferred = e; btn.hidden = false; });
-  addEventListener("appinstalled", () => { deferred = null; btn.hidden = true; toast(t("Run or Pay is on your home screen."), "ok", 3000); });
+  addEventListener("appinstalled", () => { deferred = null; btn.hidden = true; toast(t("Proof of Run is on your home screen."), "ok", 3000); });
   if (isIos()) btn.hidden = false; // Safari never fires beforeinstallprompt
   btn.addEventListener("click", async () => {
     if (deferred) {

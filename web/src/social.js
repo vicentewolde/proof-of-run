@@ -9,7 +9,7 @@
 //       story  the card's content (see storyCard)    lang   "es" | "en" (default: the page's <html lang>)
 //
 //   storyCard(story) → Promise<Blob>   the 1080×1920 PNG. story = {
-//       kicker: "DESAFÍO #12 · RUN OR PAY",  big: "21,1", unit: "KM",  line: "de 42 km · 3 carreras",
+//       kicker: "DESAFÍO #12 · PROOF OF RUN",  big: "21,1", unit: "KM",  line: "de 42 km · 3 carreras",
 //       progress: 0.5 (0..1, or null for no bar),  who: "vicente",  status: "EN CURSO",  url: "https://…/c/12",
 //       foot: "Probado en Stellar con conocimiento cero" }
 //     Visual style of the finisher certificate (Verning): night background, volt green, Bebas Neue and Space Mono,
@@ -194,7 +194,7 @@ export async function storyCard(s = {}) {
   ctx.beginPath(); rr(ctx, 120, 140, 72, 72, 16); ctx.fill();
   ctx.strokeStyle = C.night; ctx.lineWidth = 7; ctx.lineCap = "round"; ctx.lineJoin = "round";
   ctx.beginPath(); ctx.moveTo(120 + 20, 140 + 49); ctx.lineTo(120 + 31, 140 + 22); ctx.lineTo(120 + 40, 140 + 38); ctx.lineTo(120 + 45, 140 + 31); ctx.lineTo(120 + 52, 140 + 49); ctx.stroke();
-  ctx.fillStyle = C.ink; ctx.font = display(64); ctx.textAlign = "left"; ctx.fillText("RUN OR PAY", 218, 200);
+  ctx.fillStyle = C.ink; ctx.font = display(64); ctx.textAlign = "left"; ctx.fillText("PROOF OF RUN", 218, 200);
   ctx.fillStyle = C.accent; ctx.font = mono(26); ctx.fillText((s.kicker ?? "").toUpperCase().slice(0, 48), 120, 300);
   ctx.fillStyle = "rgba(57,255,20,0.35)"; ctx.fillRect(120, 330, W - 240, 2);
 

@@ -69,8 +69,8 @@ export function challengeEscrow({ terms, nonce = Date.now(), amount, runner, jud
   return {
     signer: runner,
     engagementId: termsId(terms, nonce),
-    title: `Run or Pay: ${km} km by ${until}${what ? ` (${what})` : ""}`,
-    description: `Stake for a Run or Pay challenge: ${km} km by ${until}${what ? ` (${what})` : ""}. Released to the runner when the run registry marks it met; otherwise the witness resolves it to ${ifFailed}.`,
+    title: `Proof of Run: ${km} km by ${until}${what ? ` (${what})` : ""}`,
+    description: `Stake for a Proof of Run challenge: ${km} km by ${until}${what ? ` (${what})` : ""}. Released to the runner when the run registry marks it met; otherwise the witness resolves it to ${ifFailed}.`,
     roles: {
       approver: judge,
       serviceProvider: runner,
@@ -112,8 +112,8 @@ export function sponsorEscrow({ challengeId, rateMicro, cap, sponsor, cause, jud
   return {
     signer: sponsor,
     engagementId: sponsorId({ challengeId, rateMicro, cap }, nonce),
-    title: `Run or Pay sponsor: ${rate} USDC/km, challenge #${challengeId}`,
-    description: `Sponsor pledge for Run or Pay challenge #${challengeId}: ${rate} USDC per km proven, up to ${cap} USDC, to the cause ${cause}. After the challenge ends, the judge pays the cause and returns the rest to the sponsor.`,
+    title: `Proof of Run sponsor: ${rate} USDC/km, challenge #${challengeId}`,
+    description: `Sponsor pledge for Proof of Run challenge #${challengeId}: ${rate} USDC per km proven, up to ${cap} USDC, to the cause ${cause}. After the challenge ends, the judge pays the cause and returns the rest to the sponsor.`,
     roles: {
       approver,
       serviceProvider: sponsor,
@@ -124,7 +124,7 @@ export function sponsorEscrow({ challengeId, rateMicro, cap, sponsor, cause, jud
     },
     amount: cap,
     platformFee: 0,
-    milestones: [{ description: `Pay ${rate} USDC per km proven in Run or Pay challenge #${challengeId}, up to ${cap} USDC` }],
+    milestones: [{ description: `Pay ${rate} USDC per km proven in Proof of Run challenge #${challengeId}, up to ${cap} USDC` }],
     trustline: { symbol: "USDC", address: USDC.getIssuer() },
   };
 }
@@ -152,8 +152,8 @@ export function duelEscrow({ duelId, terms, amount, runner, judge, approver, cau
   return {
     signer: runner,
     engagementId: duelTermsId(duelId, terms, nonce),
-    title: `Run or Pay duel: ${km} km by ${until}`,
-    description: `Stake for a Run or Pay duel (${duelId}): ${km} km by ${until}, ${amount} USDC each. Released to the runner when the run registry marks it met; if missed, the judge resolves it to the rival if the rival met, otherwise to the cause ${cause}.`,
+    title: `Proof of Run duel: ${km} km by ${until}`,
+    description: `Stake for a Proof of Run duel (${duelId}): ${km} km by ${until}, ${amount} USDC each. Released to the runner when the run registry marks it met; if missed, the judge resolves it to the rival if the rival met, otherwise to the cause ${cause}.`,
     roles: { approver, serviceProvider: runner, platformAddress: judge, releaseSigner: judge, disputeResolver: judge, receiver: runner },
     amount,
     platformFee: 0,
@@ -184,8 +184,8 @@ export function bountyEscrow({ id, terms, rewardCents, max, brand, name, judge, 
   return {
     signer: brand,
     engagementId: bountyId({ id, goal_m, t_start, t_end, rewardCents, max }, nonce),
-    title: `Run or Pay bounty #${id}: ${km} km`.slice(0, 60),
-    description: `${name} pays ${reward} USDC to each of the first ${max} runners who prove ${km} km on the Run or Pay registry by ${until}. After the window the judge pays the finishers and returns the rest to ${brand}.`,
+    title: `Proof of Run bounty #${id}: ${km} km`.slice(0, 60),
+    description: `${name} pays ${reward} USDC to each of the first ${max} runners who prove ${km} km on the Proof of Run registry by ${until}. After the window the judge pays the finishers and returns the rest to ${brand}.`,
     roles: { approver, serviceProvider: brand, platformAddress: judge, releaseSigner: judge, disputeResolver: judge, receiver: brand },
     amount: (rewardCents * max) / 100,
     platformFee: 0,
@@ -215,12 +215,12 @@ export function betEscrow({ challengeId, side, cents, bettor, judge, approver, n
   return {
     signer: bettor,
     engagementId: betId({ challengeId, side, cents }, nonce),
-    title: `Run or Pay bet: ${side.toUpperCase()} on challenge #${challengeId}`,
-    description: `A friendly bet of ${amount} USDC on ${word}, Run or Pay challenge #${challengeId} (testnet). When the challenge settles, winners get their bet back plus a pro-rata share of the losing side; with nobody on the winning side, every bet goes back.`,
+    title: `Proof of Run bet: ${side.toUpperCase()} on challenge #${challengeId}`,
+    description: `A friendly bet of ${amount} USDC on ${word}, Proof of Run challenge #${challengeId} (testnet). When the challenge settles, winners get their bet back plus a pro-rata share of the losing side; with nobody on the winning side, every bet goes back.`,
     roles: { approver, serviceProvider: bettor, platformAddress: judge, releaseSigner: judge, disputeResolver: judge, receiver: bettor },
     amount,
     platformFee: 0,
-    milestones: [{ description: `Bet ${side.toUpperCase()} on Run or Pay challenge #${challengeId}` }],
+    milestones: [{ description: `Bet ${side.toUpperCase()} on Proof of Run challenge #${challengeId}` }],
     trustline: { symbol: "USDC", address: USDC.getIssuer() },
   };
 }

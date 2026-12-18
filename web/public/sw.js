@@ -1,4 +1,4 @@
-// Run or Pay service worker: makes the app installable and keeps a shell that opens offline.
+// Proof of Run service worker: makes the app installable and keeps a shell that opens offline.
 //
 //   /api/*, /.well-known/*, POSTs, other origins (Horizon, Soroban RPC, Varial, Strava, fonts)  → network only, never cached
 //   /assets/*  (Vite's hashed files)                                                               → cache first

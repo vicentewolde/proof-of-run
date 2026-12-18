@@ -1,4 +1,4 @@
-// Run or Pay for AI agents (an AgentPey agent, Claude, any MCP client): read-only tools plus "prepare to sign".
+// Proof of Run for AI agents (an AgentPey agent, Claude, any MCP client): read-only tools plus "prepare to sign".
 //
 //   GET  /.well-known/run-or-pay.json   the manifest: network, contracts, endpoints with examples, the signing rule
 //   GET  /api/agent                     the same manifest
@@ -206,7 +206,7 @@ export function agentRoutes({ api, publicUrl, registry, registries = [], usdcIss
     const more = Object.keys(api).filter((k) => k.startsWith("GET /api/") && !DOCUMENTED[k] && !SKIP.test(k)).map((k) => k.slice(4));
     return {
       schema: "run-or-pay/agent-manifest/v1",
-      name: "Run or Pay",
+      name: "Proof of Run",
       description: "Stake USDC on a running goal and prove every run with a zero-knowledge proof on Stellar. The route never leaves the runner's phone; the chain only learns km. Met: the stake comes back. Missed: it goes to a cause or the club pool. Friends and brands can sponsor per km for a cause.",
       url: publicUrl,
       network: { name: "testnet", passphrase: PASSPHRASE, rpc: "https://soroban-testnet.stellar.org", horizon: "https://horizon-testnet.stellar.org" },
@@ -245,8 +245,8 @@ export function agentRoutes({ api, publicUrl, registry, registries = [], usdcIss
         return ok({
           protocolVersion: typeof params.protocolVersion === "string" ? params.protocolVersion : "2025-06-18",
           capabilities: { tools: { listChanged: false } },
-          serverInfo: { name: NAME, title: "Run or Pay", version: VERSION },
-          instructions: "Read-only tools for Run or Pay (Stellar testnet) plus prepare_sponsor, which returns an UNSIGNED transaction for the human to sign. Never ask a user for a secret key.",
+          serverInfo: { name: NAME, title: "Proof of Run", version: VERSION },
+          instructions: "Read-only tools for Proof of Run (Stellar testnet) plus prepare_sponsor, which returns an UNSIGNED transaction for the human to sign. Never ask a user for a secret key.",
         });
       case "ping": return ok({});
       case "tools/list": return ok({ tools: listed });

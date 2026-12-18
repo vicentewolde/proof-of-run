@@ -3,16 +3,16 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
-  <title>Run or Pay</title>
+  <title>Proof of Run</title>
   <meta name="description" content="Put money on your running goal. Prove every run with zero knowledge on Stellar. Your route never leaves your device.">
   <meta name="theme-color" content="#050810">
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-title" content="Run or Pay">
+  <meta name="apple-mobile-web-app-title" content="Proof of Run">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta property="og:title" content="Run or Pay">
+  <meta property="og:title" content="Proof of Run">
   <meta property="og:description" content="Stake USDC on your running goal. Prove each run with a zero-knowledge proof on Stellar.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -31,7 +31,7 @@
       if ((!sa || seen) && !/[?&]splash/.test(location.search)) return;
       var es = false; try { var q = (location.search.match(/[?&]lang=(es|en)/) || [])[1]; es = (q || localStorage.getItem("rop-lang")) === "es"; } catch (e) {}
       var d = document.createElement("div"); d.className = "splash"; d.id = "splash";
-      d.innerHTML = '<div class="splash-mark"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#39ff14"/><path d="M9 22l5-12 4 7 2-3 3 8" stroke="#050810" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></div><div class="splash-word">Run or Pay</div><div class="splash-tag">' + (es ? "Corre, o paga." : "Run it, or pay it.") + '</div>';
+      d.innerHTML = '<div class="splash-mark"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#39ff14"/><path d="M9 22l5-12 4 7 2-3 3 8" stroke="#050810" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></div><div class="splash-word">Proof of Run</div><div class="splash-tag">' + (es ? "Promete una carrera. Pruébala." : "Promise a run. Prove it.") + '</div>';
       document.body.appendChild(d);
       var go = false, start = function () {
         if (go) return; go = true;
@@ -46,12 +46,12 @@
   <div class="srv-banner" id="srvBanner" role="status" hidden></div>
   <header class="top">
     <div class="wrap top-row">
-      <a class="brand" href="/" aria-label="Run or Pay, home"><span class="mark" aria-hidden="true">
+      <a class="brand" href="/" aria-label="Proof of Run, home"><span class="mark" aria-hidden="true">
         <svg viewBox="0 0 32 32" width="26" height="26"><rect width="32" height="32" rx="7" fill="currentColor"/><path d="M9 22l5-12 4 7 2-3 3 8" stroke="#050810" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
-      </span>Run or Pay</a>
+      </span>Proof of Run</a>
       <div class="top-right">
         <span class="net" title="Everything runs on Stellar testnet with test USDC">Testnet</span>
-        <button id="installBtn" class="lang install" hidden title="Install Run or Pay on this phone"><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M8 2v8m-3.5-3.5L8 10l3.5-3.5M3 13.5h10" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Install app</span></button>
+        <button id="installBtn" class="lang install" hidden title="Install Proof of Run on this phone"><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M8 2v8m-3.5-3.5L8 10l3.5-3.5M3 13.5h10" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Install app</span></button>
         <button id="langBtn" class="lang" aria-label="Language / Idioma">ES</button>
         <button id="connect" class="btn dark">Connect wallet</button>
         <button id="who" class="who" hidden aria-label="Your wallet"><span class="dot"></span><span id="whoAddr"></span><span class="who-bal" id="whoBal"></span></button>
@@ -96,7 +96,7 @@
           </div>
         <div class="bib tilt">
           <span class="pin tl"></span><span class="pin tr"></span><span class="pin bl"></span><span class="pin br"></span>
-          <div class="bib-top"><span>Run or Pay</span><span>Dec 18</span></div>
+          <div class="bib-top"><span>Proof of Run</span><span>Dec 18</span></div>
           <div class="bib-num">10<small>km</small></div>
           <div class="lane"><i style="width:72%"></i></div>
           <div class="bib-foot"><span><b>7.2</b> of 10 km proven</span><span><b>10</b> USDC</span></div>
@@ -523,7 +523,7 @@
 
   <footer class="foot">
     <div class="wrap foot-row">
-      <span>Run or Pay · Build Your Bridge hackathon · testnet only</span>
+      <span>Proof of Run · Build Your Bridge hackathon · testnet only</span>
       <span class="row"><a href="/empresas">For organizations</a><a href="https://github.com/vicentewolde/run-or-pay" target="_blank" rel="noopener">Source ↗</a></span>
     </div>
   </footer>

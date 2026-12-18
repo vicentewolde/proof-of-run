@@ -189,8 +189,8 @@ export function statusText(addr, challenges, now, lang, url) {
 
 export function helpText(lang) {
   return lang === "es"
-    ? "Soy el bot de <b>Run or Pay</b>: te aviso cuando pruebas una carrera, cumples tu meta, se acerca el plazo, alguien te patrocina, aceptan tu duelo o se inscriben en tu evento.\n\n/estado · tus desafíos en curso\n/pasaporte · tu pasaporte de corredor\n/eventos · tus eventos con su link\n/desvincular · dejar de recibir avisos\n/ayuda · esta ayuda\n\nPara vincular tu wallet: en la app, «Conectar Telegram»."
-    : "I am the <b>Run or Pay</b> bot: I tell you when a run is proven, you meet your goal, a deadline is near, someone sponsors you, your duel is accepted or someone joins your event.\n\n/status · your running challenges\n/passport · your runner passport\n/events · your events with their links\n/unlink · stop the notifications\n/help · this help\n\nTo link your wallet: in the app, “Connect Telegram”.";
+    ? "Soy el bot de <b>Proof of Run</b>: te aviso cuando pruebas una carrera, cumples tu meta, se acerca el plazo, alguien te patrocina, aceptan tu duelo o se inscriben en tu evento.\n\n/estado · tus desafíos en curso\n/pasaporte · tu pasaporte de corredor\n/eventos · tus eventos con su link\n/desvincular · dejar de recibir avisos\n/ayuda · esta ayuda\n\nPara vincular tu wallet: en la app, «Conectar Telegram»."
+    : "I am the <b>Proof of Run</b> bot: I tell you when a run is proven, you meet your goal, a deadline is near, someone sponsors you, your duel is accepted or someone joins your event.\n\n/status · your running challenges\n/passport · your runner passport\n/events · your events with their links\n/unlink · stop the notifications\n/help · this help\n\nTo link your wallet: in the app, “Connect Telegram”.";
 }
 
 export const COMMANDS = {
@@ -198,8 +198,8 @@ export const COMMANDS = {
   en: [["status", "Your running challenges"], ["passport", "Your runner passport"], ["events", "Your events"], ["help", "Help"], ["unlink", "Stop the notifications"]],
 };
 const DESCRIPTION = {
-  es: { short: "Avisos de Run or Pay: tus carreras, metas, plazos, duelos y eventos.", long: "Run or Pay: apuesta USDC a tu meta de running y prueba cada km con conocimiento cero en Stellar. Este bot te avisa de tus carreras probadas, metas, plazos, patrocinios, duelos y eventos. Vincúlalo desde la app con «Conectar Telegram»." },
-  en: { short: "Run or Pay notifications: your runs, goals, deadlines, duels and events.", long: "Run or Pay: stake USDC on your running goal and prove every km with zero knowledge on Stellar. This bot tells you about proven runs, goals, deadlines, sponsors, duels and events. Link it from the app with “Connect Telegram”." },
+  es: { short: "Avisos de Proof of Run: tus carreras, metas, plazos, duelos y eventos.", long: "Proof of Run: apuesta USDC a tu meta de running y prueba cada km con conocimiento cero en Stellar. Este bot te avisa de tus carreras probadas, metas, plazos, patrocinios, duelos y eventos. Vincúlalo desde la app con «Conectar Telegram»." },
+  en: { short: "Proof of Run notifications: your runs, goals, deadlines, duels and events.", long: "Proof of Run: stake USDC on your running goal and prove every km with zero knowledge on Stellar. This bot tells you about proven runs, goals, deadlines, sponsors, duels and events. Link it from the app with “Connect Telegram”." },
 };
 
 /** "/estado@RunOrPayChileBot abc" → { cmd: "estado", arg: "abc" }. */
@@ -266,7 +266,7 @@ export function createBot({ tg, file = null, url, botName = "RunOrPayChileBot", 
     if (chat && chat.lang !== lang) { chat.lang = lang; save(); }
     const c = parseCommand(msg.text);
     const mine = chat?.addresses ?? [];
-    const notLinked = es ? "Este chat no tiene una wallet vinculada. En la app de Run or Pay, toca «Conectar Telegram»." : "No wallet is linked to this chat. In the Run or Pay app, tap “Connect Telegram”.";
+    const notLinked = es ? "Este chat no tiene una wallet vinculada. En la app de Proof of Run, toca «Conectar Telegram»." : "No wallet is linked to this chat. In the Proof of Run app, tap “Connect Telegram”.";
     if (!c) return send(chatId, es ? "No entendí. Prueba /estado o /ayuda." : "I did not get that. Try /status or /help.");
     switch (c.cmd) {
       case "start": {

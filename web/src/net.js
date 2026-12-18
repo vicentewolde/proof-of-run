@@ -1,4 +1,4 @@
-// Calls to the Run or Pay server, with one retry when the proxy in front of it answers 502/503/504 (the server is
+// Calls to the Proof of Run server, with one retry when the proxy in front of it answers 502/503/504 (the server is
 // restarting, or a slow answer timed out) or the network drops for a moment. Only GETs are retried: a POST may have
 // gone through (a proof, a signed transaction), so it is never sent twice. The error a caller gets says what happened
 // in plain words instead of "HTTP 502". No i18n import, so the small pages can use it too.
@@ -10,8 +10,8 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 /** The message for a gateway error or a dropped connection, in the page's language. */
 export function busyText(status) {
   return es()
-    ? `El servidor de Run or Pay no respondió a tiempo${status ? ` (HTTP ${status})` : ""}. Puede estar reiniciándose: prueba de nuevo en unos segundos.`
-    : `The Run or Pay server did not answer in time${status ? ` (HTTP ${status})` : ""}. It may be restarting: try again in a few seconds.`;
+    ? `El servidor de Proof of Run no respondió a tiempo${status ? ` (HTTP ${status})` : ""}. Puede estar reiniciándose: prueba de nuevo en unos segundos.`
+    : `The Proof of Run server did not answer in time${status ? ` (HTTP ${status})` : ""}. It may be restarting: try again in a few seconds.`;
 }
 
 /**

@@ -6,7 +6,7 @@
 //   - a contact's name from this browser's address book;
 //   - a Stellar federation address, "vicente*agentpey.com" (SEP-2: https://<domain>/.well-known/stellar.toml →
 //     FEDERATION_SERVER → GET ?q=<name>&type=name → account_id), read from the browser;
-//   - a name in the Run or Pay names directory: GET /api/names/resolve?q=<name> → { address } (404: unknown).
+//   - a name in the Proof of Run names directory: GET /api/names/resolve?q=<name> → { address } (404: unknown).
 // Showing a person: the address book first, then GET /api/names/<G> → { name } (404: none), else the short address.
 // Both directory calls degrade quietly when the server has no names directory (404 / not JSON).
 import { t } from "./i18n.js";
@@ -40,7 +40,7 @@ const listeners = new Set();
 export const onContactsChange = (fn) => listeners.add(fn);
 function changed() { listeners.forEach((fn) => { try { fn(); } catch { /* fine */ } }); }
 
-// ---------- names: the address book, then the Run or Pay names directory ----------
+// ---------- names: the address book, then the Proof of Run names directory ----------
 const memo = new Map(); // address -> { name, at } (name null: none)
 function cacheGet(addr) {
   if (memo.has(addr)) return memo.get(addr);

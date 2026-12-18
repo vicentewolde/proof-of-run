@@ -4,7 +4,7 @@
 // event (EVT3), always ≤ 12 characters. The issuer is one key derived from the judge's secret (like sponsors.mjs
 // derives its approver: nothing new to store; friendbot funds it on first use) with home_domain set to this server's
 // host, and /.well-known/stellar.toml lists every ticket under [[CURRENCIES]] with a name, a description and the app's
-// icon, so a wallet that reads SEP-1 shows "Run or Pay · 70 km · 14–20 dic" instead of a bare code.
+// icon, so a wallet that reads SEP-1 shows "Proof of Run · 70 km · 14–20 dic" instead of a bare code.
 //
 // Flow, one signature: POST /api/tickets/prepare builds a transaction with the runner as source and two operations:
 // changeTrust(asset, limit 1) by the runner, and a payment of 1 unit from the issuer. The runner signs it in their
@@ -49,9 +49,9 @@ export function spanEs(a, z, tz) {
 /** What the wallet shows: name and description. Pure. */
 export function ticketText(kind, x) {
   if (kind === "e") {
-    return { name: `Run or Pay · ${x.name} · ${dayEs(x.starts, x.tz)}`.slice(0, 80), desc: `Evento ${x.kind === "race" ? "carrera" : "salida social"} de ${kmText(x.distance_m)} km${x.place ? ` en ${x.place}` : ""}. Ticket de recordatorio (testnet): no vale plata.`.slice(0, 200) };
+    return { name: `Proof of Run · ${x.name} · ${dayEs(x.starts, x.tz)}`.slice(0, 80), desc: `Evento ${x.kind === "race" ? "carrera" : "salida social"} de ${kmText(x.distance_m)} km${x.place ? ` en ${x.place}` : ""}. Ticket de recordatorio (testnet): no vale plata.`.slice(0, 200) };
   }
-  return { name: `Run or Pay · ${kmText(x.goal_m)} km · ${spanEs(x.t_start, x.t_end)}`, desc: `Desafío #${x.id}: ${kmText(x.goal_m)} km. Ticket de recordatorio (testnet): no vale plata.` };
+  return { name: `Proof of Run · ${kmText(x.goal_m)} km · ${spanEs(x.t_start, x.t_end)}`, desc: `Desafío #${x.id}: ${kmText(x.goal_m)} km. Ticket de recordatorio (testnet): no vale plata.` };
 }
 const tomlStr = (s) => `"${String(s).replace(/[\\"]/g, "\\$&").replace(/[\u0000-\u001f]/g, " ")}"`;
 
@@ -147,7 +147,7 @@ export function ticketRoutes({ dataDir, need, isG, db, view, publicUrl, homeDoma
     const issuer = issuerKey().publicKey();
     const list = Object.entries(store.tickets);
     if (!list.length) return "";
-    return `\n# Run or Pay tickets: a challenge or an event as a reminder in the runner's wallet (testnet, no value).\n` + list.map(([code, t]) => `\n[[CURRENCIES]]\ncode=${tomlStr(code)}\nissuer=${tomlStr(issuer)}\nstatus="test"\ndisplay_decimals=0\nis_asset_anchored=false\nname=${tomlStr(t.name)}\ndesc=${tomlStr(t.desc)}\nimage=${tomlStr(`${publicUrl}/icons/icon-512.png`)}\n`).join("");
+    return `\n# Proof of Run tickets: a challenge or an event as a reminder in the runner's wallet (testnet, no value).\n` + list.map(([code, t]) => `\n[[CURRENCIES]]\ncode=${tomlStr(code)}\nissuer=${tomlStr(issuer)}\nstatus="test"\ndisplay_decimals=0\nis_asset_anchored=false\nname=${tomlStr(t.name)}\ndesc=${tomlStr(t.desc)}\nimage=${tomlStr(`${publicUrl}/icons/icon-512.png`)}\n`).join("");
   }
 
   return { api, toml, domain };

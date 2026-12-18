@@ -20,20 +20,20 @@ const HORIZON = "https://horizon-testnet.stellar.org";
 // ---------- strings ----------
 const T = {
   es: {
-    testnet: "Testnet", foot: "Run or Pay · Build Your Bridge · solo testnet", source: "Código ↗", other: "EN", otherLang: "en",
+    testnet: "Testnet", foot: "Proof of Run · Build Your Bridge · solo testnet", source: "Código ↗", other: "EN", otherLang: "en",
     duel: "Duelo", each: "cada uno", by: (d) => `hasta el ${d}`, pot: "En juego", stake: "Apuesta", deadline: "Plazo", pace: "Ritmo límite",
     challenger: "Retador", rival: "Rival", you: "tú", vs: "VS", you2: "¿Tú?", waitingRival: "Esperando rival",
     kmOf: (p, g) => `${p} de ${g} km`, runs: (n) => (n === 1 ? "1 carrera" : `${n} carreras`), window: (d) => `cuenta desde ${d}`,
     rule: (cause) => `El que no cumpla le paga al otro. Si ninguno cumple, las dos apuestas van a ${cause}.`,
     ruleSolo: "Si nadie acepta antes del plazo, el retador corre solo: si cumple recupera su apuesta, si no va a la causa.",
     live: "En curso", open: "Abierto", over: "Terminado", settled: "Liquidado", met: "Cumplió ✓", missed: "No cumplió", left: (s) => s,
-    acceptTitle: "Acepta el duelo", accept: (n) => `Aceptar y apostar ${n} USDC`, acceptNote: "Varial te pide 3 firmas. Tus USDC van a un escrow de Trustless Work, no a Run or Pay.",
+    acceptTitle: "Acepta el duelo", accept: (n) => `Aceptar y apostar ${n} USDC`, acceptNote: "Varial te pide 3 firmas. Tus USDC van a un escrow de Trustless Work, no a Proof of Run.",
     steps: [["Crear tu escrow", "Contrato de Trustless Work con los términos del duelo"], ["Depositar tu apuesta", "Los USDC entran al escrow"], ["Registrar en Stellar", "El registro de carreras empieza a contar"]],
     connecting: "Conectando Varial…", sign: "Aprueba en Varial…", opening: "Registrando en Stellar…",
     low: (have, need) => `Tienes ${have} USDC y necesitas ${need}. Toma USDC de prueba primero.`, faucet: "Tomar USDC de prueba", fauWorking: "Cambiando XLM de prueba por USDC…",
     fauDone: (n) => `Tienes ${n} USDC de prueba.`, fauFail: "No se pudo tomar USDC de prueba: ",
-    inTitle: "Estás en el duelo", inText: "Corre, después prueba cada carrera en Run or Pay: sube el GPX, elígela de Strava o prueba con una muestra.",
-    openApp: "Abrir Run or Pay", needLink: "Para aceptar necesitas el link de invitación completo. Pídeselo a quien te desafió.",
+    inTitle: "Estás en el duelo", inText: "Corre, después prueba cada carrera en Proof of Run: sube el GPX, elígela de Strava o prueba con una muestra.",
+    openApp: "Abrir Proof of Run", needLink: "Para aceptar necesitas el link de invitación completo. Pídeselo a quien te desafió.",
     full: "Este duelo ya tiene dos corredores.", late: "Ya no se puede aceptar: el plazo está por terminar.",
     resultTitle: "Resultado", draw: "Empate: los dos cumplieron. Cada uno recuperó su apuesta.",
     won: (w) => `Ganó ${w}: recupera su apuesta y se lleva la del otro.`, nobody: (c) => `Nadie cumplió: las dos apuestas van a ${c}.`,
@@ -50,20 +50,20 @@ const T = {
     zk: "La ruta nunca sale de tu teléfono: solo la prueba llega a Stellar.", testCause: "la causa de prueba",
   },
   en: {
-    testnet: "Testnet", foot: "Run or Pay · Build Your Bridge · testnet only", source: "Source ↗", other: "ES", otherLang: "es",
+    testnet: "Testnet", foot: "Proof of Run · Build Your Bridge · testnet only", source: "Source ↗", other: "ES", otherLang: "es",
     duel: "Duel", each: "each", by: (d) => `by ${d}`, pot: "At stake", stake: "Stake", deadline: "Deadline", pace: "Pace limit",
     challenger: "Challenger", rival: "Rival", you: "you", vs: "VS", you2: "You?", waitingRival: "Waiting for a rival",
     kmOf: (p, g) => `${p} of ${g} km`, runs: (n) => `${n} run${n === 1 ? "" : "s"}`, window: (d) => `counts from ${d}`,
     rule: (cause) => `Whoever misses pays the other. If both miss, both stakes go to ${cause}.`,
     ruleSolo: "If nobody accepts before the deadline, the challenger runs alone: met, the stake comes back; missed, it goes to the cause.",
     live: "On", open: "Open", over: "Over", settled: "Settled", met: "Made it ✓", missed: "Missed", left: (s) => s,
-    acceptTitle: "Accept the duel", accept: (n) => `Accept and stake ${n} USDC`, acceptNote: "Varial asks you to sign 3 times. Your USDC goes into a Trustless Work escrow, not to Run or Pay.",
+    acceptTitle: "Accept the duel", accept: (n) => `Accept and stake ${n} USDC`, acceptNote: "Varial asks you to sign 3 times. Your USDC goes into a Trustless Work escrow, not to Proof of Run.",
     steps: [["Create your escrow", "Trustless Work contract with the duel's terms"], ["Deposit your stake", "USDC moves into the escrow"], ["Register on Stellar", "The run registry starts counting"]],
     connecting: "Connecting Varial…", sign: "Approve in Varial…", opening: "Registering on Stellar…",
     low: (have, need) => `You have ${have} USDC and need ${need}. Get test USDC first.`, faucet: "Get test USDC", fauWorking: "Swapping test XLM for USDC…",
     fauDone: (n) => `You have ${n} test USDC.`, fauFail: "Could not get test USDC: ",
-    inTitle: "You're in the duel", inText: "Run, then prove each run in Run or Pay: upload the GPX, pick it from Strava, or try a sample.",
-    openApp: "Open Run or Pay", needLink: "To accept you need the full invite link. Ask whoever challenged you.",
+    inTitle: "You're in the duel", inText: "Run, then prove each run in Proof of Run: upload the GPX, pick it from Strava, or try a sample.",
+    openApp: "Open Proof of Run", needLink: "To accept you need the full invite link. Ask whoever challenged you.",
     full: "This duel already has two runners.", late: "Too late to accept: the deadline is about to pass.",
     resultTitle: "Result", draw: "A draw: both made it. Each got their stake back.",
     won: (w) => `${w} won: their stake comes back and they take the other's.`, nobody: (c) => `Nobody made it: both stakes go to ${c}.`,
@@ -182,7 +182,7 @@ function draw() {
   const [a, b] = d.sides;
   $("main").innerHTML = `
     <section class="sh-hero du-hero">
-      <div class="kicker">${esc(t.duel)} · Run or Pay</div>
+      <div class="kicker">${esc(t.duel)} · Proof of Run</div>
       <h1 class="sh-goal">${esc(km(d.goal_m))}<small>km</small></h1>
       <p class="sh-by"><b>${esc(money(d.stake))} USDC ${esc(t.each)}</b> · ${esc(t.by(dayShort(d.t_end)))} · ${esc(left(d.t_end))}</p>
       <span class="tag ${cls} sh-tag">${esc(label)}</span>
@@ -223,7 +223,7 @@ function wire() {
   cb?.addEventListener("click", async () => {
     const [a] = d.sides, name = a ? await nameOf(a.runner) : null;
     shareSheet({ url: inviteUrl(), title: document.title, lang: LANG, text: t.invite(km(d.goal_m), money(d.stake), t.by(dayShort(d.t_end))),
-      story: { kicker: `${t.duel} · Run or Pay`, whoLabel: t.challenger.toUpperCase(), who: name ?? (a ? short(a.runner) : ""), big: km(d.goal_m), unit: "KM",
+      story: { kicker: `${t.duel} · Proof of Run`, whoLabel: t.challenger.toUpperCase(), who: name ?? (a ? short(a.runner) : ""), big: km(d.goal_m), unit: "KM",
         line: `${money(d.stake)} USDC ${t.each} · ${t.by(dayShort(d.t_end))}`, progress: a ? Math.min(1, a.proven_m / d.goal_m) : null, status: phase()[0], url: inviteUrl() } });
   });
   fillNames($("main"));

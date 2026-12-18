@@ -23,17 +23,17 @@ const EXPERT = "https://stellar.expert/explorer/testnet";
 // ---------- strings ----------
 const T = {
   es: {
-    testnet: "Testnet", foot: "Run or Pay · Build Your Bridge · solo testnet", source: "Código ↗", other: "EN", otherLang: "en",
+    testnet: "Testnet", foot: "Proof of Run · Build Your Bridge · solo testnet", source: "Código ↗", other: "EN", otherLang: "en",
     bounty: "Recompensa", by: "Ofrece", offer: (max, kmS) => `a cada uno de los primeros ${max} corredores que prueben ${kmS} km`,
     distance: "Distancia", window: "Ventana", pot: "Fondo", joined: "Inscritos", rules: "Reglas",
     slotsLeft: (n, max) => `${n} de ${max} cupos libres`, slotsLabel: "Cupos pagados", finishers: "Terminaron", nobodyYet: "Nadie ha terminado todavía. El primero que pruebe la distancia se lleva el cupo #1.",
     upcoming: "Próxima", live: "En curso", closed: "Cerrada · liquidando", settled: "Liquidada", full: "Cupos llenos",
     escrow: "Escrow de Trustless Work ↗", registry: "Registro de carreras ↗",
     howTitle: "Cómo cobrar",
-    how: (kmS, from, to) => [`Únete con una firma en Varial (sin depósito).`, `Corre ${kmS} km entre ${from} y ${to}, con cualquier reloj o teléfono. Pueden ser varias carreras.`, "Pruébalo en Run or Pay: sube el GPX o elígelo de Strava. La ruta nunca sale de tu teléfono.", "Si estás entre los primeros en terminar, la marca te paga sola al cerrar la ventana. Y te llevas una estampa."],
+    how: (kmS, from, to) => [`Únete con una firma en Varial (sin depósito).`, `Corre ${kmS} km entre ${from} y ${to}, con cualquier reloj o teléfono. Pueden ser varias carreras.`, "Pruébalo en Proof of Run: sube el GPX o elígelo de Strava. La ruta nunca sale de tu teléfono.", "Si estás entre los primeros en terminar, la marca te paga sola al cerrar la ventana. Y te llevas una estampa."],
     join: "Unirme con Varial", joining: "Aprueba en Varial…", opening: "Registrando tu desafío en Stellar…", funding: "Creando tu cuenta de testnet…",
     joinNote: "Una firma en Varial: abre tu desafío de la recompensa en el registro de carreras. Sin depósito, sin apuesta.",
-    youreIn: "Estás dentro", joinedText: (n) => `Tu desafío #${n} de la recompensa está en Stellar.`, openApp: "Abrir Run or Pay para probar la carrera",
+    youreIn: "Estás dentro", joinedText: (n) => `Tu desafío #${n} de la recompensa está en Stellar.`, openApp: "Abrir Proof of Run para probar la carrera",
     needTrust: "Para cobrar necesitas una línea de confianza USDC: en la app, conecta Varial y usa «Conseguir USDC de prueba».",
     finishedIn: (p) => `Terminaste #${p}: tienes un cupo pagado. La marca te paga al cerrar la ventana.`,
     finishedOut: (p, max) => `Terminaste #${p}. Los ${max} cupos pagados ya se habían llenado; la estampa es tuya igual.`,
@@ -46,17 +46,17 @@ const T = {
     wrongNet: "Varial está en otra red. Abre Varial → Settings → Network → Testnet y vuelve a intentar.",
     declined: "Rechazaste la firma en Varial.", failed: "No se pudo: ",
     copy: "Copiar link", copied: "¡Link copiado!", whatsapp: "WhatsApp",
-    invite: (b, kmS) => `${b.name} paga ${usd(b.reward)} USDC a los primeros ${b.max} que prueben ${kmS} km. Únete en Run or Pay:`,
+    invite: (b, kmS) => `${b.name} paga ${usd(b.reward)} USDC a los primeros ${b.max} que prueben ${kmS} km. Únete en Proof of Run:`,
     notFound: "Recompensa no encontrada", notFoundText: (id) => `No hay una recompensa #${id}.`, error: "No se pudo cargar: ",
     zk: "La ruta nunca sale de tu teléfono: solo la prueba llega a Stellar.",
     paidTag: "cobró", inSlot: "en cupo", late: "sin cupo", stamp: "estampa",
     // create
-    newKicker: "Para marcas · Run or Pay", newTitle: "Crea una recompensa", newLead: "Paga USDC a los corredores que prueben una distancia. Depositas el total en un escrow de Trustless Work; al cerrar, cada corredor que terminó a tiempo cobra en orden, y lo que sobra vuelve a ti.",
+    newKicker: "Para marcas · Proof of Run", newTitle: "Crea una recompensa", newLead: "Paga USDC a los corredores que prueben una distancia. Depositas el total en un escrow de Trustless Work; al cerrar, cada corredor que terminó a tiempo cobra en orden, y lo que sobra vuelve a ti.",
     fBrand: "Nombre de la marca", fLogo: "Logo (1 a 4 letras o un emoji)", fKm: "Distancia", fKmCustom: "km", fReward: "Premio por corredor (USDC)", fMax: "Corredores pagados",
     fStart: "Desde", fEnd: "Hasta", fDesc: "Reglas (opcional)", fDescPh: "Corre la distancia en una o varias salidas. Muestra tu estampa en la tienda y llévate un 10% extra.",
     fEvent: "Asociar a un evento (opcional)", fEventId: "Número del evento", fEventHint: "Toma la distancia y el horario del evento; sus asistentes también cuentan.",
     sumTotal: (t) => `Depositas <b>${t} USDC</b> en un escrow de Trustless Work.`, sumHow: (r, max, kmS) => `Los primeros <b>${max}</b> que prueben <b>${kmS} km</b> cobran <b>${r} USDC</b> cada uno. Lo que no se cobre vuelve a tu wallet.`,
-    create: (t) => `Depositar ${t} USDC y publicar`, createNote: "Tres firmas en Varial: el escrow, el depósito y la publicación. Run or Pay nunca toca la plata.",
+    create: (t) => `Depositar ${t} USDC y publicar`, createNote: "Tres firmas en Varial: el escrow, el depósito y la publicación. Proof of Run nunca toca la plata.",
     stEscrow: "Crear el escrow", stEscrowSub: "Trustless Work, con tus reglas en el contrato", stFund: "Depositar el fondo", stFundSub: (t) => `${t} USDC entran al escrow`, stPub: "Publicar", stPubSub: "La página de la recompensa queda en línea",
     preview: "Así se verá", connect: "Conectar Varial", brandIs: (a) => `Marca: ${a}`,
     // goal modes
@@ -65,8 +65,8 @@ const T = {
     fTime: "Tiempo objetivo (mm:ss o h:mm)", errTime: "El tiempo objetivo va de 5 minutos a 24 horas, y cabe en la ventana.",
     offerSingle: (max, kmS) => `a cada uno de los primeros ${max} corredores que prueben ${kmS} km en una sola carrera`,
     offerTt: (max, kmS, tm) => `a cada uno de los primeros ${max} corredores que corran ${kmS} km en menos de ${tm}`,
-    howSingle: (kmS, from, to) => ["Únete con una firma en Varial (sin depósito).", `Corre ${kmS} km de una vez entre ${from} y ${to}. Tiene que ser una sola carrera: una más corta no suma.`, "Pruébala en Run or Pay: sube el GPX o elígela de Strava. La ruta nunca sale de tu teléfono.", "Si estás entre los primeros en terminar, la marca te paga sola al cerrar la ventana. Y te llevas una estampa."],
-    howTt: (kmS, tm, to) => [`Cuando estés listo para correr, toca «Empezar mi intento»: una firma en Varial y tu reloj parte (${tm} + 3 min de margen).`, `Corre ${kmS} km en menos de ${tm}. Puedes intentarlo de nuevo hasta el ${to}.`, "Pruébalo en Run or Pay: sube el GPX o elígelo de Strava.", "Si estás entre los primeros en lograrlo, la marca te paga sola al cerrar la ventana. Y te llevas una estampa."],
+    howSingle: (kmS, from, to) => ["Únete con una firma en Varial (sin depósito).", `Corre ${kmS} km de una vez entre ${from} y ${to}. Tiene que ser una sola carrera: una más corta no suma.`, "Pruébala en Proof of Run: sube el GPX o elígela de Strava. La ruta nunca sale de tu teléfono.", "Si estás entre los primeros en terminar, la marca te paga sola al cerrar la ventana. Y te llevas una estampa."],
+    howTt: (kmS, tm, to) => [`Cuando estés listo para correr, toca «Empezar mi intento»: una firma en Varial y tu reloj parte (${tm} + 3 min de margen).`, `Corre ${kmS} km en menos de ${tm}. Puedes intentarlo de nuevo hasta el ${to}.`, "Pruébalo en Proof of Run: sube el GPX o elígelo de Strava.", "Si estás entre los primeros en lograrlo, la marca te paga sola al cerrar la ventana. Y te llevas una estampa."],
     ttStart: "Empezar mi intento ahora", ttAgain: "Otro intento", ttRunning: (w) => `Tu intento corre hasta las ${w}: sal a correr y pruébalo en la app.`, ttOver: "Tu intento terminó sin la distancia. Puedes probar otra vez.", ttLate: "Ya no queda tiempo para un intento completo dentro de la ventana.",
     ttNote: (tm) => `Una firma en Varial abre tu intento: el reloj corre ${tm} + 3 min desde que firmas. Sin depósito.`,
     notSingle: "Llegaste a la distancia sumando carreras: esta recompensa pide una sola carrera.",
@@ -76,17 +76,17 @@ const T = {
     errName: "Ponle nombre a la marca (2 a 40 caracteres).", errLogo: "Sube un logo o escribe de 1 a 4 caracteres.", errKm: "La distancia va de 1 a 1000 km.", errReward: "El premio va de 0,10 a 100 USDC.", errMax: "De 1 a 50 corredores.", errTotal: "El total no puede pasar de 1000 USDC.", errWhen: "La ventana debe durar entre 10 minutos y 31 días, y terminar en el futuro.",
   },
   en: {
-    testnet: "Testnet", foot: "Run or Pay · Build Your Bridge · testnet only", source: "Source ↗", other: "ES", otherLang: "es",
+    testnet: "Testnet", foot: "Proof of Run · Build Your Bridge · testnet only", source: "Source ↗", other: "ES", otherLang: "es",
     bounty: "Bounty", by: "Offered by", offer: (max, kmS) => `to each of the first ${max} runners who prove ${kmS} km`,
     distance: "Distance", window: "Window", pot: "Pot", joined: "Joined", rules: "Rules",
     slotsLeft: (n, max) => `${n} of ${max} slots left`, slotsLabel: "Paid slots", finishers: "Finishers", nobodyYet: "Nobody has finished yet. The first to prove the distance takes slot #1.",
     upcoming: "Upcoming", live: "On now", closed: "Closed · settling", settled: "Settled", full: "Slots full",
     escrow: "Trustless Work escrow ↗", registry: "Run registry ↗",
     howTitle: "How to get paid",
-    how: (kmS, from, to) => ["Join with one Varial signature (no deposit).", `Run ${kmS} km between ${from} and ${to}, with any watch or phone. It can take several runs.`, "Prove it in Run or Pay: upload the GPX or pick it from Strava. The route never leaves your phone.", "If you are among the first to finish, the brand pays you on its own when the window closes. Plus a stamp."],
+    how: (kmS, from, to) => ["Join with one Varial signature (no deposit).", `Run ${kmS} km between ${from} and ${to}, with any watch or phone. It can take several runs.`, "Prove it in Proof of Run: upload the GPX or pick it from Strava. The route never leaves your phone.", "If you are among the first to finish, the brand pays you on its own when the window closes. Plus a stamp."],
     join: "Join with Varial", joining: "Approve in Varial…", opening: "Registering your challenge on Stellar…", funding: "Creating your testnet account…",
     joinNote: "One signature in Varial: it opens your bounty challenge in the run registry. No deposit, no stake.",
-    youreIn: "You're in", joinedText: (n) => `Your bounty challenge #${n} is on Stellar.`, openApp: "Open Run or Pay to prove the run",
+    youreIn: "You're in", joinedText: (n) => `Your bounty challenge #${n} is on Stellar.`, openApp: "Open Proof of Run to prove the run",
     needTrust: "To get paid you need a USDC trustline: in the app, connect Varial and use \"Get test USDC\".",
     finishedIn: (p) => `You finished #${p}: you hold a paid slot. The brand pays you when the window closes.`,
     finishedOut: (p, max) => `You finished #${p}. The ${max} paid slots were already taken; the stamp is yours anyway.`,
@@ -99,16 +99,16 @@ const T = {
     wrongNet: "Varial is on another network. Open Varial → Settings → Network → Testnet, then try again.",
     declined: "You declined the signature in Varial.", failed: "Could not do it: ",
     copy: "Copy link", copied: "Link copied!", whatsapp: "WhatsApp",
-    invite: (b, kmS) => `${b.name} pays ${usd(b.reward)} USDC to the first ${b.max} who prove ${kmS} km. Join on Run or Pay:`,
+    invite: (b, kmS) => `${b.name} pays ${usd(b.reward)} USDC to the first ${b.max} who prove ${kmS} km. Join on Proof of Run:`,
     notFound: "Bounty not found", notFoundText: (id) => `There is no bounty #${id}.`, error: "Could not load it: ",
     zk: "Your route never leaves your phone: only the proof reaches Stellar.",
     paidTag: "paid", inSlot: "in a slot", late: "no slot", stamp: "stamp",
-    newKicker: "For brands · Run or Pay", newTitle: "Post a bounty", newLead: "Pay USDC to runners who prove a distance. You deposit the total into a Trustless Work escrow; when the window closes, each runner who finished in time is paid in order, and the rest comes back to you.",
+    newKicker: "For brands · Proof of Run", newTitle: "Post a bounty", newLead: "Pay USDC to runners who prove a distance. You deposit the total into a Trustless Work escrow; when the window closes, each runner who finished in time is paid in order, and the rest comes back to you.",
     fBrand: "Brand name", fLogo: "Logo (1 to 4 letters or an emoji)", fKm: "Distance", fKmCustom: "km", fReward: "Reward per runner (USDC)", fMax: "Paid runners",
     fStart: "From", fEnd: "Until", fDesc: "Rules (optional)", fDescPh: "Run the distance in one or more runs. Show your stamp at the store for an extra 10% off.",
     fEvent: "Attach to an event (optional)", fEventId: "Event number", fEventHint: "Takes the event's distance and time; its attendees count too.",
     sumTotal: (t) => `You deposit <b>${t} USDC</b> into a Trustless Work escrow.`, sumHow: (r, max, kmS) => `The first <b>${max}</b> who prove <b>${kmS} km</b> get <b>${r} USDC</b> each. Whatever is not claimed comes back to your wallet.`,
-    create: (t) => `Deposit ${t} USDC and publish`, createNote: "Three signatures in Varial: the escrow, the deposit and publishing. Run or Pay never touches the money.",
+    create: (t) => `Deposit ${t} USDC and publish`, createNote: "Three signatures in Varial: the escrow, the deposit and publishing. Proof of Run never touches the money.",
     stEscrow: "Create the escrow", stEscrowSub: "Trustless Work, with your rules in the contract", stFund: "Deposit the pot", stFundSub: (t) => `${t} USDC into the escrow`, stPub: "Publish", stPubSub: "The bounty page goes live",
     preview: "Preview", connect: "Connect Varial", brandIs: (a) => `Brand: ${a}`,
     fMode: "Goal", modeTotal: "Total in the period", modeSingle: "In a single run", modeTt: "Time trial",
@@ -116,8 +116,8 @@ const T = {
     fTime: "Target time (mm:ss or h:mm)", errTime: "The target time is 5 minutes to 24 hours, and fits in the window.",
     offerSingle: (max, kmS) => `to each of the first ${max} runners who prove ${kmS} km in a single run`,
     offerTt: (max, kmS, tm) => `to each of the first ${max} runners who run ${kmS} km in under ${tm}`,
-    howSingle: (kmS, from, to) => ["Join with one Varial signature (no deposit).", `Run ${kmS} km in one go between ${from} and ${to}. It has to be one run: a shorter one does not add up.`, "Prove it in Run or Pay: upload the GPX or pick it from Strava. The route never leaves your phone.", "If you are among the first to finish, the brand pays you on its own when the window closes. Plus a stamp."],
-    howTt: (kmS, tm, to) => [`When you are ready to run, tap "Start my attempt": one Varial signature and your clock starts (${tm} + 3 min of margin).`, `Run ${kmS} km in under ${tm}. You can try again until ${to}.`, "Prove it in Run or Pay: upload the GPX or pick it from Strava.", "If you are among the first to make it, the brand pays you on its own when the window closes. Plus a stamp."],
+    howSingle: (kmS, from, to) => ["Join with one Varial signature (no deposit).", `Run ${kmS} km in one go between ${from} and ${to}. It has to be one run: a shorter one does not add up.`, "Prove it in Proof of Run: upload the GPX or pick it from Strava. The route never leaves your phone.", "If you are among the first to finish, the brand pays you on its own when the window closes. Plus a stamp."],
+    howTt: (kmS, tm, to) => [`When you are ready to run, tap "Start my attempt": one Varial signature and your clock starts (${tm} + 3 min of margin).`, `Run ${kmS} km in under ${tm}. You can try again until ${to}.`, "Prove it in Proof of Run: upload the GPX or pick it from Strava.", "If you are among the first to make it, the brand pays you on its own when the window closes. Plus a stamp."],
     ttStart: "Start my attempt now", ttAgain: "Another attempt", ttRunning: (w) => `Your attempt runs until ${w}: go run, then prove it in the app.`, ttOver: "Your attempt ended without the distance. You can try again.", ttLate: "There is no time left for a full attempt inside the window.",
     ttNote: (tm) => `One Varial signature opens your attempt: the clock runs ${tm} + 3 min from when you sign. No deposit.`,
     notSingle: "You reached the distance by adding runs: this bounty asks for a single run.",
@@ -234,7 +234,7 @@ function joinPanel() {
       <p class="hint">${esc(t.zk)}</p>${brand}
     </aside>`;
   }
-  if (!open) return `<aside class="panel dark bn-join"><h3>${esc(t.ended)}</h3>${brand}<a class="btn dark" href="/">Run or Pay</a></aside>`;
+  if (!open) return `<aside class="panel dark bn-join"><h3>${esc(t.ended)}</h3>${brand}<a class="btn dark" href="/">Proof of Run</a></aside>`;
   return `<aside class="panel dark bn-join">
     <div class="kicker">${esc(t.howTitle)}</div>
     <ol class="sh-steps">${steps.map((x) => `<li>${esc(x)}</li>`).join("")}</ol>
@@ -262,7 +262,7 @@ function drawBounty() {
   document.title = `${b.name} · ${kmS} km · ${usd(b.reward)} USDC × ${b.max}`;
   $("main").innerHTML = `
     <section class="sh-hero bn-hero">
-      <div class="bn-brandline">${brandLogo(b, "lg")}<div><div class="kicker">${esc(t.bounty)} #${b.id} · Run or Pay</div><div class="bn-brandname"${brandStyle(b)}>${esc(b.name)}</div></div></div>
+      <div class="bn-brandline">${brandLogo(b, "lg")}<div><div class="kicker">${esc(t.bounty)} #${b.id} · Proof of Run</div><div class="bn-brandname"${brandStyle(b)}>${esc(b.name)}</div></div></div>
       <h1 class="bn-offer">${esc(usd(b.reward))} <small>USDC</small></h1>
       <p class="sh-by">${esc(offerText(b, kmS))} · <b>${esc(span(b.t_start, b.t_end))}</b></p>
       <div class="ev-tags"><span class="tag ${cls} sh-tag">${esc(label)}</span><span class="tag sh-tag">${esc(t.slotsLeft(b.slotsLeft, b.max))}</span>${b.event ? `<a class="tag sh-tag" href="/e/${b.event.id}">${esc(b.event.name)} ↗</a>` : ""}</div>
@@ -304,7 +304,7 @@ function drawBounty() {
 
 function message(title, text) {
   $("main").innerHTML = `<section class="sh-hero"><div class="kicker">${esc(t.bounty)} #${esc(ID || "?")}</div><h2>${esc(title)}</h2><p class="hint">${esc(text)}</p></section>
-    <section class="sh-cta"><div class="sh-cta-btns"><a class="btn primary big" href="/">Run or Pay</a></div></section>`;
+    <section class="sh-cta"><div class="sh-cta-btns"><a class="btn primary big" href="/">Proof of Run</a></div></section>`;
 }
 
 async function join() {
@@ -397,7 +397,7 @@ const totalNew = () => Math.round(form.reward * form.max * 100) / 100;
 function previewCard() {
   const kmS = km(Math.round(form.km * 1000)), s = Date.parse(form.start) / 1000, e = Date.parse(form.end) / 1000;
   return `<article class="ch sh-card">
-    <div class="bn-brandline">${previewLogo()}<div><div class="kicker">${esc(t.bounty)} · Run or Pay</div><div class="bn-brandname"${form.accent ? ` style="--brand:${form.accent}"` : ""}>${esc(form.name.trim() || "Lucky Run Store")}</div></div></div>
+    <div class="bn-brandline">${previewLogo()}<div><div class="kicker">${esc(t.bounty)} · Proof of Run</div><div class="bn-brandname"${form.accent ? ` style="--brand:${form.accent}"` : ""}>${esc(form.name.trim() || "Lucky Run Store")}</div></div></div>
     <div class="bn-offer">${esc(usd(form.reward || 0))} <small>USDC</small></div>
     <p class="sh-by">${esc(offerText({ mode: form.eventId ? "total" : form.mode, max: form.max || 0, time_s: parseDur(form.time) || 0 }, kmS))}${form.eventId ? "" : ` · <b>${esc(Number.isFinite(s) ? dayShort(s) : "?")}–${esc(Number.isFinite(e) ? dayShort(e) : "?")}</b>`}</p>
     <div class="bn-slots"><div class="bn-slots-n"><span class="label">${esc(t.slotsLabel)}</span><span><b>0</b><span class="hint"> / ${form.max || 0}</span></span></div>
@@ -411,7 +411,7 @@ function summary() {
 }
 
 function drawNew() {
-  document.title = `Run or Pay · ${t.newTitle}`;
+  document.title = `Proof of Run · ${t.newTitle}`;
   $("main").innerHTML = `
     <section class="sh-hero">
       <div class="kicker">${esc(t.newKicker)}</div>

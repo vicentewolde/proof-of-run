@@ -12,11 +12,11 @@ const EMAIL = "vicentewolde@gmail.com";
 
 const T = {
   es: {
-    title: "Run or Pay · Para organizaciones",
-    testnet: "Testnet", foot: "Run or Pay · Build Your Bridge · solo testnet", source: "Código ↗", home: "App", manifest: "Agentes", other: "EN", otherLang: "en",
+    title: "Proof of Run · Para organizaciones",
+    testnet: "Testnet", foot: "Proof of Run · Build Your Bridge · solo testnet", source: "Código ↗", home: "App", manifest: "Agentes", other: "EN", otherLang: "en",
     kicker: "Para organizaciones",
     h1: ["Kilómetros que", "valen algo."],
-    lede: "Run or Pay convierte cada kilómetro corrido en un hecho verificable en Stellar, sin revelar la ruta. Una empresa, una aseguradora, un municipio o un club puede financiar una causa por km, premiar la constancia y ver totales. Nunca recorridos ni datos de salud.",
+    lede: "Proof of Run convierte cada kilómetro corrido en un hecho verificable en Stellar, sin revelar la ruta. Una empresa, una aseguradora, un municipio o un club puede financiar una causa por km, premiar la constancia y ver totales. Nunca recorridos ni datos de salud.",
     nav: [["empresas", "Empresas"], ["seguros", "Seguros de salud"], ["municipios", "Municipios y clubes"], ["agentes", "Agentes de IA"], ["contacto", "Contacto"]],
     seeTitle: "Lo que ve la organización", see: ["Km totales probados", "Cuántas personas participan y cuántas cumplen", "USDC entregados a la causa, con su transacción", "Sellos de finisher y de evento"],
     neverTitle: "Lo que nunca ve", never: ["Rutas o puntos GPS", "Dónde vive o trabaja alguien", "Frecuencia cardiaca, ritmo, peso", "A qué hora corrió cada uno"],
@@ -43,7 +43,7 @@ const T = {
       lead: "Un descuento en la prima por mantenerse activo, sin que la aseguradora reciba tu GPS, tu ritmo cardiaco ni tus horarios. La aseguradora aprende un solo hecho: «≥ 40 km este mes». Nada más.",
       learns: "Qué aprende", learnsText: "Que una dirección probó al menos 40 km entre el 1 y el 30 del mes, verificado por un contrato en Stellar que cualquiera puede consultar.",
       not: "Qué no aprende", notText: "Rutas, ubicación, ritmo, frecuencia cardiaca, a qué hora ni con quién corriste.",
-      how: "Cómo", howText: "Es un desafío de Run or Pay con meta de 40 km y plazo de un mes. El registro on-chain ya guarda solo los km probados de cada desafío.",
+      how: "Cómo", howText: "Es un desafío de Proof of Run con meta de 40 km y plazo de un mes. El registro on-chain ya guarda solo los km probados de cada desafío.",
       gap: "Lo que falta", gapText: "Vincular la dirección con la póliza sin exponer la identidad (una credencial verificable, por ejemplo con AgentPey), antifraude más fuerte (datos firmados por el reloj, frecuencia cardiaca dentro de la prueba) y un piloto con una aseguradora.",
       discount: "Descuento: [a definir con cada aseguradora]",
     },
@@ -64,7 +64,7 @@ const T = {
     ag: {
       kicker: "04 · Agentes de IA",
       h: "Leen, sugieren, preparan. Tú firmas.",
-      lead: "Run or Pay tiene un manifiesto y un servidor MCP para agentes, por ejemplo un agente de AgentPey con identidad y pagos en Stellar. Los agentes nunca tienen llaves: toda escritura vuelve como una transacción sin firmar que la persona firma en su wallet.",
+      lead: "Proof of Run tiene un manifiesto y un servidor MCP para agentes, por ejemplo un agente de AgentPey con identidad y pagos en Stellar. Los agentes nunca tienen llaves: toda escritura vuelve como una transacción sin firmar que la persona firma en su wallet.",
       items: [
         ["Leer el progreso", "get_challenge y get_passport: km probados, km que faltan, días restantes, sellos. Para recordarle a alguien «te quedan 6 km y 2 días»."],
         ["Sugerir metas", "suggest_goal: tres metas (cómoda, exigente, al límite) a partir de totales semanales. Sin GPS."],
@@ -80,11 +80,11 @@ const T = {
     },
   },
   en: {
-    title: "Run or Pay · For organizations",
-    testnet: "Testnet", foot: "Run or Pay · Build Your Bridge · testnet only", source: "Source ↗", home: "App", manifest: "Agents", other: "ES", otherLang: "es",
+    title: "Proof of Run · For organizations",
+    testnet: "Testnet", foot: "Proof of Run · Build Your Bridge · testnet only", source: "Source ↗", home: "App", manifest: "Agents", other: "ES", otherLang: "es",
     kicker: "For organizations",
     h1: ["Kilometres that", "count."],
-    lede: "Run or Pay turns every kilometre run into a fact anyone can verify on Stellar, without revealing the route. A company, an insurer, a municipality or a club can fund a cause per km, reward consistency and see totals. Never routes or health data.",
+    lede: "Proof of Run turns every kilometre run into a fact anyone can verify on Stellar, without revealing the route. A company, an insurer, a municipality or a club can fund a cause per km, reward consistency and see totals. Never routes or health data.",
     nav: [["empresas", "Companies"], ["seguros", "Health insurance"], ["municipios", "Municipalities & clubs"], ["agentes", "AI agents"], ["contacto", "Contact"]],
     seeTitle: "What the organization sees", see: ["Total km proven", "How many people take part and how many make it", "USDC paid to the cause, with its transaction", "Finisher and event stamps"],
     neverTitle: "What it never sees", never: ["Routes or GPS points", "Where anyone lives or works", "Heart rate, pace, weight", "When each person ran"],
@@ -111,7 +111,7 @@ const T = {
       lead: "A premium discount for staying active, without the insurer getting your GPS, your heart rate or your schedule. The insurer learns one fact: \"≥ 40 km this month\". Nothing else.",
       learns: "What it learns", learnsText: "That an address proved at least 40 km between the 1st and the 30th, verified by a Stellar contract anyone can query.",
       not: "What it doesn't", notText: "Routes, location, pace, heart rate, when or with whom you ran.",
-      how: "How", howText: "It is a Run or Pay challenge with a 40 km goal and a one-month window. The on-chain registry already keeps only the km proven for each challenge.",
+      how: "How", howText: "It is a Proof of Run challenge with a 40 km goal and a one-month window. The on-chain registry already keeps only the km proven for each challenge.",
       gap: "What is missing", gapText: "Linking the address to the policy without exposing identity (a verifiable credential, for example with AgentPey), stronger anti-cheat (watch-signed data, heart rate inside the proof) and a pilot with an insurer.",
       discount: "Discount: [to be defined with each insurer]",
     },
@@ -132,7 +132,7 @@ const T = {
     ag: {
       kicker: "04 · AI agents",
       h: "They read, suggest, prepare. You sign.",
-      lead: "Run or Pay has a manifest and an MCP server for agents, for example an AgentPey agent with identity and payments on Stellar. Agents never hold keys: every write comes back as an unsigned transaction the person signs in their wallet.",
+      lead: "Proof of Run has a manifest and an MCP server for agents, for example an AgentPey agent with identity and payments on Stellar. Agents never hold keys: every write comes back as an unsigned transaction the person signs in their wallet.",
       items: [
         ["Read progress", "get_challenge and get_passport: km proven, km left, days left, stamps. Enough to remind someone \"6 km and 2 days to go\"."],
         ["Suggest goals", "suggest_goal: three goals (comfortable, push, stretch) from weekly totals. No GPS."],

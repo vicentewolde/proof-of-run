@@ -102,7 +102,7 @@ export const winnerNow = (c) => (c?.met ? "yes" : "no");
 function check(e, judge, rec) {
   const r = e?.roles ?? {};
   const t = parseBet(e?.engagementId);
-  if (!e || !t) throw new Error("not a Run or Pay bet escrow");
+  if (!e || !t) throw new Error("not a Proof of Run bet escrow");
   if (r.approver !== approverKey().publicKey() || r.releaseSigner !== judge || r.disputeResolver !== judge || r.platformAddress !== judge)
     throw new Error("the judge does not hold this escrow's approver, release and dispute roles");
   if (r.receiver !== r.serviceProvider) throw new Error("the escrow does not pay its bettor");

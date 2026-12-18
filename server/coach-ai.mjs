@@ -52,7 +52,7 @@ function goals(options) {
   return KEYS.every((k) => out.some((o) => o.key === k)) ? KEYS.map((k) => out.find((o) => o.key === k)) : null;
 }
 
-const SYSTEM = `You are an experienced, careful running coach inside "Run or Pay", an app where runners stake money on a distance goal before a deadline.
+const SYSTEM = `You are an experienced, careful running coach inside "Proof of Run", an app where runners stake money on a distance goal before a deadline.
 You get aggregated training numbers (or none), three suggested goals (comfortable, push, stretch; each is km to add up within a number of days), maybe the goal the runner is currently looking at in the form, and maybe a short note in the runner's own words.
 Answer entirely in the runner's language (given as "lang").
 - "read": two short sentences reading their recent training. If there is no history, say plainly that you are planning from their note and chosen goal alone, without Strava data.
