@@ -6,7 +6,9 @@
 // One entry per day of the plan window (plan.days, else the picked goal's days), day 1 = plan.start. "type" is one of
 // easy | tempo | intervals | long | rest; the app lays the days out as a weekly calendar (Mon–Sun rows).
 //
-// Privacy: the browser computes the summary from Strava (summarizeHistory) and this module copies ONLY aggregated
+// Strava API Policy (effective 2026-06-01) §5.3 bans Strava data in any AI application, so `summary` is now ignored:
+// Claude plans from the starter goals, the runner's goal and note only. (Before: the browser computed the summary
+// from Strava (summarizeHistory) and this module copied ONLY aggregated
 // numbers out of it (weekly km for 8 weeks, runs per week, typical pace, longest run, days since the last run) plus
 // the three suggested goals and the runner's own short note. No GPS, routes, names or addresses ever reach Claude,
 // whatever the browser sends: everything else in the body is dropped.
@@ -163,7 +165,8 @@ export function coachRoutes({ Bad, key }) {
       const goal = b?.goal && num(b.goal.km, 1, 500) && Number.isInteger(num(b.goal.days, 1, 60)) ? { km: b.goal.km, days: b.goal.days } : null;
       if (b?.note != null && (typeof b.note !== "string" || b.note.length > 200)) throw fail("note: up to 200 characters", 400);
       const note = clean(b?.note, 200) || null;
-      const history = aggregate(b?.summary);
+      // Strava API Policy §5.3: Strava data (raw or derived) never goes to Claude, whatever the browser sends
+      const history = null;
       let win = null;
       try { win = planWindow(b?.plan); } catch (e) { throw fail(e.message, 400); }
       const input = {

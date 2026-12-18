@@ -82,7 +82,7 @@ function aiBlock(strava) {
     </div>
     <input id="coachNote" maxlength="200" autocomplete="off" placeholder="${esc(t("Optional: a word for the coach (e.g. coming back from an injury)"))}" aria-label="${esc(t("Note for the AI coach"))}">
     <button type="button" class="btn dark sm coach-ai-btn" id="coachAiBtn" data-ai="1">✦ ${t("Ask the AI coach for a plan")}</button>
-    <p class="coach-privacy">${strava ? t("Claude only gets your weekly totals, never your route.") : t("Without Strava, Claude plans from your note and goal alone. It never sees your route.")}</p>
+    <p class="coach-privacy">${t("Claude plans from your note and goal alone: it never gets your Strava data.")}</p>
     <div id="coachPlan" aria-live="polite"></div>
   </div>`;
 }
@@ -119,9 +119,12 @@ async function ask() {
   const g = ctx.formGoal();
   const start = g ? g.start : ($("cpStart").value >= ymd(new Date()) ? $("cpStart").value : ymd(new Date()));
   const days = g ? Math.min(56, Math.max(1, g.days)) : weeks * 7;
+  // Strava API Policy §5.3 (2026-06-01): no Strava data, raw or derived, may reach an AI. Claude gets the generic
+  // starter goals, the runner's note and the goal they typed; the Strava-based goals stay in this browser.
+  const aiOpts = suggestChallenges(null, lang).options;
   const body = {
-    summary: coach.sum, lang, note: $("coachNote").value.trim().slice(0, 200) || undefined,
-    options: coach.options.map((o) => ({ key: o.key, km: o.km, days: o.days })),
+    lang, note: $("coachNote").value.trim().slice(0, 200) || undefined,
+    options: aiOpts.map((o) => ({ key: o.key, km: o.km, days: o.days })),
     goal: g ? { km: g.km, days } : undefined,
     plan: { start, days },
   };
@@ -129,7 +132,7 @@ async function ask() {
   out.innerHTML = `<p class="coach-loading"><span class="spin"></span>${t("The AI coach is reading your numbers…")}</p>`;
   try {
     const { plan } = await ctx.api("/api/coach/plan", body);
-    const o = coach.options.find((x) => x.key === plan.pick);
+    const o = aiOpts.find((x) => x.key === plan.pick);
     out.innerHTML = `<div class="plan">
       <p class="coach-read">${esc(plan.read)}</p>
       ${g ? `<p class="plan-why">${esc(plan.why)}</p>` : `<div class="plan-pick"><button type="button" class="coach-opt on" data-coach="${o.key}">

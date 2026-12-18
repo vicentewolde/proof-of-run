@@ -547,7 +547,7 @@ const DYN = {
   "Note for the AI coach": "Nota para el coach IA",
   "Ask the AI coach for a plan": "Pide un plan al coach IA",
   "Ask again": "Pedir otro plan",
-  "Claude only gets your weekly totals, never your route.": "Claude recibe solo tus totales semanales, nunca tu ruta.",
+  "Claude plans from your note and goal alone: it never gets your Strava data.": "Claude planifica solo con tu nota y tu meta: nunca recibe tus datos de Strava.",
   "Without Strava, Claude plans from your note and goal alone. It never sees your route.": "Sin Strava, Claude planifica solo con tu nota y tu meta. Nunca ve tu ruta.",
   "The AI coach is reading your numbers…": "El coach IA está leyendo tus números…",
   "AI coach pick": "Elección del coach IA",
