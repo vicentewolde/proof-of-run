@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/brand/proof-of-run-logo.png" alt="Proof of Run" width="720"></p>
+
 # Proof of Run
 
 **Put money on your running goal. Prove every run with zero knowledge. Your route never leaves your phone.**

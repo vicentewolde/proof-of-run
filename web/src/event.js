@@ -154,7 +154,7 @@ const countsText = () => t.counts(whenShort(ev.starts), untilText());
 const line = () => [t[ev.kind], `${km(ev.distance_m)} km`, whenShort(meetAt()), ev.place].filter(Boolean).join(" · ");
 // the link people share: with the invite code for a private event, without ?lang so each reads it in their language
 const inviteUrl = () => `${location.origin}/e/${ID}${ev && !ev.public && (ev.code || CODE) ? `?code=${encodeURIComponent(ev.code || CODE)}` : ""}`;
-const logo = (s) => `<svg viewBox="0 0 32 32" width="${s}" height="${s}"><rect width="32" height="32" rx="7" fill="currentColor"/><path d="M9 22l5-12 4 7 2-3 3 8" stroke="#050810" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const logo = (s) => `<svg viewBox="0 0 32 32" width="${s}" height="${s}"><rect width="32" height="32" rx="7" fill="currentColor"/><circle cx="6.1" cy="18.2" r="2.1" fill="#050810"/><path d="M6.1 18.2C8.3 14.1 10.6 14.1 12.2 16.6L15 21.4 25.9 9" stroke="#050810" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 
 function phase() {
   if (now() > ev.ends) return [t.over, "warn"];

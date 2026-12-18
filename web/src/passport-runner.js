@@ -189,7 +189,7 @@ export function createRunner({ address, lang }) {
     ].join("");
     const av = d?.avatar;
     return `<section class="rp-head">
-      <div class="rp-avatar${av ? "" : " is-empty"}">${av ? `<img src="${esc(av)}" alt="" width="128" height="128">` : `<svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="currentColor"/><path d="M9 22l5-12 4 7 2-3 3 8" stroke="#050810" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>`}
+      <div class="rp-avatar${av ? "" : " is-empty"}">${av ? `<img src="${esc(av)}" alt="" width="128" height="128">` : `<svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="currentColor"/><circle cx="6.1" cy="18.2" r="2.1" fill="#050810"/><path d="M6.1 18.2C8.3 14.1 10.6 14.1 12.2 16.6L15 21.4 25.9 9" stroke="#050810" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>`}
         ${owner() ? `<button class="rp-avatar-btn" id="rpPhotoBtn" type="button">${esc(av ? t.changePhoto : t.addPhoto)}</button>` : ""}</div>
       <div class="rp-id">
         <h2 class="rp-name">${who(address, { link: `${EXPERT}/account/${address}`, external: true, cls: "rp-who" })}</h2>
