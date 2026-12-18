@@ -4,7 +4,7 @@
 
 **Put money on your running goal. Prove every run with zero knowledge. Your route never leaves your phone.**
 
-**Live demo (testnet):** https://dell-t3600.taila131c0.ts.net:10000/ · sign in with a passkey (Face ID / fingerprint, works on phones) or [Varial](https://varialwallet.com) (formerly Freighter) on Testnet; the app gives you test USDC.
+**Live demo (testnet):** https://proofofrun.verning.cl/ · sign in with a passkey (Face ID / fingerprint, works on phones) or [Varial](https://varialwallet.com) (formerly Freighter) on Testnet; the app gives you test USDC.
 
 Built for the [Build Your Bridge hackathon](https://demo.stellarpassport.xyz/hackathons/build-your-bridge-hackathon)
 (Stellar Chile, Stellar Türkiye, Rise In). Everything runs on Stellar **testnet**.
