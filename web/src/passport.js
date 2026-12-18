@@ -109,7 +109,7 @@ function range(a, b) {
 const shareUrl = () => `${location.origin}/p/${ADDRESS}`;
 /** A stable little number from a string, so each stamp keeps its own tilt and ink on every visit. */
 function hash(s) { let h = 2166136261; for (const c of String(s)) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return (h >>> 0) / 4294967295; }
-const logo = (s) => `<svg viewBox="0 0 32 32" width="${s}" height="${s}" aria-hidden="true"><rect width="32" height="32" rx="7" fill="currentColor"/><circle cx="6.1" cy="18.2" r="2.1" fill="#050810"/><path d="M6.1 18.2C8.3 14.1 10.6 14.1 12.2 16.6L15 21.4 25.9 9" stroke="#050810" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const logo = (s) => `<svg viewBox="0 0 32 32" width="${s}" height="${s}" aria-hidden="true"><rect width="32" height="32" rx="7" fill="currentColor"/><path d="M9 22l5-12 4 7 2-3 3 8" stroke="#050810" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 const clip = (s, n) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
 // ---------- stamps (inline SVG, inked by the #ink filter) ----------
@@ -208,7 +208,7 @@ function cover(p) {
       <svg viewBox="0 0 120 120"><g fill="none" stroke="currentColor">
         <circle cx="60" cy="60" r="56" stroke-width="2.5"/><circle cx="60" cy="60" r="50" stroke-width="1"/>
         <ellipse cx="60" cy="60" rx="22" ry="50" stroke-width="1"/><path d="M10 60h100M16 36h88M16 84h88" stroke-width="1"/>
-      </g><g transform="translate(40 40) scale(1.25)"><rect width="32" height="32" rx="7" fill="currentColor"/><circle cx="6.1" cy="18.2" r="2.1" fill="#050810"/><path d="M6.1 18.2C8.3 14.1 10.6 14.1 12.2 16.6L15 21.4 25.9 9" stroke="#050810" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></g></svg>
+      </g><g transform="translate(40 40) scale(1.25)"><rect width="32" height="32" rx="7" fill="currentColor"/><path d="M9 22l5-12 4 7 2-3 3 8" stroke="#050810" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></g></svg>
     </div>
     <div class="pp-id">
       <div class="pp-brand">Proof of Run · ${esc(t.coverSub)}</div>

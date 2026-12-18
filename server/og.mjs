@@ -14,7 +14,7 @@ const CHROME = process.env.CHROME_BIN ?? "/usr/bin/google-chrome";
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const KIND = { race: "Race", marathon: "Marathon", trail: "Trail run", social: "Social run", club: "Club run" };
 const busy = new Map();
-const CARD_V = 3; // bump when the card's design changes
+const CARD_V = 4; // bump when the card's design changes
 
 function when(ev) {
   const at = ev.meet ?? ev.starts;
@@ -45,7 +45,7 @@ export function cardHtml(ev) {
   .medal .md-rim.sm{font-size:10.5px;letter-spacing:1.6px}
 </style></head><body>
 <div>
-  <div class="brand"><svg viewBox="0 0 32 32"><rect width="32" height="32" rx="7" fill="#39ff14"/><circle cx="6.1" cy="18.2" r="2.1" fill="#050810"/><path d="M6.1 18.2C8.3 14.1 10.6 14.1 12.2 16.6L15 21.4 25.9 9" stroke="#050810" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>PROOF OF RUN</div>
+  <div class="brand"><svg viewBox="0 0 32 32"><rect width="32" height="32" rx="7" fill="#39ff14"/><path d="M9 22l5-12 4 7 2-3 3 8" stroke="#050810" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>PROOF OF RUN</div>
   <div class="kick">${esc(KIND[ev.kind] ?? "Event")} · ${esc(km)} km</div>
   <h1>${esc(ev.name)}</h1>
   <div class="when">${esc(when(ev))}</div>
