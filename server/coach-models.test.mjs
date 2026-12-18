@@ -1,0 +1,75 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { vdot, raceTime, trainingPaces, riegel, tandaPace, marathonEnsemble, criticalSpeed, trimp, srpe, pmc, decoupling, longRunCheck, hrvReadiness } from "./coach-models.mjs";
+
+const near = (a, b, tol, msg) => assert.ok(Math.abs(a - b) <= tol, `${msg ?? ""} ${a} vs ${b} (±${tol})`);
+
+test("VDOT matches Daniels' tables", () => {
+  near(vdot(5000, 19 * 60 + 57), 50, 0.3, "5K 19:57 ≈ VDOT 50");
+  near(vdot(42195, 3 * 3600 + 10 * 60 + 49), 50, 0.3, "marathon 3:10:49 ≈ VDOT 50");
+  near(raceTime(50, 42195), 3 * 3600 + 10 * 60 + 49, 60, "VDOT 50 → 3:10:49 marathon");
+  near(raceTime(40, 10000), 50 * 60 + 3, 30, "VDOT 40 → 10K ≈ 50:03");
+  assert.equal(vdot(0, 100), null);
+});
+
+test("training paces are ordered and close to Daniels for VDOT 50", () => {
+  const p = trainingPaces(50);
+  near(p.marathon, 271, 3, "M ≈ 4:31/km");
+  near(p.threshold, 255, 5, "T ≈ 4:15/km");
+  near(p.interval, 235, 5, "I ≈ 3:55/km");
+  assert.ok(p.easy[0] > p.marathon && p.easy[1] > p.easy[0]);
+  assert.ok(p.repetition < p.interval && p.interval < p.threshold && p.threshold < p.marathon);
+});
+
+test("Riegel and Tanda", () => {
+  near(riegel(3600, 10000, 21097.5), 7943, 2, "60:00 10K → 2:12:23 half");
+  assert.ok(riegel(3600, 10000, 42195, 1.07) > riegel(3600, 10000, 42195));
+  near(tandaPace(60, 330), 17.1 + 140 * Math.exp(-0.318) + 181.5, 1e-9);
+  assert.equal(tandaPace(0, 300), null);
+});
+
+test("marathon ensemble reports every available model and the range", () => {
+  const e = marathonEnsemble({ best: { distM: 10000, timeS: 45 * 60 }, cs: 4.0, weeklyKm: 45, trainingPaceS: 330 });
+  assert.deepEqual(e.estimates.map((x) => x.model), ["riegel-1.07", "vdot", "critical-speed-0.85", "tanda"]);
+  assert.ok(e.low <= e.median && e.median <= e.high);
+  assert.equal(marathonEnsemble({}), null);
+});
+
+test("critical speed fit recovers CS and D′", () => {
+  const cs = 4.2, d = 200, efforts = [180, 360, 720, 1200].map((t) => ({ timeS: t, distM: cs * t + d }));
+  const r = criticalSpeed(efforts);
+  near(r.cs, cs, 1e-9); near(r.dPrime, d, 1e-6);
+  assert.equal(criticalSpeed([{ timeS: 300, distM: 1500 }]), null);
+});
+
+test("TRIMP and sRPE", () => {
+  near(trimp(60, 150, 50, 190), 60 * (100 / 140) * 0.64 * Math.exp(1.92 * (100 / 140)), 1e-9);
+  assert.ok(trimp(60, 150, 50, 190, "f") > 0);
+  assert.equal(trimp(60, 150, 190, 50), null);
+  assert.equal(srpe(50, 6), 300);
+});
+
+test("PMC: constant load converges, rest raises form", () => {
+  const loads = []; for (let i = 0; i < 200; i++) { const d = new Date(Date.UTC(2026, 0, 1 + i)).toISOString().slice(0, 10); loads.push({ date: d, load: 100 }); }
+  const rows = pmc(loads, "2026-07-30");
+  const last = rows.at(-1), lastLoadDay = rows.find((r) => r.date === "2026-07-19");
+  near(lastLoadDay.atl, 100, 0.01); near(lastLoadDay.ctl, 100, 1.2);
+  assert.ok(last.tsb > 0, "after 11 rest days form is positive");
+  assert.equal(rows.length, 211);
+});
+
+test("decoupling: steady HR = 0 %, drifting HR > 0", () => {
+  const steady = Array.from({ length: 60 }, (_, i) => ({ t: i * 60, speed: 3, hr: 140 }));
+  near(decoupling(steady), 0, 1e-9);
+  const drift = Array.from({ length: 60 }, (_, i) => ({ t: i * 60, speed: 3, hr: 140 + (i >= 30 ? 10 : 0) }));
+  near(decoupling(drift), (1 - 140 / 150) * 100, 1e-9);
+});
+
+test("long-run guard and HRV readiness", () => {
+  assert.equal(longRunCheck(22, 20).ok, true); near(longRunCheck(22, 20).limitKm, 22, 1e-9);
+  assert.equal(longRunCheck(25, 20).ok, false);
+  assert.equal(hrvReadiness([50, 60]).status, "unknown");
+  const base = Array.from({ length: 53 }, (_, i) => 60 + (i % 5) - 2);
+  assert.equal(hrvReadiness([...base, ...Array(7).fill(60)]).status, "green");
+  assert.equal(hrvReadiness([...base, ...Array(7).fill(40)]).status, "red");
+});
