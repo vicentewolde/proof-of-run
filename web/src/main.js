@@ -1251,6 +1251,7 @@ async function proveDialog(id, gpxText, source, onProven, opts = {}) {
 async function proveMany(plans, onProven) {
   const go = $("pGo"), all = $("pAll"), bar = $("pBar");
   go.hidden = true; all.disabled = true; all.innerHTML = '<span class="spin"></span> ' + t("Working…");
+  $("pResult").innerHTML = ""; // a retry: the last round's verdict goes until this round has one
   $("pMulti").hidden = false;
   $("pMulti").innerHTML = `<ol class="multi-run">${plans.map((p) => `<li data-m="${p.id}"><span class="m-name">${chName(p.c)}</span><span class="m-st">${t("waiting")}</span></li>`).join("")}</ol>`;
   const row = (id) => $("pMulti").querySelector(`li[data-m="${id}"]`);
