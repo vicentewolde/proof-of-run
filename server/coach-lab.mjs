@@ -82,8 +82,13 @@ export function mergeWellness(into, { hrv, summaries, sleep } = {}) {
     if (isDate(d) && v > 0) day(d).hrv = v;
   }
   for (const s of list(summaries, "data", "dailySummaries")) {
-    const d = s?.calendarDate, v = n(s?.restingHeartRate);
-    if (isDate(d) && v > 0) day(d).rhr = v;
+    // the Personal API nests them: heartRate.restingValue, bodyBattery.maxValue (the morning charge), stress.avgLevel
+    const d = s?.calendarDate, v = n(s?.restingHeartRate) ?? n(s?.heartRate?.restingValue);
+    if (!isDate(d)) continue;
+    if (v > 0) day(d).rhr = v;
+    const bb = n(s?.bodyBattery?.maxValue), st = n(s?.stress?.avgLevel);
+    if (bb > 0) day(d).bb = bb;
+    if (st >= 0 && st != null) day(d).stress = st;
   }
   for (const s of list(sleep, "data", "dailySleepSummaries", "sleepSummaries")) {
     const dto = s?.dailySleepDTO ?? s, d = dto?.calendarDate;

@@ -31,6 +31,8 @@ test("Garmin parsing keeps runs only and reads wellness shapes", () => {
     sleep: [{ dailySleepDTO: { calendarDate: "2026-12-17", sleepTimeSeconds: 27000, sleepScores: { overall: { value: 81 } } } }],
   });
   assert.deepEqual(w["2026-12-17"], { hrv: 62, rhr: 47, sleepS: 27000, sleepScore: 81 });
+  const p = mergeWellness({}, { summaries: { data: [{ calendarDate: "2026-12-16", heartRate: { restingValue: 38 }, bodyBattery: { maxValue: 100 }, stress: { avgLevel: 10 } }] }, sleep: [{ calendarDate: null }, { calendarDate: "2026-12-16", sleepTimeSeconds: 25200, sleepScores: { overall: { value: 77 } } }] });
+  assert.deepEqual(p["2026-12-16"], { rhr: 38, bb: 100, stress: 10, sleepS: 25200, sleepScore: 77 }, "Personal API shapes");
 });
 
 test("athlete state: volume, anchor, goal gap, load, guards", () => {
