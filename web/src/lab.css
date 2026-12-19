@@ -60,4 +60,16 @@
 .lab-chk { display: inline-flex !important; grid-auto-flow: column; align-items: center; gap: 4px !important; font-size: .82rem !important; color: var(--ink) !important; }
 .lab-chk input { width: auto !important; }
 .lab-form select { width: 100%; background: var(--paper); color: var(--ink); border: 1px solid var(--line); padding: 8px 10px; font: 15px var(--mono); border-radius: 2px; }
+.lab-chat { display: grid; gap: 8px; }
+.lab-msgs { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; max-height: 420px; overflow-y: auto; }
+.lab-msgs:empty { display: none; }
+.lab-msgs > li { padding: 8px 12px; border-radius: 2px; font-size: .92rem; line-height: 1.45; max-width: 92%; min-width: 0; overflow-wrap: anywhere; }
+.lab-msgs > li p { margin: 0 0 6px; } .lab-msgs > li p:last-child { margin-bottom: 0; }
+.lab-msgs > li ul { margin: 0 0 6px; padding-left: 1.1em; }
+.lab-msgs .from-me { justify-self: end; background: color-mix(in srgb, var(--accent) 16%, var(--card)); }
+.lab-msgs .from-coach { justify-self: start; background: var(--paper); border: 1px solid var(--line); }
+.lab-msgs .is-wait { color: var(--muted); font-style: italic; }
+.lab-ask { display: grid; gap: 6px; }
+.lab-ask textarea { width: 100%; min-width: 0; background: var(--paper); color: var(--ink); border: 1px solid var(--line); padding: 8px 10px; font: 15px var(--body, inherit); border-radius: 2px; resize: vertical; }
+.lab-ask-row { display: flex; gap: 10px; align-items: center; }
 @media (max-width: 420px) { .lab-row { grid-template-columns: 1fr 1fr; } .lab-runs li { grid-template-columns: 6em 4.5em 1fr; } .lab-runs li span:last-child { display: none; } }

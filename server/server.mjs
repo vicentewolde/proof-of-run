@@ -20,6 +20,7 @@ import { sponsorRoutes } from "./sponsors.mjs";
 import { duelRoutes } from "./duels.mjs";
 import { backerRoutes } from "./backers.mjs";
 import { coachRoutes } from "./coach-ai.mjs";
+import { chatRoutes } from "./coach-chat.mjs";
 import { labRoutes } from "./coach-lab.mjs";
 import { bountyFor, bountyRoutes, runProblem, sawRun } from "./bounties.mjs";
 import { clubRoutes } from "./clubs.mjs";
@@ -322,6 +323,8 @@ Object.assign(api, coachRoutes({ Bad, key: () => process.env.ANTHROPIC_API_KEY |
 const envNow = (k) => process.env[k] || (readFileSync(join(ROOT, ".env"), "utf8").match(new RegExp(`^\\s*${k}\\s*=\\s*(.*?)\\s*$`, "m"))?.[1] ?? null);
 const lab = labRoutes({ dataDir: DATA, Bad, owners: runner.owners, owner: () => envNow("COACH_OWNER"), key: () => envNow("GARMIN_PERSONAL_API_KEY") });
 for (const k of Object.keys(lab)) if (k.includes(" /api/")) api[k] = lab[k];
+const labChat = chatRoutes({ dataDir: DATA, Bad, lab, allow: lab.allow, key: () => envNow("ANTHROPIC_API_KEY") });
+for (const k of Object.keys(labChat)) api[k] = labChat[k];
 // the training lab adapts by itself: a short Garmin sync every 3 hours (and once 1 min after start), then the plan
 const labAuto = () => lab.auto().catch((e) => console.error("lab auto-sync", e.message));
 setTimeout(labAuto, 60_000).unref?.(); setInterval(labAuto, 3 * 3600_000).unref?.();

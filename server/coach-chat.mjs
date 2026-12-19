@@ -1,0 +1,164 @@
+// The coach chat in the training lab (#coach-v2): Claude as the owner's marathon coach, on top of the adaptive plan.
+//
+// POST /api/lab/chat   { token, address, message, lang }  → { reply, plan?: true (the plan changed), turns }
+// POST /api/lab/chat/reset { token, address }             → { turns: 0 }
+// POST /api/lab/chat/history { token, address }           → { messages: [{ role, text }] }
+//
+// Claude never makes up the numbers: every figure comes from tools over server/coach-lab.mjs (athlete state from the
+// runner's own Garmin data) and server/coach-plan.mjs (the plan). The only thing it can change is the plan's
+// preferences (long-run day, rest days, hard days, max km), and the engine rebuilds the plan from them.
+// Strava data never reaches it (Strava API Policy §5.3); the Garmin data is the owner's own, for his own use.
+//
+// The conversation is kept on the server (DATA_DIR/lab/chat.json) exactly as the API returned it, append-only, so
+// thinking blocks replay unchanged; "New conversation" starts a fresh one (at most 60 messages per conversation).
+// Raw fetch like server/coach-ai.mjs (the server has no Anthropic SDK dependency). Key: ANTHROPIC_API_KEY, never logged.
+import { readFileSync, writeFileSync } from "node:fs";
+import { raceTime, trainingPaces } from "./coach-models.mjs";
+import { join } from "node:path";
+
+const MODEL = "claude-opus-5-5";
+const MAX_TURNS = 60;
+const MAX_ROUNDS = 8; // tool rounds per message
+const DOW = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+
+const SYSTEM = `You are the personal marathon coach of one runner, inside the training lab of the app "Proof of Run".
+His data comes from his own Garmin watch (runs, HRV, resting heart rate, sleep, Body Battery, stress) through the official Garmin Personal API.
+His training plan is made and adapted by a deterministic engine (phases, weekly volume, key sessions at Daniels VDOT paces, adjustments for HRV, resting HR, fatigue and missed sessions). You are the coach who reads it, explains it and talks it through with him.
+
+How you work:
+- Get every number from the tools before you use it. Never invent paces, distances, dates or predictions. If a tool does not have it, say so.
+- You can change only the plan's preferences (long-run day, rest days, hard-session days, maximum weekly km) with set_preferences; the engine then rebuilds the plan. Before changing anything, say what you will change; after, report what moved using the tool's answer. You cannot edit single sessions: if he wants that, explain the closest preference or tell him to just swap the days himself this week.
+- Be honest about the goal: compare the goal's VDOT with his current fitness and say plainly when it is a stretch, with a checkpoint (for example a half-marathon time by a date) that would keep it alive.
+- Safety first: pain that changes how he runs, chest pain, dizziness or illness means stop and see a professional; you are not a doctor. Never push through red HRV or a resting HR well above his usual.
+- Short answers: a few sentences or a short list. Paces as m:ss/km, distances in km, dates with the weekday. Answer in the language of his message (he usually writes in Spanish, Chilean).`;
+
+const TOOLS = [
+  { name: "get_athlete_state", description: "Current fitness and form from his Garmin data: VDOT and where it comes from, Daniels paces, marathon prediction range, goal and its VDOT gap, weeks to the race, fitness/fatigue/form (CTL/ATL/TSB), HRV readiness and resting HR, weekly km for the last 8 weeks, longest run in 30 days, and his last 10 runs.", input_schema: { type: "object", properties: {}, additionalProperties: false } },
+  { name: "get_plan_week", description: "The plan for one week, day by day (type, km, pace range in s/km, structure, done km, adjustments). offset 0 = this week, 1 = next week, -1 = last week.", input_schema: { type: "object", properties: { offset: { type: "integer", minimum: -4, maximum: 40 } }, required: ["offset"], additionalProperties: false } },
+  { name: "get_season", description: "The whole plan to race day, one line per week: start date, phase (base, build, specific, taper), target km, long run km, cutback flag. Plus the plan's peak, starting volume and preferences.", input_schema: { type: "object", properties: {}, additionalProperties: false } },
+  { name: "get_adjustments", description: "The automatic adjustments the engine made recently (after each Garmin sync) and why: short week, fitness change, missed key session, low HRV, high resting HR, fatigue.", input_schema: { type: "object", properties: {}, additionalProperties: false } },
+  { name: "set_preferences", description: "Change the plan's preferences; the engine rebuilds the plan. Days are 0 = Sunday … 6 = Saturday. Only pass what changes.", input_schema: { type: "object", properties: {
+    longDay: { type: "integer", minimum: 0, maximum: 6 }, restDays: { type: "array", items: { type: "integer", minimum: 0, maximum: 6 }, maxItems: 5 },
+    qualityDays: { type: "array", items: { type: "integer", minimum: 0, maximum: 6 }, maxItems: 2 }, maxKm: { type: ["integer", "null"], minimum: 20, maximum: 200 } }, additionalProperties: false } },
+  { name: "race_equivalents", description: "Daniels equivalent race times (5K, 10K, half, marathon) and training paces for a VDOT. Use it for checkpoints (e.g. which half-marathon time a marathon goal needs) instead of estimating.", input_schema: { type: "object", properties: { vdot: { type: "number", minimum: 30, maximum: 85 } }, required: ["vdot"], additionalProperties: false } },
+  { name: "sync_garmin", description: "Pull the last 10 days from Garmin now (normally automatic every 3 hours) and let the plan adapt. Use when he says he just ran or the data looks stale.", input_schema: { type: "object", properties: {}, additionalProperties: false } },
+];
+
+const r1 = (x) => (x == null ? null : Math.round(x * 10) / 10);
+const dayOut = (d) => ({ date: d.date, weekday: DOW[new Date(`${d.date}T00:00:00Z`).getUTCDay()], type: d.type, title: d.title, km: d.km ?? 0, pace: d.pace ?? null, steps: d.steps?.length ? d.steps : undefined, doneKm: d.doneKm, adapted: d.adapted });
+
+/** The tools, over the lab (labRoutes' state/plan/setPrefs/auto). Pure data out, small. */
+export function coachTools(lab) {
+  return {
+    get_athlete_state: () => {
+      const s = lab.state();
+      return { fitness: s.fitness && { vdot: s.fitness.vdot, from: s.fitness.anchor, source: s.fitness.source, paces: s.fitness.paces }, prediction: s.prediction && { low: s.prediction.low, median: s.prediction.median, high: s.prediction.high, models: s.prediction.estimates.map((e) => e.model) },
+        goal: s.goal, race: s.race, load: s.load && { ctl: s.load.ctl, atl: s.load.atl, tsb: s.load.tsb, basis: s.load.basis }, readiness: s.readiness, volume: s.volume, guards: s.guards, recentRuns: s.recent };
+    },
+    get_plan_week: ({ offset = 0 } = {}) => {
+      const { plan, view } = lab.plan();
+      if (!plan) return { error: "no plan yet: he needs a race date and a fitness anchor" };
+      const i = plan.weeks.findIndex((w) => w.start === view.week.start) + offset;
+      const w = plan.weeks[i];
+      if (!w) return { error: "that week is outside the plan" };
+      return { start: w.start, phase: w.phase, targetKm: w.targetKm, cutback: w.cut, weeksToRace: plan.weeks.length - 1 - i, days: w.days.map(dayOut), goalPaceS: plan.goalPaceS };
+    },
+    get_season: () => {
+      const { plan, prefs } = lab.plan();
+      if (!plan) return { error: "no plan yet" };
+      return { race: plan.race, peakKm: plan.peakKm, startKm: plan.startKm, vdot: plan.vdot, goalPaceS: plan.goalPaceS, prefs, weeks: plan.weeks.map((w) => ({ start: w.start, phase: w.phase, targetKm: w.targetKm, longKm: w.longKm, cutback: w.cut })) };
+    },
+    get_adjustments: () => ({ log: lab.plan().log }),
+    set_preferences: (p) => {
+      const before = lab.plan();
+      const after = lab.setPrefs(p ?? {});
+      const next = (o) => o.plan?.weeks?.[1]?.days?.map((d) => `${DOW[new Date(`${d.date}T00:00:00Z`).getUTCDay()].slice(0, 3)} ${d.type} ${d.km ?? 0}`) ?? [];
+      return { prefs: after.prefs, peakKm: after.plan?.peakKm, nextWeekBefore: next(before), nextWeekAfter: next(after) };
+    },
+    race_equivalents: ({ vdot }) => {
+      const hms = (x) => { x = Math.round(x); const h = Math.floor(x / 3600), m = Math.floor((x % 3600) / 60), q = x % 60; return `${h ? `${h}:${String(m).padStart(2, "0")}` : m}:${String(q).padStart(2, "0")}`; };
+      return { vdot, times: { "5k": hms(raceTime(vdot, 5000)), "10k": hms(raceTime(vdot, 10000)), half: hms(raceTime(vdot, 21097.5)), marathon: hms(raceTime(vdot, 42195)) }, pacesSPerKm: trainingPaces(vdot) };
+    },
+    sync_garmin: async () => { const g = await lab.auto(); return g ? { lastSync: g.lastSync, runs: g.counts?.runs } : { error: "Garmin is not configured" }; },
+  };
+}
+
+/** @param {{ dataDir: string, Bad: typeof Error, lab: object, allow: (b: object) => void, key: () => string | null, fetchImpl?: typeof fetch }} o */
+export function chatRoutes({ dataDir, Bad, lab, allow, key, fetchImpl = fetch }) {
+  const file = join(dataDir, "lab", "chat.json");
+  const read = () => { try { return JSON.parse(readFileSync(file, "utf8")); } catch { return []; } };
+  const save = (m) => writeFileSync(file, JSON.stringify(m));
+  const tools = coachTools(lab);
+  const fail = (msg, status = 502) => Object.assign(new Bad(msg), { status });
+  let busy = false;
+
+  async function call(messages) {
+    const apiKey = key();
+    if (!apiKey) throw fail("The coach needs ANTHROPIC_API_KEY on the server.", 409);
+    const r = await fetchImpl("https://api.anthropic.com/v1/messages", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-api-key": apiKey, "anthropic-version": "2023-06-01", "anthropic-beta": "server-side-fallback-2026-07-01" },
+      body: JSON.stringify({
+        model: MODEL, max_tokens: 16000,
+        thinking: { type: "adaptive" }, output_config: { effort: "medium" },
+        fallbacks: "default", // if a safety classifier declines, the API retries on a fallback model by itself
+        system: [{ type: "text", text: SYSTEM, cache_control: { type: "ephemeral" } }],
+        tools: TOOLS, messages,
+      }),
+      signal: AbortSignal.timeout(120_000),
+    }).catch((e) => { console.error("coach-chat fetch", e.name); throw fail("The coach did not answer. Try again in a minute."); });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) {
+      console.error("coach-chat", r.status, j?.error?.type ?? "", String(j?.error?.message ?? "").slice(0, 200));
+      throw fail(r.status === 429 || r.status === 529 ? "The coach is busy right now. Try again in a minute." : "The coach is not available right now.");
+    }
+    return j;
+  }
+
+  async function chat(b) {
+    allow(b);
+    const text = String(b.message ?? "").replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, " ").trim().slice(0, 2000);
+    if (!text) throw new Bad("message required");
+    if (busy) throw fail("The coach is still answering your last message.", 409);
+    busy = true;
+    try {
+      let messages = read();
+      if (messages.length >= MAX_TURNS) messages = []; // a fresh conversation (append-only within one)
+      const today = new Date().toISOString().slice(0, 10);
+      messages.push({ role: "user", content: [{ type: "text", text: `[${today}, ${DOW[new Date(`${today}T00:00:00Z`).getUTCDay()]}] ${text}` }] });
+      let changed = false, reply = "";
+      for (let round = 0; round < MAX_ROUNDS; round++) {
+        const j = await call(messages);
+        messages.push({ role: "assistant", content: j.content ?? [] }); // as returned: thinking blocks replay unchanged
+        if (j.stop_reason === "refusal") { reply = "No puedo ayudar con eso aquí."; break; }
+        const uses = (j.content ?? []).filter((c) => c.type === "tool_use");
+        reply = (j.content ?? []).filter((c) => c.type === "text").map((c) => c.text).join("\n").trim() || reply;
+        if (j.stop_reason !== "tool_use" || !uses.length) break;
+        const results = await Promise.all(uses.map(async (u) => {
+          try {
+            const fn = tools[u.name];
+            if (!fn) return { type: "tool_result", tool_use_id: u.id, content: "unknown tool", is_error: true };
+            const out = await fn(u.input ?? {});
+            if (u.name === "set_preferences" || u.name === "sync_garmin") changed = true;
+            return { type: "tool_result", tool_use_id: u.id, content: JSON.stringify(out) };
+          } catch (e) { return { type: "tool_result", tool_use_id: u.id, content: String(e.message ?? e).slice(0, 300), is_error: true }; }
+        }));
+        messages.push({ role: "user", content: results }); // every result of the round in one message
+      }
+      save(messages);
+      return { reply: reply || "…", plan: changed, turns: messages.length };
+    } finally { busy = false; }
+  }
+
+  const visible = () => read().flatMap((m) => {
+    const t = (Array.isArray(m.content) ? m.content : []).filter((c) => c.type === "text").map((c) => c.text).join("\n").trim();
+    if (!t) return [];
+    return [{ role: m.role, text: m.role === "user" ? t.replace(/^\[\d{4}-\d\d-\d\d, \w+\] /, "") : t }];
+  });
+
+  return {
+    "POST /api/lab/chat": chat,
+    "POST /api/lab/chat/reset": async (b) => { allow(b); save([]); return { turns: 0 }; },
+    "POST /api/lab/chat/history": async (b) => { allow(b); return { messages: visible().slice(-30) }; },
+  };
+}

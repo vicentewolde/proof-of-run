@@ -65,6 +65,10 @@ const ES = {
   "No adjustments yet: the plan adapts after each Garmin sync (every 3 hours).": "Sin ajustes todavía: el plan se adapta tras cada sincronización con Garmin (cada 3 horas).",
   "Preferences": "Preferencias", "Long run day": "Día de tirada larga", "Rest days": "Días de descanso", "Hard days": "Días de calidad",
   "Max km per week (optional)": "Máx. km por semana (opcional)", "Save and rebuild the plan": "Guardar y rehacer el plan",
+  "Ask your coach": "Pregúntale a tu coach", "New conversation": "Nueva conversación", "Send": "Enviar", "Thinking…": "Pensando…",
+  "e.g. Can I move the long run to Saturday? Is my goal realistic? What if I have a race in March?": "ej. ¿Puedo pasar la larga al sábado? ¿Es realista mi meta? ¿Y si tengo una carrera en marzo?",
+  "Claude reads your Garmin numbers and your plan; it can change your plan's preferences, never the numbers themselves.": "Claude lee tus números de Garmin y tu plan; puede cambiar las preferencias del plan, nunca los números.",
+  "The plan changed: see above.": "El plan cambió: míralo arriba.",
   "Save your race and goal to get a plan.": "Guarda tu carrera y meta para tener un plan.",
   "The plan needs your fitness: sync Garmin or add a race time.": "El plan necesita tu nivel: sincroniza Garmin o agrega un tiempo de carrera.",
 };
@@ -87,7 +91,8 @@ export function labEntry(c) {
     <button type="button" class="btn primary" data-lab="open">${t("Open my lab")}</button><p class="hint">${t("One signature proves it is you (nothing is sent to the network).")}</p>`;
   box = wrap;
   wrap.addEventListener("click", click);
-  wrap.addEventListener("submit", (e) => { e.preventDefault(); if (e.target.dataset.form === "prefs") savePrefs(e.target); else save(e.target); });
+  wrap.addEventListener("submit", (e) => { e.preventDefault(); const k = e.target.dataset.form; if (k === "prefs") savePrefs(e.target); else if (k === "chat") ask(e.target); else save(e.target); });
+  wrap.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && e.target.name === "q") { e.preventDefault(); e.target.form.requestSubmit(); } });
   return wrap;
 }
 
@@ -100,6 +105,7 @@ async function click(e) {
   busy = true; b.disabled = true;
   try {
     if (what === "open") { st = await call("/api/lab/status"); await render(); }
+    if (what === "chat-reset") { await call("/api/lab/chat/reset"); showMsgs([]); }
     if (what === "sync") { b.textContent = t("Syncing…"); st.garmin = await call("/api/lab/sync", { days: 180 }); await render(); }
   } catch (err) {
     note(t("Could not open the lab: ") + (err.message ?? err));
@@ -115,6 +121,33 @@ async function save(form) {
     hrMax: Number(v("hrMax")) || null, hrRest: Number(v("hrRest")) || null, daysPerWeek: Number(v("days")) || 4, notes: v("notes"),
   };
   try { st.profile = (await call("/api/lab/profile", { profile })).profile; await render(); note(t("Saved.")); } catch (err) { note(err.message); }
+}
+
+// ---------- the coach chat (server/coach-chat.mjs) ----------
+/** Claude's answers are Markdown-ish: escape everything, then only **bold**, line breaks and "- " lists. */
+const md = (s) => esc(s).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").split(/\n+/).map((l) => (/^\s*[-•] /.test(l) ? `<li>${l.replace(/^\s*[-•] /, "")}</li>` : `<p>${l}</p>`)).join("").replace(/(<li>.*?<\/li>)+/g, (m) => `<ul>${m}</ul>`);
+function showMsgs(list) {
+  const ol = box.querySelector("#labMsgs");
+  if (!ol) return;
+  ol.innerHTML = list.map((m) => `<li class="from-${m.role === "user" ? "me" : "coach"}">${m.role === "user" ? `<p>${esc(m.text)}</p>` : md(m.text)}</li>`).join("");
+  ol.scrollTop = ol.scrollHeight;
+}
+async function ask(form) {
+  const q = form.q.value.trim();
+  if (!q || busy) return;
+  busy = true;
+  const ol = box.querySelector("#labMsgs"), btn = form.querySelector("button.primary");
+  ol.insertAdjacentHTML("beforeend", `<li class="from-me"><p>${esc(q)}</p></li><li class="from-coach is-wait"><p>${t("Thinking…")}</p></li>`);
+  ol.scrollTop = ol.scrollHeight;
+  form.q.value = ""; btn.disabled = true;
+  try {
+    const r = await call("/api/lab/chat", { message: q, lang });
+    const w = ol.querySelector(".is-wait"); w.classList.remove("is-wait"); w.innerHTML = md(r.reply) + (r.plan ? `<p class="hint">${t("The plan changed: see above.")}</p>` : "");
+    if (r.plan) { const pr = await call("/api/lab/plan"); box.querySelector("#labPlan").innerHTML = planView(pr); }
+  } catch (err) {
+    const w = ol.querySelector(".is-wait"); if (w) { w.classList.remove("is-wait"); w.innerHTML = `<p class="lab-warn">${esc(err.message)}</p>`; }
+    form.q.value = q;
+  } finally { busy = false; btn.disabled = false; ol.scrollTop = ol.scrollHeight; }
 }
 
 async function savePrefs(form) {
@@ -151,10 +184,15 @@ async function render() {
   box.innerHTML = `<div class="lab-head"><span class="label">${t("Training lab")}</span><span class="hint">${t("Your marathon coach on your own Garmin data. Only you see it.")}</span></div>
     ${ready ? `<details class="lab-settings"><summary>${t("Settings: Garmin, race and goal")}</summary>${garmin}${profile}</details>` : garmin + profile}
     <section class="lab-step"><h3>${t("3 · Your plan")}</h3><div id="labPlan"><p class="hint">…</p></div></section>
+    <section class="lab-step"><h3>${t("Ask your coach")}</h3><div class="lab-chat" id="labChat"><ol class="lab-msgs" id="labMsgs"></ol>
+      <form class="lab-ask" data-form="chat"><textarea name="q" rows="2" maxlength="2000" placeholder="${t("e.g. Can I move the long run to Saturday? Is my goal realistic? What if I have a race in March?")}"></textarea>
+      <div class="lab-ask-row"><button class="btn primary">${t("Send")}</button><button type="button" class="btn link" data-lab="chat-reset">${t("New conversation")}</button></div></form>
+      <p class="hint">${t("Claude reads your Garmin numbers and your plan; it can change your plan's preferences, never the numbers themselves.")}</p></div></section>
     <section class="lab-step"><h3>${t("4 · Your numbers")}</h3><div id="labDash"><p class="hint">…</p></div></section>`;
   const dash = box.querySelector("#labDash"), planBox = box.querySelector("#labPlan");
   if (!ready) { dash.innerHTML = planBox.innerHTML = `<p class="hint">${t("Sync Garmin and save your race to see the dashboard.")}</p>`; return; }
-  const [stR, plR] = await Promise.allSettled([call("/api/lab/state"), call("/api/lab/plan")]);
+  const [stR, plR, chR] = await Promise.allSettled([call("/api/lab/state"), call("/api/lab/plan"), call("/api/lab/chat/history")]);
+  if (chR.status === "fulfilled") showMsgs(chR.value.messages);
   dash.innerHTML = stR.status === "fulfilled" ? dashboard(stR.value) : `<p class="lab-warn">${esc(stR.reason?.message)}</p>`;
   planBox.innerHTML = plR.status === "fulfilled" ? planView(plR.value) : `<p class="lab-warn">${esc(plR.reason?.message)}</p>`;
 }

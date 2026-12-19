@@ -292,6 +292,7 @@ export function labRoutes({ dataDir, Bad, owners, owner, key, fetchImpl = fetch,
     /** For the coach tools (server/agent.mjs): the same state without an HTTP session. */
     state: stateNow,
     plan: planOut,
+    allow,
     setPrefs: (p) => { write(f("prefs"), cleanPrefs({ ...prefsNow(), ...p }, read(f("profile"), null)?.daysPerWeek ?? 6)); replan(); return planOut(); },
     /** The timer's job: the last 10 days from Garmin, then the plan adapts. Quietly does nothing without a key. */
     auto: async () => {
