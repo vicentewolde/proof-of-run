@@ -32,6 +32,14 @@ const ES = {
   "Paces (Daniels)": "Ritmos (Daniels)", "Easy": "Suave", "Marathon": "Maratón", "Threshold": "Umbral", "Interval": "Series", "Repetition": "Repeticiones",
   "from your {d} of {t}": "según tus {t} en {d}",
   "Race predictor": "Predicción de carreras",
+  "Today": "Hoy", "Plan": "Plan", "Progress": "Progreso", "Coach": "Coach", "Settings": "Ajustes",
+  "{w} weeks to {r}": "{w} semanas para {r}", "{w} weeks": "{w} semanas", "wk": "sem",
+  "Latest change": "Último ajuste", "Your paces": "Tus ritmos",
+  "If you raced today": "Si corrieras hoy", "How it is calculated": "Cómo se calcula",
+  "following the plan, with today's fitness": "cumpliendo el plan, con tu nivel de hoy",
+  "if you get back to your level of {d}": "si recuperas tu nivel de {d}",
+  "Finish time by training volume": "Tiempo final según tu volumen de entrenamiento",
+  "Quality sessions": "Sesiones de calidad", "Training load and volume": "Carga y volumen",
   "Needs a {h} half marathon by race day.": "Necesitas una media de {h} para el día de la carrera.",
   "if you raced it today, with your current fitness and volume": "si lo corrieras hoy, con tu nivel y volumen actuales",
   "Quality sessions (from the FIT files)": "Sesiones de calidad (de los archivos FIT)",
@@ -70,7 +78,7 @@ const ES = {
   "Last 8 weeks": "Últimas 8 semanas", "km/week on average": "km/semana en promedio",
   "Next long run: at most {k} km": "Próxima tirada larga: máximo {k} km",
   "(10 % over your longest of the last 30 days)": "(10 % sobre la más larga de los últimos 30 días)",
-  "Recent runs": "Carreras recientes",
+  "Recent runs": "Corridas recientes",
   "load from heart rate (TRIMP)": "carga según frecuencia cardíaca (TRIMP)", "load from minutes (add max and resting HR for TRIMP)": "carga según minutos (agrega FC máx. y en reposo para TRIMP)",
   "Sync Garmin and save your race to see the dashboard.": "Sincroniza Garmin y guarda tu carrera para ver el panel.",
   "Could not open the lab: ": "No se pudo abrir el laboratorio: ",
@@ -100,7 +108,7 @@ const ES = {
   "Ask your coach": "Pregúntale a tu coach", "New conversation": "Nueva conversación", "Send": "Enviar", "Thinking…": "Pensando…",
   "e.g. Can I move the long run to Saturday? Is my goal realistic? What if I have a race in March?": "ej. ¿Puedo pasar la larga al sábado? ¿Es realista mi meta? ¿Y si tengo una carrera en marzo?",
   "Claude reads your Garmin numbers and your plan; it can change your plan's preferences, never the numbers themselves.": "Claude lee tus números de Garmin y tu plan; puede cambiar las preferencias del plan, nunca los números.",
-  "The plan changed: see above.": "El plan cambió: míralo arriba.",
+  "The plan changed: see the Plan tab.": "El plan cambió: míralo en la pestaña Plan.",
   "Save your race and goal to get a plan.": "Guarda tu carrera y meta para tener un plan.",
   "The plan needs your fitness: sync Garmin or add a race time.": "El plan necesita tu nivel: sincroniza Garmin o agrega un tiempo de carrera.",
 };
@@ -149,6 +157,8 @@ async function call(path, extra = {}) {
 }
 
 async function click(e) {
+  const tb = e.target.closest("[data-labtab]");
+  if (tb) { showTab(tb.dataset.labtab === "settings" && !box.querySelector('[data-pane="settings"]').hidden ? labTab() : tb.dataset.labtab); return; }
   const b = e.target.closest("[data-lab]");
   if (!b || busy) return;
   const what = b.dataset.lab;
@@ -193,8 +203,8 @@ async function ask(form) {
   form.q.value = ""; btn.disabled = true;
   try {
     const r = await call("/api/lab/chat", { message: q, lang });
-    const w = ol.querySelector(".is-wait"); w.classList.remove("is-wait"); w.innerHTML = md(r.reply) + (r.plan ? `<p class="hint">${t("The plan changed: see above.")}</p>` : "");
-    if (r.plan) { const pr = await call("/api/lab/plan"); box.querySelector("#labPlan").innerHTML = planView(pr); }
+    const w = ol.querySelector(".is-wait"); w.classList.remove("is-wait"); w.innerHTML = md(r.reply) + (r.plan ? `<p class="hint">${t("The plan changed: see the Plan tab.")}</p>` : "");
+    if (r.plan) await fillPanes(false);
   } catch (err) {
     const w = ol.querySelector(".is-wait"); if (w) { w.classList.remove("is-wait"); w.innerHTML = `<p class="lab-warn">${esc(err.message)}</p>`; }
     form.q.value = q;
@@ -232,20 +242,44 @@ async function render() {
     <label>${t("Notes for the coach")}<textarea name="notes" maxlength="400" rows="2" placeholder="${t("injuries, schedule, terrain…")}">${esc(p?.notes ?? "")}</textarea></label>
     <button class="btn primary">${t("Save")}</button></form></section>`;
   const ready = p && g.counts.runs;
-  box.innerHTML = `<div class="lab-head"><span class="label">${t("Training lab")}</span><span class="hint">${t("Your marathon coach on your own Garmin data. Only you see it.")}</span></div>
-    ${ready ? `<details class="lab-settings"><summary>${t("Settings: Garmin, race and goal")}</summary>${garmin}${profile}</details>` : garmin + profile}
-    <section class="lab-step"><h3>${t("3 · Your plan")}</h3><div id="labPlan"><p class="hint">…</p></div></section>
-    <section class="lab-step"><h3>${t("Ask your coach")}</h3><div class="lab-chat" id="labChat"><ol class="lab-msgs" id="labMsgs"></ol>
+  if (!ready) {
+    box.innerHTML = `<div class="lab-head"><span class="label">${t("Training lab")}</span><span class="hint">${t("Your marathon coach on your own Garmin data. Only you see it.")}</span></div>${garmin}${profile}
+      <p class="hint">${t("Sync Garmin and save your race to see the dashboard.")}</p>`;
+    return;
+  }
+  const tab = labTab();
+  box.innerHTML = `<div class="lab-top"><nav class="lab-tabs" role="tablist">${TABS.map(([k, label]) => `<button type="button" role="tab" data-labtab="${k}" aria-selected="${k === tab}">${t(label)}</button>`).join("")}</nav>
+      <button type="button" class="btn link lab-gear" data-labtab="settings" aria-label="${t("Settings")}" title="${t("Settings: Garmin, race and goal")}">⚙</button></div>
+    <div class="lab-pane" data-pane="today"${tab === "today" ? "" : " hidden"}><p class="hint">…</p></div>
+    <div class="lab-pane" data-pane="plan"${tab === "plan" ? "" : " hidden"}><p class="hint">…</p></div>
+    <div class="lab-pane" data-pane="progress"${tab === "progress" ? "" : " hidden"}><p class="hint">…</p></div>
+    <div class="lab-pane" data-pane="coach"${tab === "coach" ? "" : " hidden"}><div class="lab-chat" id="labChat"><ol class="lab-msgs" id="labMsgs"></ol>
       <form class="lab-ask" data-form="chat"><textarea name="q" rows="2" maxlength="2000" placeholder="${t("e.g. Can I move the long run to Saturday? Is my goal realistic? What if I have a race in March?")}"></textarea>
       <div class="lab-ask-row"><button class="btn primary">${t("Send")}</button><button type="button" class="btn link" data-lab="chat-reset">${t("New conversation")}</button></div></form>
-      <p class="hint">${t("Claude reads your Garmin numbers and your plan; it can change your plan's preferences, never the numbers themselves.")}</p></div></section>
-    <section class="lab-step"><h3>${t("4 · Your numbers")}</h3><div id="labDash"><p class="hint">…</p></div></section>`;
-  const dash = box.querySelector("#labDash"), planBox = box.querySelector("#labPlan");
-  if (!ready) { dash.innerHTML = planBox.innerHTML = `<p class="hint">${t("Sync Garmin and save your race to see the dashboard.")}</p>`; return; }
-  const [stR, plR, chR] = await Promise.allSettled([call("/api/lab/state"), call("/api/lab/plan"), call("/api/lab/chat/history")]);
-  if (chR.status === "fulfilled") showMsgs(chR.value.messages);
-  dash.innerHTML = stR.status === "fulfilled" ? dashboard(stR.value) : `<p class="lab-warn">${esc(stR.reason?.message)}</p>`;
-  planBox.innerHTML = plR.status === "fulfilled" ? planView(plR.value) : `<p class="lab-warn">${esc(plR.reason?.message)}</p>`;
+      <p class="hint">${t("Claude reads your Garmin numbers and your plan; it can change your plan's preferences, never the numbers themselves.")}</p></div></div>
+    <div class="lab-pane" data-pane="settings"${tab === "settings" ? "" : " hidden"}>${garmin}${profile}</div>`;
+  await fillPanes(true);
+}
+
+async function fillPanes(withChat) {
+  const pane = (k) => box.querySelector(`[data-pane="${k}"]`);
+  const [stR, plR, chR] = await Promise.allSettled([call("/api/lab/state"), call("/api/lab/plan"), withChat ? call("/api/lab/chat/history") : null]);
+  if (withChat && chR.status === "fulfilled") showMsgs(chR.value.messages);
+  const warn = (r) => `<p class="lab-warn">${esc(r.reason?.message)}</p>`;
+  const s = stR.status === "fulfilled" ? stR.value : null, o = plR.status === "fulfilled" ? plR.value : null;
+  const parts = o ? planParts(o) : null;
+  pane("today").innerHTML = s && parts ? todayView(s, parts) : warn(s ? plR : stR);
+  pane("plan").innerHTML = parts ? (parts.empty ?? `${parts.week}${s ? pacesCard(s) : ""}${parts.season}${parts.log}${parts.prefs}`) : warn(plR);
+  pane("progress").innerHTML = s ? progressView(s) : warn(stR);
+}
+
+const TABS = [["today", "Today"], ["plan", "Plan"], ["progress", "Progress"], ["coach", "Coach"]];
+function labTab() { try { const k = localStorage.getItem("rop-lab-tab"); if (TABS.some(([x]) => x === k)) return k; } catch { /* fine */ } return "today"; }
+function showTab(k) {
+  box.querySelectorAll("[data-pane]").forEach((p) => { p.hidden = p.dataset.pane !== k; });
+  box.querySelectorAll(".lab-tabs [data-labtab]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.labtab === k)));
+  if (k !== "settings") try { localStorage.setItem("rop-lab-tab", k); } catch { /* fine */ }
+  if (k === "coach") box.querySelector('[data-form="chat"] textarea')?.focus({ preventScroll: true });
 }
 
 // ---------- the adaptive plan (server/coach-plan.mjs) ----------
@@ -285,9 +319,9 @@ function sessionCard(pl, d, label) {
     ${d.adapted ? `<small class="lab-adapted">${esc(t(ADAPT[d.adapted] ?? d.adapted))}</small>` : ""}
     ${d.doneKm > 0 ? `<small class="lab-done">✓ ${esc(d.doneKm)} km ${t("done")}</small>` : ""}</div>`;
 }
-function planView(o) {
+function planParts(o) {
   const pl = o.plan, v = o.view;
-  if (!pl) return `<p class="hint">${t(st?.profile ? "The plan needs your fitness: sync Garmin or add a race time." : "Save your race and goal to get a plan.")}</p>`;
+  if (!pl) return { empty: `<p class="hint">${t(st?.profile ? "The plan needs your fitness: sync Garmin or add a race time." : "Save your race and goal to get a plan.")}</p>` };
   const today = v.today?.date;
   const wk = v.week;
   const week = `<div class="lab-card"><span class="label">${t("This week")} · ${t(wk.phase)}</span>
@@ -309,8 +343,28 @@ function planView(o) {
     <fieldset><legend>${t("Hard days")}</legend><div class="lab-chks">${checks("hard", pf.qualityDays)}</div></fieldset>
     <label>${t("Max km per week (optional)")}<input name="maxKm" type="number" min="20" max="200" value="${esc(pf.maxKm ?? "")}"></label>
     <button class="btn primary">${t("Save and rebuild the plan")}</button></form></details>`;
-  return `<div class="lab-grid">${sessionCard(pl, v.today, t("Today"))}${sessionCard(pl, v.tomorrow, t("Tomorrow"))}</div>
-    ${week}${season}<div class="lab-card"><span class="label">${t("Automatic adjustments")}</span>${log}</div>${prefs}`;
+  return {
+    sessions: `<div class="lab-grid">${sessionCard(pl, v.today, t("Today"))}${sessionCard(pl, v.tomorrow, t("Tomorrow"))}</div>`,
+    weekBar: `<div class="lab-progress"><span>${t("This week")} · <b>${esc(wk.doneKm)}</b> ${t("of")} ${esc(wk.plannedKm)} km</span><i style="width:${Math.min(100, Math.round((wk.doneKm / Math.max(1, wk.plannedKm)) * 100))}%"></i></div>`,
+    week, season, prefs,
+    log: `<div class="lab-card"><span class="label">${t("Automatic adjustments")}</span>${log}</div>`,
+    lastReason: o.log?.[0]?.reasons?.[0] ? reasonText(o.log[0].reasons[0]) : null,
+  };
+}
+
+/** Today: what to run, whether to run it hard, and one thing the coach wants to know. Nothing else. */
+function todayView(s, p) {
+  const r = s.readiness, hrv = r.hrv?.status ?? "unknown";
+  const advice = { green: "Train as planned.", amber: "Keep it easy today.", red: "Rest or very easy.", unknown: "Needs 14 days of HRV from the watch." }[hrv];
+  return `${p.empty ?? p.sessions}
+    <div class="lab-strip">
+      <span class="lab-chip is-${hrv}" title="${t("Readiness")}"><i></i>${t(advice)}${r.rhr ? ` · ${t("resting HR")} ${esc(r.rhr)}` : ""}</span>
+      ${s.race ? `<span class="lab-chip">${t("{w} weeks to {r}", { w: Math.floor(s.race.weeks), r: esc(s.race.name) })}</span>` : ""}
+    </div>
+    ${p.weekBar ?? ""}
+    ${p.lastReason ? `<p class="hint lab-why">${t("Latest change")}: ${esc(p.lastReason)}</p>` : ""}
+    ${questionsCard(s)}
+    <button type="button" class="btn lab-askbtn" data-labtab="coach">${t("Ask your coach")} →</button>`;
 }
 
 function questionsCard(s) {
@@ -327,15 +381,22 @@ function marathonCard(s) {
   if (!fa?.marathons?.length) return "";
   const per10 = Math.abs(fa.slope) * 10; // Δk per 10 km/week
   const ex = pr?.kAt?.length ? Math.abs(pr.kAt[0].s - pr.kAt[1].s) : null; // seconds per 10 km/week, with today's fitness
-  return `<div class="lab-card"><span class="label">${t("Your marathons and how you prepared them")}</span>
+  return `<div class="lab-card">
     <div class="lab-tablewrap"><table class="lab-table"><thead><tr><th></th><th>${t("Marathon")}</th><th>${t("km/wk (16 wk)")}</th><th>${t("long ≥28")}</th><th>${t("fade")}</th></tr></thead><tbody>
     ${fa.marathons.map((m) => `<tr><td>${esc(m.date)}</td><td><b>${esc(m.time)}</b></td><td>${esc(m.block.meanKm)}</td><td>${esc(m.block.longRuns)}</td><td>${m.k ? esc(m.k) : "–"}</td></tr>`).join("")}</tbody></table></div>
     ${ex && per10 ? `<small>${t("The less you prepare, the more you fade: each 10 km/week less in the 16 weeks before adds about {x} to your marathon.", { x: `${Math.round(ex / 60)} min` })}</small>` : ""}
-    ${pr ? `<span class="label">${t("Race day ({r})", { r: esc(s.race?.name ?? "") })}</span>
-      <small>${t("With the plan ({k} km/week over the last 16 weeks): {a} with today's fitness, {b} with your fitness of {d}.", { k: esc(pr.blockKm), a: `<b>${clock(pr.ifFitnessNow)}</b>`, b: pr.ifBestFitness ? `<b>${clock(pr.ifBestFitness.s)}</b>` : "–", d: esc(pr.ifBestFitness?.from?.date ?? "") })}</small>
-      ${pr.goalHalfS ? `<small>${t("Goal {g}: you need to be able to run a {h} half marathon by then.", { g: esc(s.goal?.time ?? ""), h: `<b>${clock(pr.goalHalfS)}</b>` })}</small>` : ""}
-      <small>${t("Finish time by training volume, with today's fitness:")} ${pr.kAt.map((x) => `${x.km} km → ${clock(x.s)}`).join(" · ")}</small>` : ""}
-    <small>${t("It updates with every run Garmin syncs.")}</small></div>`;
+    </div>`;
+}
+
+/** The one number that matters: race day, as things stand, and what the goal needs. */
+function raceDayCard(s) {
+  const pr = s.fitness?.projection;
+  if (!pr || !s.race) return "";
+  return `<div class="lab-card lab-hero"><span class="label">${t("Race day ({r})", { r: esc(s.race.name) })} · ${t("{w} weeks", { w: Math.floor(s.race.weeks) })}</span>
+    <div class="lab-hero-row"><div><b>${clock(pr.ifFitnessNow)}</b><small>${t("following the plan, with today's fitness")}</small></div>
+      ${pr.ifBestFitness ? `<div><b>${clock(pr.ifBestFitness.s)}</b><small>${t("if you get back to your level of {d}", { d: esc(pr.ifBestFitness.from.date.slice(0, 7)) })}</small></div>` : ""}</div>
+    ${pr.goalHalfS ? `<p>${t("Goal {g}: you need to be able to run a {h} half marathon by then.", { g: `<b>${esc(s.goal?.time ?? "")}</b>`, h: `<b>${clock(pr.goalHalfS)}</b>` })}</p>` : ""}
+    <details class="lab-fold"><summary>${t("Finish time by training volume")}</summary><small>${pr.kAt.map((x) => `${x.km} km/${t("wk")} → ${clock(x.s)}`).join(" · ")}</small></details></div>`;
 }
 
 function predictor(s) {
@@ -346,16 +407,16 @@ function predictor(s) {
   const tr = f.trend ?? [], lo = Math.min(...tr.map((x) => x.vdot)) - 1, hi = Math.max(...tr.map((x) => x.vdot));
   const cells = [["5K", f.races["5k"]], ["10K", f.races["10k"]], [t("Half"), f.races.half], [t("Marathon"), f.races.marathon]];
   if (mar) cells.push([t("Marathon (your fade)"), mar]);
-  return `<div class="lab-card"><span class="label">${t("Race predictor")} · ${t("today, from your fitness")}</span>
+  return `<div class="lab-card"><span class="label">${t("If you raced today")}</span>
     <div class="lab-paces">${cells.map(([k, v]) => `<span>${esc(k)}<b>${race(v)}</b></span>`).join("")}</div>
-    <small>VDOT <b>${esc(f.vdot)}</b>${f.se ? ` ± ${esc(f.se)}` : ""} · ${f.source === "hr" ? t("From the heart rate and pace of {n} runs in the last 6 weeks, calibrated with {r} of your races.", { n: f.runsUsed, r: f.calibration.length }) : ""}
-      ${mae !== null ? `<b>${t("Tested on your own races: average error {e} %.", { e: mae })}</b>` : ""}</small>
-    ${s.goal?.halfNeededS ? `<small>${t("For {g} you need about a {h} half marathon (with how you fade over the marathon).", { g: esc(s.goal.time), h: clock(s.goal.halfNeededS) })}</small>` : ""}
-    ${f.hr?.source === "garmin" && f.hr.max ? `<small>${t("Max HR {m} · resting {r} (from your watch)", { m: f.hr.max, r: f.hr.rest })}</small>` : ""}
+    ${mae !== null ? `<small>${t("Tested on your own races: average error {e} %.", { e: mae })}</small>` : ""}
   </div>
+  <details class="lab-fold"><summary>${t("How it is calculated")}</summary>
+  <p class="hint">VDOT <b>${esc(f.vdot)}</b>${f.se ? ` ± ${esc(f.se)}` : ""} · ${f.source === "hr" ? t("From the heart rate and pace of {n} runs in the last 6 weeks, calibrated with {r} of your races.", { n: f.runsUsed, r: f.calibration.length }) : ""}
+    ${f.hr?.source === "garmin" && f.hr.max ? ` ${t("Max HR {m} · resting {r} (from your watch)", { m: f.hr.max, r: f.hr.rest })}` : ""}</p>
   ${tr.length > 2 ? `<div class="lab-card"><span class="label">${t("Fitness trend (26 weeks)")}</span>
     <div class="lab-bars lab-trend" role="img" aria-label="VDOT ${tr.map((x) => x.vdot).join(", ")}">${tr.map((x, i) => `<i style="height:${Math.max(3, ((x.vdot - lo) / (hi - lo || 1)) * 100)}%" title="${esc(x.date)} · VDOT ${esc(x.vdot)}">${i % 4 === 3 || i === tr.length - 1 ? `<em>${Math.round(x.vdot)}</em>` : ""}</i>`).join("")}</div></div>` : ""}
-  ${f.calibration?.length ? `<details class="lab-settings"><summary>${t("Your races used to calibrate")} (${f.calibration.length})</summary><ul class="lab-runs lab-cal">${(bt ?? f.calibration).slice().reverse().map((c) => `<li><span>${esc(c.date)}</span><b>${esc(c.km)} km</b><span>${esc(c.actual ?? c.time)}</span><span>${c.predicted ? `${t("predicted")} ${esc(c.predicted)} (${c.errPct > 0 ? "+" : ""}${esc(c.errPct)} %)` : ""}</span></li>`).join("")}</ul></details>` : ""}`;
+  ${f.calibration?.length ? `<details class="lab-settings"><summary>${t("Your races used to calibrate")} (${f.calibration.length})</summary><ul class="lab-runs lab-cal">${(bt ?? f.calibration).slice().reverse().map((c) => `<li><span>${esc(c.date)}</span><b>${esc(c.km)} km</b><span>${esc(c.actual ?? c.time)}</span><span>${c.predicted ? `${t("predicted")} ${esc(c.predicted)} (${c.errPct > 0 ? "+" : ""}${esc(c.errPct)} %)` : ""}</span></li>`).join("")}</ul></details>` : ""}</details>`;
 }
 
 const KIND = { steady: "steady", tempo: "tempo", intervals: "intervals", "cruise-intervals": "cruise intervals", "short-intervals": "short intervals", fartlek: "fartlek", strides: "strides" };
@@ -370,37 +431,33 @@ function runRow(x) {
 }
 function workoutsCard(s) {
   if (!s.workouts?.length) return "";
-  return `<div class="lab-card"><span class="label">${t("Quality sessions (from the FIT files)")}</span><ul class="lab-wos">${s.workouts.map((x) => `<li><details><summary><span>${esc(x.date)}</span> <i class="lab-tag">${t(KIND[x.kind] ?? x.kind)}</i> <b>${esc(x.repSummary)}</b>${x.rpe != null ? ` <i class="lab-tag">${t("effort")} ${esc(x.rpe)}</i>` : ""}${x.feel ? ` <i class="lab-tag">${t(x.feel)}</i>` : ""}</summary>
+  return `<div class="lab-card"><ul class="lab-wos">${s.workouts.map((x) => `<li><details><summary><span>${esc(x.date)}</span> <i class="lab-tag">${t(KIND[x.kind] ?? x.kind)}</i> <b>${esc(x.repSummary)}</b>${x.rpe != null ? ` <i class="lab-tag">${t("effort")} ${esc(x.rpe)}</i>` : ""}${x.feel ? ` <i class="lab-tag">${t(x.feel)}</i>` : ""}</summary>
     <div class="lab-tablewrap"><table class="lab-table"><thead><tr><th>#</th><th>m</th><th>${t("time")}</th><th>${t("pace")}</th><th>HR</th><th>${t("rec")}</th></tr></thead><tbody>
     ${x.workout.reps.map((r, i) => `<tr><td>${i + 1}</td><td>${esc(r.distM)}</td><td>${pace(r.timeS)}</td><td>${pace(r.paceS)}</td><td>${esc(r.avgHr ?? "")}${r.maxHr ? `/${esc(r.maxHr)}` : ""}</td><td>${x.workout.rests[i] ? pace(x.workout.rests[i].timeS) : ""}</td></tr>`).join("")}</tbody></table></div></details></li>`).join("")}</ul>
     <small>${t("Structured workouts come from the laps your watch marks as work and rest; the rest are found in the speed trace (fartlek, tempo).")}</small></div>`;
 }
 
-function dashboard(s) {
-  const r = s.readiness, hrv = r.hrv?.status ?? "unknown";
-  const advice = { green: "Train as planned.", amber: "Keep it easy today.", red: "Rest or very easy.", unknown: "Needs 14 days of HRV from the watch." }[hrv];
-  const maxKm = Math.max(1, ...s.volume.weeklyKm);
+function pacesCard(s) {
   const f = s.fitness, pc = f?.paces;
-  const pred = s.prediction;
-  return `<div class="lab-grid">
-    ${s.race ? `<div class="lab-card lab-big"><b>${esc(s.race.weeks)}</b><span>${t("weeks to go")} ${t("to")} ${esc(s.race.name)}</span></div>` : ""}
-    <div class="lab-card lab-ready is-${hrv}"><span class="label">${t("Readiness")}</span><b>${t(hrv)}</b><span>${t(advice)}</span>
-      <small>${r.rhr ? `${t("resting HR")} ${esc(r.rhr)}${r.rhrUp ? ` · ${t("above your usual")}` : ""}` : ""}</small></div>
-    ${s.load ? `<div class="lab-card"><span class="label">${t("Fitness")} · ${t("Fatigue")} · ${t("Form")}</span><b>${s.load.ctl} · ${s.load.atl} · ${s.load.tsb > 0 ? "+" : ""}${s.load.tsb}</b>
-      <small>${t(s.load.basis === "trimp" ? "load from heart rate (TRIMP)" : "load from minutes (add max and resting HR for TRIMP)")}</small></div>` : ""}
-    <div class="lab-card"><span class="label">${t("Marathon today")}</span>${pred ? `<b>${clock(pred.median)}</b><small>${clock(pred.low)} – ${clock(pred.high)} · ${t("if you raced it today, with your current fitness and volume")}</small>` : "<b>–</b>"}
-      ${s.goal ? `<small>${t("Goal")}: <b>${esc(s.goal.time)}</b> (${pace(s.goal.paceS)}/km)${s.goal.halfNeededS ? ` · ${t("Needs a {h} half marathon by race day.", { h: clock(s.goal.halfNeededS) })}` : s.goal.gapVdot !== null ? ` · ${t("Your goal needs VDOT {g}; you are at {v} ({d}).", { g: s.goal.vdot, v: f.vdot, d: `${s.goal.gapVdot > 0 ? "+" : ""}${s.goal.gapVdot}` })}` : ""}</small>` : ""}</div>
-  </div>
-  <div class="lab-card"><span class="label">${t("Paces (Daniels)")}</span>${pc ? `<div class="lab-paces">
+  return `<div class="lab-card"><span class="label">${t("Your paces")} · VDOT ${esc(f?.vdot ?? "–")}</span>${pc ? `<div class="lab-paces">
       <span>${t("Easy")}<b>${pace(pc.easy[0])}–${pace(pc.easy[1])}</b></span><span>${t("Marathon")}<b>${pace(pc.marathon)}</b></span>
-      <span>${t("Threshold")}<b>${pace(pc.threshold)}</b></span><span>${t("Interval")}<b>${pace(pc.interval)}</b></span><span>${t("Repetition")}<b>${pace(pc.repetition)}</b></span></div>
-      <small>VDOT ${esc(f.vdot)} · ${f.source === "hr" ? t("from your heart rate and pace in recent runs, calibrated with your races") : f.source === "garmin" ? t("from your Garmin run of {k} km in {t} on {d}; add a race time if you have a faster one", { k: esc(f.anchor.km), t: esc(f.anchor.time), d: esc(f.anchor.date) }) : t("from your {d} of {t}", { d: esc(f.anchor.date ?? ""), t: esc(f.anchor.time) })}</small>` : `<p class="hint">${t("Add a recent race time to get your paces.")}</p>`}</div>
-  ${questionsCard(s)}${predictor(s)}${marathonCard(s)}
-  <div class="lab-card"><span class="label">${t("Last 8 weeks")}</span>
+      <span>${t("Threshold")}<b>${pace(pc.threshold)}</b></span><span>${t("Interval")}<b>${pace(pc.interval)}</b></span><span>${t("Repetition")}<b>${pace(pc.repetition)}</b></span></div>` : `<p class="hint">${t("Add a recent race time to get your paces.")}</p>`}</div>`;
+}
+
+/** Progress: the prediction first, then how it was built (each in a fold). */
+function progressView(s) {
+  const maxKm = Math.max(1, ...s.volume.weeklyKm);
+  const fold = (title, body) => (body ? `<details class="lab-fold"><summary>${title}</summary>${body}</details>` : "");
+  const load = s.load ? `<div class="lab-card"><span class="label">${t("Fitness")} · ${t("Fatigue")} · ${t("Form")}</span><b>${s.load.ctl} · ${s.load.atl} · ${s.load.tsb > 0 ? "+" : ""}${s.load.tsb}</b>
+      <small>${t(s.load.basis === "trimp" ? "load from heart rate (TRIMP)" : "load from minutes (add max and resting HR for TRIMP)")}</small></div>` : "";
+  const volume = `<div class="lab-card"><span class="label">${t("Last 8 weeks")}</span>
     <div class="lab-bars" role="img" aria-label="${s.volume.weeklyKm.join(", ")} km">${s.volume.weeklyKm.map((k) => `<i style="height:${Math.max(3, (k / maxKm) * 100)}%" title="${k} km"><em>${Math.round(k)}</em></i>`).join("")}</div>
-    <small><b>${esc(s.volume.meanWeeklyKm)}</b> ${t("km/week on average")} · ${t("Next long run: at most {k} km", { k: s.guards.nextLongRunMaxKm })} ${t("(10 % over your longest of the last 30 days)")}</small></div>
-  ${workoutsCard(s)}
-  <div class="lab-card"><span class="label">${t("Recent runs")}</span><ul class="lab-runs lab-runs2">${s.recent.map(runRow).join("")}</ul>
-    ${s.feel?.runs ? `<small>${t("Last 14 days: effort {r}/10 on average · {w} runs felt weak · from the questions your Forerunner asks after each run.", { r: s.feel.rpeMean ?? "–", w: s.feel.weak })}</small>` : ""}
-    ${s.fitCoverage ? `<small>${t("{n} FIT files read (runs since {d} and every race).", { n: s.fitCoverage.read, d: s.fitCoverage.from })}</small>` : ""}</div>`;
+    <small><b>${esc(s.volume.meanWeeklyKm)}</b> ${t("km/week on average")} · ${t("Next long run: at most {k} km", { k: s.guards.nextLongRunMaxKm })}</small></div>`;
+  const runs = `<div class="lab-card"><ul class="lab-runs lab-runs2">${s.recent.map(runRow).join("")}</ul>
+    ${s.feel?.runs ? `<small>${t("Last 14 days: effort {r}/10 on average · {w} runs felt weak · from the questions your Forerunner asks after each run.", { r: s.feel.rpeMean ?? "–", w: s.feel.weak })}</small>` : ""}</div>`;
+  return `${raceDayCard(s)}${predictor(s)}
+    ${fold(t("Your marathons and how you prepared them"), marathonCard(s))}
+    ${fold(t("Quality sessions"), workoutsCard(s))}
+    ${fold(t("Recent runs"), runs)}
+    ${fold(t("Training load and volume"), `<div class="lab-grid">${load}</div>${volume}`)}`;
 }

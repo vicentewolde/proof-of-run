@@ -26,7 +26,10 @@ export function setupCoach(c) {
 export function openCoach() {
   $("coachSec").hidden = false;
   // the training lab (web/src/lab.js): only for the runner whose Garmin feeds it (COACH_OWNER on the server)
-  if (!$("coachSec").querySelector(".lab") && ctx.cfg()?.coachOwner && ctx.cfg().coachOwner === ctx.me?.()) $("coachBox").before(labEntry(ctx));
+  if (!$("coachSec").querySelector(".lab") && ctx.cfg()?.coachOwner && ctx.cfg().coachOwner === ctx.me?.()) {
+    $("coachBox").before(labEntry(ctx));
+    $("coachSec").classList.add("has-lab"); // the lab is his coach: the Strava coach for everyone else steps aside
+  }
   load();
   syncTarget();
   $("coachSec").scrollIntoView({ behavior: "smooth", block: "start" });

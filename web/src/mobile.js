@@ -30,10 +30,9 @@ export function setupMobile() {
     if (!b) return;
     coachLit = b.dataset.tab === "coach";
     if (!coachLit) return show(b.dataset.tab);
-    // the coach (and the training lab inside it) lives in the Challenges part of the page: open it there, light this tab
+    // the coach (and the training lab inside it) gets the page to itself
     document.querySelector('[data-nav="coach"]')?.click();
-    show("challenges", false);
-    $("coachSec")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    show("coach");
   });
   const hero = document.createElement("section");
   hero.id = "hero";
@@ -43,18 +42,19 @@ export function setupMobile() {
   // the coach and the new-challenge form open from buttons anywhere: show the tab they live in
   for (const id of ["create", "coachSec"]) {
     const el = $(id);
-    if (el) new MutationObserver(() => { if (!el.hidden) show("challenges", false); }).observe(el, { attributes: true, attributeFilter: ["hidden"] });
+    if (el) new MutationObserver(() => { if (!el.hidden && !(id === "coachSec" && coachLit)) show("challenges", false); }).observe(el, { attributes: true, attributeFilter: ["hidden"] });
   }
   let initial = "home";
   try { const s = sessionStorage.getItem("rop-tab"); if (TABS.some((x) => x.id === s)) initial = s; } catch { /* fine */ }
-  show(initial, false);
+  if (initial === "coach") { show("home", false); queueMicrotask(() => bar.querySelector('[data-tab="coach"]')?.click()); } else show(initial, false);
 }
 
 /** Shows one tab (phone only; on a computer the attribute changes nothing). */
 let coachLit = false; // the Coach tab shows the Challenges part, opened at the coach
 export function show(tab, top = true) {
   document.body.dataset.tab = tab;
-  const lit = coachLit && tab === "challenges" ? "coach" : tab;
+  if (tab !== "coach") coachLit = false;
+  const lit = tab;
   document.querySelectorAll("#tabbar button").forEach((b) => b.setAttribute("aria-current", b.dataset.tab === lit ? "page" : "false"));
   try { sessionStorage.setItem("rop-tab", tab); } catch { /* fine */ }
   if (top && matchMedia("(max-width: 700px)").matches) window.scrollTo({ top: 0 });

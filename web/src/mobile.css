@@ -123,6 +123,9 @@ body:has(#app:not([hidden])) .tabbar { display: grid; }
 /* one tab at a time */
 body[data-tab="home"] #app > :is(section, .next-strip):not(#hero, .account) { display: none; } /* the hero already swipes through every live challenge */
 body[data-tab="challenges"] #app > :is(section, .next-strip):not(#mine, #create, #coachSec) { display: none; }
+body[data-tab="coach"] #app > :is(section, .next-strip):not(#coachSec) { display: none; }
+body[data-tab="coach"] #coachSec .sec-head { display: none; }
+body:not([data-tab="coach"]):not([data-tab="challenges"]) #coachSec { display: none; }
 body[data-tab="passport"] #app > :is(section, .next-strip):not(#profile) { display: none; }
 body[data-tab="club"] #app > :is(section, .next-strip):not(#clubSec) { display: none; }
 body[data-tab="activity"] #app > :is(section, .next-strip):not(#activities) { display: none; }
