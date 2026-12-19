@@ -796,6 +796,9 @@ key of a normal Stellar account, so the escrows, the registry and Trustless Work
 - **ZK on Soroban**: Groth16 verification with `env.crypto().bn254()` (`g1_msm`, `g1_add`, `pairing_check`).
 - **Trustless Work**: single-release escrow; the judge service approves and releases only when the registry says
   met, and the dispute resolver sends the stake to the cause or pool after the deadline.
+- **Soulbound stamps**: a second Soroban contract mints non-transferable passport stamps (event attendance, organizing,
+  finished bounties, official results), testnet
+  [`CDN35M6YEY6UCSQDWWPFTOB7BSSAPNMHWXUSJ6VMLVJAI3CLLBZPNCDM`](https://lab.stellar.org/r/testnet/contract/CDN35M6YEY6UCSQDWWPFTOB7BSSAPNMHWXUSJ6VMLVJAI3CLLBZPNCDM).
 - Wallet: Varial (formerly Freighter), or a passkey-derived testnet account (WebAuthn PRF, below); Passkey Kit smart wallets are the step for mainnet.
 
 ## Run it yourself
