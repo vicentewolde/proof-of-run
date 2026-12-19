@@ -1,5 +1,5 @@
 // The phone layout of the app (≤ 700 px, see mobile.css): a launch screen with the logo when opened from the home
-// screen, a bottom tab bar (Home, Challenges, Passport, Activity, More) that shows one part of the app at a time, and
+// screen, a bottom tab bar (Home, Challenges, Club, Passport, Coach, More) that shows one part of the app at a time, and
 // on Home a hero card with the challenge you are on now: a progress ring, the stake and the days left, and one button
 // to prove a run. On a computer none of this shows and the page stays one long scroll.
 import { t } from "./i18n.js";
@@ -12,6 +12,7 @@ const TABS = [
   { id: "challenges", label: "Challenges", icon: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.5"/>' },
   { id: "club", label: "Club", icon: '<circle cx="8.5" cy="8" r="3"/><circle cx="16.5" cy="9" r="2.4"/><path d="M3 19c.6-3.6 2.8-5.4 5.5-5.4s4.9 1.8 5.5 5.4M14.2 13.9c2.6-.4 5.6.6 6.3 4.6"/>' },
   { id: "passport", label: "Passport", icon: '<rect x="5" y="3" width="14" height="18" rx="2"/><circle cx="12" cy="11" r="3.2"/><path d="M9 17h6"/>' },
+  { id: "coach", label: "Coach", icon: '<path d="M12 3l1.8 5.4L19 10l-5.2 1.6L12 17l-1.8-5.4L5 10l5.2-1.6z"/><path d="M18.5 16l.7 2 2 .7-2 .7-.7 2-.7-2-2-.7 2-.7z"/>' },
   { id: "more", label: "More", icon: '<circle cx="6" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="18" cy="12" r="1.4"/>' },
 ];
 
@@ -26,7 +27,13 @@ export function setupMobile() {
   $("app").before(bar); // on a computer it sits on top of the app (sticky); on a phone it is fixed at the bottom
   bar.addEventListener("click", (e) => {
     const b = e.target.closest("button[data-tab]");
-    if (b) show(b.dataset.tab);
+    if (!b) return;
+    coachLit = b.dataset.tab === "coach";
+    if (!coachLit) return show(b.dataset.tab);
+    // the coach (and the training lab inside it) lives in the Challenges part of the page: open it there, light this tab
+    document.querySelector('[data-nav="coach"]')?.click();
+    show("challenges", false);
+    $("coachSec")?.scrollIntoView({ behavior: "smooth", block: "start" });
   });
   const hero = document.createElement("section");
   hero.id = "hero";
@@ -44,9 +51,11 @@ export function setupMobile() {
 }
 
 /** Shows one tab (phone only; on a computer the attribute changes nothing). */
+let coachLit = false; // the Coach tab shows the Challenges part, opened at the coach
 export function show(tab, top = true) {
   document.body.dataset.tab = tab;
-  document.querySelectorAll("#tabbar button").forEach((b) => b.setAttribute("aria-current", b.dataset.tab === tab ? "page" : "false"));
+  const lit = coachLit && tab === "challenges" ? "coach" : tab;
+  document.querySelectorAll("#tabbar button").forEach((b) => b.setAttribute("aria-current", b.dataset.tab === lit ? "page" : "false"));
   try { sessionStorage.setItem("rop-tab", tab); } catch { /* fine */ }
   if (top && matchMedia("(max-width: 700px)").matches) window.scrollTo({ top: 0 });
 }
