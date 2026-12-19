@@ -21,6 +21,43 @@ const vo2At = (v) => -4.6 + 0.182258 * v + 0.000104 * v * v;
 /** Fraction of VO2max sustainable for a race lasting t minutes. */
 const fracAt = (t) => 0.8 + 0.1894393 * Math.exp(-0.012778 * t) + 0.2989558 * Math.exp(-0.1932605 * t);
 
+// ---------- Fitness from every run (pace + heart rate) ----------
+// Swain & Leutholtz (1997): %HRR ≈ %VO2 reserve, so a steady run at heart-rate reserve f and oxygen cost VO2(v)
+// implies VO2max ≈ 3.5 + (VO2(v) − 3.5) / f. One run is noisy (heat, hills, drift); the recency-weighted median of
+// many is a stable fitness index. It is then calibrated to the runner's own races (index → race VDOT), the way
+// watch-based predictors anchor to a known result.
+const UPHILL_M = 6; // 1 m climbed ≈ 6 m flat for a whole run (climb cost minus part of the descent back)
+
+/** Effective VO2max of one steady run, or null when the run says little (too short, too easy, too hard, no HR). */
+export function hrVo2max({ distM, timeS, avgHr, elevGain = 0 }, hrRest, hrMax) {
+  if (!(distM > 0 && timeS >= 1200 && avgHr > 0 && hrRest > 0 && hrMax > hrRest)) return null;
+  const f = (avgHr - hrRest) / (hrMax - hrRest);
+  if (f < 0.55 || f > 0.92) return null; // very easy runs inflate it, near-max ones are not steady state
+  const v = (distM + UPHILL_M * (elevGain || 0)) / (timeS / 60);
+  return 3.5 + (vo2At(v) - 3.5) / f;
+}
+
+/** Max HR from watch data: the third highest reading (a single 210 is usually an optical spike). */
+export function hrMaxFrom(maxes) {
+  const s = maxes.filter((x) => x > 120 && x < 230).sort((a, b) => b - a);
+  return s.length >= 5 ? s[2] : s[0] ?? null;
+}
+
+/**
+ * Fitness index: the weighted `q` quantile (and spread) of run estimates [{date, e}] in the `days` before `day`.
+ * q = 0.8 and a flat 6-week window were picked by back-testing against the runner's own races (the better days show
+ * what he can do; easy, hot or tired days only pull a median down). `hl` adds recency weighting when wanted.
+ */
+export function fitnessIndex(est, day, { days = 42, hl = Infinity, min = 4, q: qv = 0.8 } = {}) {
+  const t = Date.parse(day);
+  const xs = est.filter((x) => Date.parse(x.date) <= t && Date.parse(x.date) > t - days * 864e5)
+    .map((x) => ({ e: x.e, w: Math.pow(0.5, (t - Date.parse(x.date)) / 864e5 / hl) })).sort((a, b) => a.e - b.e);
+  if (xs.length < min) return null;
+  const W = xs.reduce((a, x) => a + x.w, 0);
+  const q = (p) => { let c = 0; for (const x of xs) { c += x.w; if (c >= p * W) return x.e; } return xs.at(-1).e; };
+  return { value: q(qv), q25: q(0.25), q75: q(0.75), n: xs.length };
+}
+
 /** VDOT from a race (or an all-out effort): distance in m, time in s. */
 export function vdot(distM, timeS) {
   if (!(distM > 0 && timeS > 0)) return null;
@@ -75,14 +112,36 @@ export function tandaPace(weeklyKm, trainingPaceS) {
  * best: { distM, timeS } a recent race or all-out effort; cs: critical speed (m/s);
  * weeklyKm and trainingPaceS: 8-week means. Returns the estimates and their range (seconds).
  */
-export function marathonEnsemble({ best, cs, weeklyKm, trainingPaceS } = {}) {
+/**
+ * His marathon exponent: for each marathon he raced, the best shorter race (≥ 10 km) of the 12 months before it gives
+ * k = ln(T_mar / T_short) / ln(D_mar / D_short). Median, clamped to 1.03–1.20; null without a marathon.
+ */
+export function personalExponent(races) {
+  const ks = races.filter((m) => m.distM >= MARATHON - 500).map((m) => {
+    const t = Date.parse(m.date);
+    const s = races.filter((r) => r.distM >= 10000 && r.distM < MARATHON - 1000 && Date.parse(r.date) < t && Date.parse(r.date) > t - 365 * 864e5)
+      .sort((a, b) => vdot(b.distM, b.timeS) - vdot(a.distM, a.timeS))[0];
+    return s ? Math.log(m.timeS / s.timeS) / Math.log(m.distM / s.distM) : null;
+  }).filter((k) => k > 0).sort((a, b) => a - b);
+  if (!ks.length) return null;
+  const k = ks.length % 2 ? ks[(ks.length - 1) / 2] : (ks[ks.length / 2 - 1] + ks[ks.length / 2]) / 2;
+  return Math.round(Math.min(1.2, Math.max(1.03, k)) * 1000) / 1000;
+}
+
+export function marathonEnsemble({ best, vdotNow, kPersonal, cs, weeklyKm, trainingPaceS } = {}) {
   const est = [];
+  const k = kPersonal ?? 1.07;
   if (best?.distM && best?.timeS && best.distM < MARATHON) {
-    est.push({ model: "riegel-1.07", s: riegel(best.timeS, best.distM, MARATHON, 1.07) });
-    est.push({ model: "vdot", s: raceTime(vdot(best.distM, best.timeS), MARATHON) });
+    est.push({ model: kPersonal ? "riegel-personal" : "riegel-1.07", k, s: riegel(best.timeS, best.distM, MARATHON, k) });
+    if (!vdotNow) est.push({ model: "vdot", s: raceTime(vdot(best.distM, best.timeS), MARATHON) });
   }
+  // fitness today (heart rate × pace of every recent run, calibrated to his races) replaces the race's own VDOT
+  if (vdotNow > 0) est.push({ model: "vdot-now", s: raceTime(vdotNow, MARATHON) });
+  // his own fade over the marathon: today's half-marathon equivalent stretched with the exponent his marathons showed
+  if (vdotNow > 0 && kPersonal) est.push({ model: "vdot-now-personal", k, s: riegel(raceTime(vdotNow, 21097.5), 21097.5, MARATHON, k) });
   if (cs > 0) est.push({ model: "critical-speed-0.85", s: MARATHON / (0.85 * cs) });
-  const tp = tandaPace(weeklyKm, trainingPaceS);
+  // Tanda is fitted on typical amateurs; once his own marathons give an exponent, they speak for his endurance
+  const tp = kPersonal ? null : tandaPace(weeklyKm, trainingPaceS);
   if (tp) est.push({ model: "tanda", s: tp * (MARATHON / 1000) });
   if (!est.length) return null;
   const s = est.map((e) => e.s).sort((a, b) => a - b);

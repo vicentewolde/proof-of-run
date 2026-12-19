@@ -20,7 +20,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { adaptPlan, cleanPrefs, todayView } from "./coach-plan.mjs";
-import { criticalSpeed, hrvReadiness, longRunCheck, marathonEnsemble, pmc, raceTime, trainingPaces, trimp, vdot } from "./coach-models.mjs";
+import { criticalSpeed, fitnessIndex, personalExponent, hrMaxFrom, hrVo2max, hrvReadiness, longRunCheck, marathonEnsemble, pmc, raceTime, riegel, trainingPaces, trimp, vdot } from "./coach-models.mjs";
 
 export const BASE = "https://personal.connectapi.garmin.com";
 export const TOKEN_PATH = "/personalapitoken-service/personal-api/personal-api-key/token";
@@ -29,6 +29,7 @@ const DIST = { "5k": 5000, "10k": 10000, half: 21097.5, marathon: MARATHON };
 const DAY = 86400_000;
 
 const ymd = (d) => new Date(d).toISOString().slice(0, 10);
+const HISTORY_FROM = "2022-01-01";
 const n = (x) => (typeof x === "number" && Number.isFinite(x) ? x : typeof x === "string" && x.trim() !== "" && Number.isFinite(+x) ? +x : null);
 const clean = (s, max) => String(s ?? "").replace(/[\u0000-\u001f\u007f<>]/g, " ").replace(/\s+/g, " ").trim().slice(0, max);
 /** "3:15:00" | "45:30" → seconds, or null. */
@@ -74,7 +75,22 @@ export function normActivity(a) {
     id: String(a.activityId), date: start.slice(0, 10), start, type, distM, durS,
     movingS: n(a.movingDuration), avgHr: n(a.averageHR), maxHr: n(a.maxHR), elevGain: n(a.elevationGain),
     cadence: n(a.averageRunningCadenceInStepsPerMinute), vo2max: n(a.vO2MaxValue), trainingLoad: n(a.activityTrainingLoad),
+    ...(String(a.eventType?.typeKey ?? a.eventTypeDTO?.typeKey ?? "") === "race" ? { race: true } : {}),
   };
+}
+
+const RACE_DISTS = [5000, 10000, 15000, 21097.5, MARATHON];
+/** Runs that were races: tagged in Garmin, or a standard distance run near the season's best VDOT at a hard heart rate. */
+export function detectRaces(runs, hrMax) {
+  const v = runs.map((r) => ({ r, t: Date.parse(r.date), v: r.distM >= 3000 ? vdot(r.distM, r.durS) : null }));
+  return v.filter(({ r, t, v: x }) => {
+    if (!x || r.distM > MARATHON + 800) return false;
+    if (r.race) return true;
+    if (!RACE_DISTS.some((m) => Math.abs(r.distM - m) / m < 0.03)) return false;
+    if (!(hrMax && r.avgHr && r.avgHr >= 0.76 * hrMax)) return false;
+    const top = Math.max(...v.filter((y) => y.v && Math.abs(y.t - t) < 120 * DAY).map((y) => y.v));
+    return x >= top - 1.5;
+  }).map(({ r }) => r);
 }
 
 /** Garmin wellness responses → { "YYYY-MM-DD": { hrv, rhr, sleepS, sleepScore } } merged into `into`. */
@@ -162,16 +178,57 @@ export function athleteState({ profile, activities, wellness }, today = ymd(Date
   const fromWatch = since(365).filter((r) => r.distM >= 5000 && r.distM <= 21500 && r.durS > 0)
     .map((r) => ({ dist: "garmin", km: Math.round(r.distM / 100) / 10, distM: r.distM, timeS: r.durS, time: hmsOut(r.durS), date: r.date, vdot: vdot(r.distM, r.durS) }))
     .filter((r) => r.vdot).sort((a, b) => b.vdot - a.vdot)[0];
+  // results: runs tagged "race" in Garmin Connect, plus untagged ones that look like a race (a standard distance ±3 %,
+  // the best VDOT within ±120 days by less than 1.5, run hard: avg HR ≥ 76 % of max). They calibrate like a typed PR.
+  const hrMaxSeen = hrMaxFrom(runs.map((r) => r.maxHr).filter(Boolean));
+  const tagged = detectRaces(runs.filter((r) => r.date <= today), p?.hrMax ?? hrMaxSeen)
+    .map((r) => ({ dist: "race", km: Math.round(r.distM / 100) / 10, distM: r.distM, timeS: r.durS, time: hmsOut(r.durS), date: r.date, id: r.id, vdot: vdot(r.distM, r.durS) }))
+    .filter((r) => r.vdot);
+  const real = [...anchors.filter((a) => a.date), ...tagged];
+  anchors.push(...tagged.filter((r) => Date.parse(r.date) > t0 - 365 * DAY)); // dated results: these calibrate; without any, the best watch run does
   if (fromWatch) anchors.push(fromWatch);
   const best = anchors.sort((a, b) => b.vdot - a.vdot)[0] ?? null;
+
+  // heart-rate limits: the profile's, else the watch's (third-highest max HR, median resting HR of 30 days)
+  const wdays = Object.keys(wellness ?? {}).filter((d) => d <= today).sort().slice(-30);
+  const rhr30 = wdays.map((d) => wellness[d].rhr).filter(Boolean).sort((a, b) => a - b);
+  const hr = {
+    max: p?.hrMax ?? hrMaxFrom(runs.map((r) => r.maxHr).filter(Boolean)),
+    rest: p?.hrRest ?? (rhr30.length >= 7 ? rhr30[Math.floor(rhr30.length / 2)] : null),
+  };
+  hr.source = p?.hrMax && p?.hrRest ? "profile" : "garmin";
+
+  // fitness now: every steady run with HR → an effective VO2max; their recency-weighted median is the index,
+  // calibrated to the runner's own results (race VDOT ÷ index in the 6 weeks before that race)
+  const est = hr.max && hr.rest ? runs.map((r) => ({ id: r.id, date: r.date, e: hrVo2max({ distM: r.distM, timeS: r.movingS ?? r.durS, avgHr: r.avgHr, elevGain: r.elevGain }, hr.rest, hr.max) })).filter((x) => x.e) : [];
+  const dayBefore = (d) => ymd(Date.parse(d) - DAY);
+  const calib = (real.length ? real : fromWatch ? [fromWatch] : []).map((a) => {
+    const idx = fitnessIndex(est.filter((x) => x.date !== a.date), dayBefore(a.date));
+    return idx ? { ...a, index: idx.value, ratio: a.vdot / idx.value } : null;
+  }).filter(Boolean).sort((a, b) => a.date.localeCompare(b.date));
+  const med = (xs) => { const s = [...xs].sort((a, b) => a - b); return s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2; };
+  const ratio = calib.length ? med(calib.map((c) => c.ratio)) : null;
+  const idxNow = fitnessIndex(est, today);
+  const vdotNow = ratio && idxNow ? ratio * idxNow.value : null;
+  // ± one standard error of the weighted median, in VDOT points
+  const vdotSe = vdotNow ? ratio * ((idxNow.q75 - idxNow.q25) / 1.35) * 1.25 / Math.sqrt(idxNow.n) : null;
+  // accuracy on his own races: each race predicted from the calibration of the others (leave one out)
+  const backtest = calib.length >= 2 ? calib.map((c, i) => {
+    const r = med(calib.filter((_, j) => j !== i).map((x) => x.ratio));
+    const predS = raceTime(r * c.index, c.distM);
+    return { date: c.date, km: Math.round(c.distM / 100) / 10, actual: c.time, predicted: hmsOut(predS), errPct: Math.round(((predS - c.timeS) / c.timeS) * 1000) / 10 };
+  }) : null;
+  const trend = ratio ? Array.from({ length: 26 }, (_, i) => ymd(t0 - (25 - i) * 7 * DAY))
+    .map((d) => ({ date: d, i: fitnessIndex(est, d) })).filter((x) => x.i).map((x) => ({ date: x.date, vdot: Math.round(ratio * x.i.value * 10) / 10 })) : [];
+  const fitVdot = vdotNow ?? best?.vdot ?? null;
 
   // critical speed from the runs of 2–25 min only (whole activities: a rough floor until we read the FIT laps);
   // long runs alone would fit a slow line and drag the marathon range down
   const cs = criticalSpeed(since(56).map((r) => ({ distM: r.distM, timeS: r.movingS ?? r.durS })).filter((e) => e.timeS >= 120 && e.timeS <= 1500));
 
   // load: Banister TRIMP when there is HR and the profile has max/rest HR, else minutes × 1 (labelled)
-  const hrOk = p?.hrMax && p?.hrRest;
-  const loads = runs.map((r) => ({ date: r.date, load: (hrOk && r.avgHr ? trimp((r.movingS ?? r.durS) / 60, r.avgHr, p.hrRest, p.hrMax, p.sex) : null) ?? (r.movingS ?? r.durS) / 60 }));
+  const hrOk = hr.max && hr.rest;
+  const loads = runs.map((r) => ({ date: r.date, load: (hrOk && r.avgHr ? trimp((r.movingS ?? r.durS) / 60, r.avgHr, hr.rest, hr.max, p?.sex) : null) ?? (r.movingS ?? r.durS) / 60 }));
   const chart = pmc(loads, today);
   const form = chart.at(-1) ?? null;
 
@@ -182,7 +239,9 @@ export function athleteState({ profile, activities, wellness }, today = ymd(Date
   const rhrToday = wellness?.[today]?.rhr ?? wellness?.[days.at(-1)]?.rhr ?? null;
   const rhrMean = rhrs.length ? rhrs.reduce((a, b) => a + b, 0) / rhrs.length : null;
 
-  const prediction = marathonEnsemble({ best: best && best.distM < MARATHON ? best : null, cs: null /* whole easy runs fit a jogging speed, not a critical one: back in once the FIT laps give real efforts */, weeklyKm: meanWeeklyKm || null, trainingPaceS });
+  const bestShort = anchors.filter((a) => a.distM < MARATHON - 1000).sort((a, b) => b.vdot - a.vdot)[0] ?? null;
+  const kPersonal = personalExponent(real.filter((r) => r.date && r.distM && r.timeS));
+  const prediction = marathonEnsemble({ best: bestShort, vdotNow, kPersonal, cs: null /* whole easy runs fit a jogging speed, not a critical one: back in once the FIT laps give real efforts */, weeklyKm: meanWeeklyKm || null, trainingPaceS });
   const goalS = hms(p?.goal);
   let goalVdot = null;
   if (goalS) { let lo = 20, hi = 85; for (let i = 0; i < 60; i++) { const m = (lo + hi) / 2; if (raceTime(m, MARATHON) > goalS) lo = m; else hi = m; } goalVdot = (lo + hi) / 2; }
@@ -192,8 +251,16 @@ export function athleteState({ profile, activities, wellness }, today = ymd(Date
     today,
     race: raceDate ? { ...p.race, weeks: Math.round(((Date.parse(raceDate) - t0) / DAY / 7) * 10) / 10 } : null,
     volume: { weeklyKm: weeklyKm.map((x) => Math.round(x * 10) / 10), meanWeeklyKm: Math.round(meanWeeklyKm * 10) / 10, trainingPaceS, runs8w: last8.length, longest30Km: Math.round(longest30 * 10) / 10 },
-    fitness: best ? { anchor: { dist: best.dist, time: best.time, date: best.date, km: best.km ?? null }, source: best.dist === "garmin" ? "garmin" : "pr", vdot: Math.round(best.vdot * 10) / 10, paces: trainingPaces(best.vdot) } : null,
-    goal: goalS ? { time: p.goal, vdot: Math.round(goalVdot * 10) / 10, paceS: goalS / (MARATHON / 1000), gapVdot: best ? Math.round((goalVdot - best.vdot) * 10) / 10 : null } : null,
+    fitness: fitVdot ? {
+      anchor: best && { dist: best.dist, time: best.time, date: best.date, km: best.km ?? null },
+      source: vdotNow ? "hr" : best.dist === "garmin" ? "garmin" : "pr",
+      vdot: Math.round(fitVdot * 10) / 10, se: vdotSe && Math.round(vdotSe * 10) / 10, paces: trainingPaces(fitVdot),
+      races: Object.fromEntries([["5k", 5000], ["10k", 10000], ["half", 21097.5], ["marathon", MARATHON]].map(([k, d]) => [k, Math.round(raceTime(fitVdot, d))])),
+      runsUsed: idxNow?.n ?? 0, hr,
+      calibration: calib.map(({ dist, km, time, date, vdot: v, ratio: r }) => ({ dist, km: km ?? null, time, date, vdot: Math.round(v * 10) / 10, ratio: Math.round(r * 1000) / 1000 })),
+      backtest, trend, kPersonal,
+    } : null,
+    goal: goalS ? { time: p.goal, vdot: Math.round(goalVdot * 10) / 10, ...(kPersonal ? { halfNeededS: Math.round(goalS / (MARATHON / 21097.5) ** kPersonal), vdotPersonal: Math.round(vdot(21097.5, goalS / (MARATHON / 21097.5) ** kPersonal) * 10) / 10 } : {}), paceS: goalS / (MARATHON / 1000), gapVdot: fitVdot ? Math.round((goalVdot - fitVdot) * 10) / 10 : null } : null,
     prediction,
     criticalSpeed: cs,
     load: form ? { ctl: Math.round(form.ctl), atl: Math.round(form.atl), tsb: Math.round(form.tsb), basis: hrOk ? "trimp" : "minutes", last42: chart.slice(-42).map((r) => ({ date: r.date, ctl: Math.round(r.ctl), atl: Math.round(r.atl), tsb: Math.round(r.tsb) })) } : null,
@@ -269,18 +336,18 @@ export function labRoutes({ dataDir, Bad, owners, owner, key, fetchImpl = fetch,
   }
   const planOut = () => { const plan = read(f("plan"), null) ?? replan(); return { plan, view: todayView(plan, ymd(now())), log: read(f("planlog"), []).slice(-10).reverse(), prefs: prefsNow() }; };
 
-  async function sync(days) {
+  async function sync(days, { wellnessDays = days, mark = {} } = {}) {
     const to = now(), from = to - days * DAY;
     // activities: page through the search (newest first) until we pass `from`
     const byId = new Map(read(f("activities"), []).map((a) => [a.id, a]));
-    for (let start = 0; start < 2000; start += 100) {
+    for (let start = 0; start < 5000; start += 100) {
       const page = await garmin.get("/activitylist-service/activities/search/activities", { start, limit: 100, startDate: ymd(from), endDate: ymd(to) });
       const list = Array.isArray(page) ? page : page?.activityList ?? page?.activities ?? [];
       for (const a of list) { const r = normActivity(a); if (r) byId.set(r.id, r); }
       if (list.length < 100) break;
     }
     const wellness = read(f("wellness"), {});
-    for (const [a, b] of chunks(from, to, 28)) {
+    for (const [a, b] of chunks(Math.max(from, to - wellnessDays * DAY), to, 28)) {
       const [hrv, summaries, sleep] = await Promise.all([
         garmin.get(`/hrv-service/hrv/daily/${a}/${b}`).catch(() => null),
         garmin.get("/usersummary-service/v2/dailysummaries", { startDate: a, endDate: b }).catch(() => null),
@@ -289,7 +356,7 @@ export function labRoutes({ dataDir, Bad, owners, owner, key, fetchImpl = fetch,
       mergeWellness(wellness, { hrv, summaries, sleep });
     }
     const acts = [...byId.values()].sort((x, y) => x.start.localeCompare(y.start));
-    write(f("activities"), acts); write(f("wellness"), wellness); write(f("sync"), { at: new Date(now()).toISOString() });
+    write(f("activities"), acts); write(f("wellness"), wellness); write(f("sync"), { ...read(f("sync"), {}), ...mark, at: new Date(now()).toISOString() });
     try { replan(); } catch (e) { console.error("lab replan", e.message); }
     return status().garmin;
   }
@@ -324,7 +391,10 @@ export function labRoutes({ dataDir, Bad, owners, owner, key, fetchImpl = fetch,
     /** The timer's job: the last 10 days from Garmin, then the plan adapts. Quietly does nothing without a key. */
     auto: async () => {
       if (!key() || !owner() || !existsSync(f("profile"))) return null;
-      if (!syncing) syncing = sync(10).finally(() => { syncing = null; });
+      // once: the whole history since 2022 (races calibrate and test the predictions; wellness only needs the recent months)
+      const full = !read(f("sync"), {}).history;
+      const days = full ? Math.ceil((now() - Date.parse(HISTORY_FROM)) / DAY) : 10;
+      if (!syncing) syncing = sync(days, full ? { wellnessDays: 120, mark: { history: HISTORY_FROM } } : {}).finally(() => { syncing = null; });
       return syncing;
     },
     hasData: () => existsSync(f("activities")),

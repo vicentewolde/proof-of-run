@@ -31,6 +31,17 @@ const ES = {
   "Needs 14 days of HRV from the watch.": "Necesita 14 días de VFC del reloj.",
   "Paces (Daniels)": "Ritmos (Daniels)", "Easy": "Suave", "Marathon": "Maratón", "Threshold": "Umbral", "Interval": "Series", "Repetition": "Repeticiones",
   "from your {d} of {t}": "según tus {t} en {d}",
+  "Race predictor": "Predicción de carreras",
+  "today, from your fitness": "hoy, según tu estado actual",
+  "Half": "Media", "Marathon (your fade)": "Maratón (con tu desgaste)",
+  "From the heart rate and pace of {n} runs in the last 6 weeks, calibrated with {r} of your races.": "Sale del pulso y el ritmo de {n} corridas de las últimas 6 semanas, calibrado con {r} de tus carreras.",
+  "Tested on your own races: average error {e} %.": "Probado con tus propias carreras: error promedio de {e} %.",
+  "Fitness trend (26 weeks)": "Tu nivel (26 semanas)",
+  "Your races used to calibrate": "Carreras que calibran el modelo",
+  "predicted": "predicho", "off": "error",
+  "For {g} you need about a {h} half marathon (with how you fade over the marathon).": "Para {g} necesitas una media de ~{h} (según cuánto te desgastas tú en el maratón).",
+  "from your heart rate and pace in recent runs, calibrated with your races": "según el pulso y el ritmo de tus corridas recientes, calibrado con tus carreras",
+  "Max HR {m} · resting {r} (from your watch)": "FC máx {m} · reposo {r} (del reloj)",
   "from your Garmin run of {k} km in {t} on {d}; add a race time if you have a faster one": "según tu carrera de Garmin de {k} km en {t} el {d}; agrega un tiempo de carrera si tienes uno mejor",
   "Add a recent race time to get your paces.": "Agrega un tiempo de carrera reciente para calcular tus ritmos.",
   "Marathon today": "Maratón hoy", "Goal": "Meta", "range of {n} models": "rango de {n} modelos",
@@ -75,7 +86,8 @@ const ES = {
 const DOW = lang === "es" ? ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"] : ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const t = (k, v = {}) => { let s = lang === "es" ? ES[k] ?? k : k; for (const [a, b] of Object.entries(v)) s = s.split(`{${a}}`).join(String(b)); return s; };
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
-const pace = (s) => (s ? `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}` : "–");
+const pace = (s) => { if (!s) return "–"; s = Math.round(s); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
+const race = (s) => (s && s < 3600 ? pace(s) : clock(s));
 const clock = (s) => { if (!s) return "–"; s = Math.round(s); const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = s % 60; return `${h}:${String(m).padStart(2, "0")}:${String(x).padStart(2, "0")}`; };
 const DISTS = [["5k", "5K"], ["10k", "10K"], ["half", lang === "es" ? "Media" : "Half"], ["marathon", lang === "es" ? "Maratón" : "Marathon"]];
 const SYDNEY = "2027-08-29"; // last Sunday of August, as in past editions: check the official date when entries open
@@ -262,6 +274,26 @@ function planView(o) {
     ${week}${season}<div class="lab-card"><span class="label">${t("Automatic adjustments")}</span>${log}</div>${prefs}`;
 }
 
+function predictor(s) {
+  const f = s.fitness;
+  if (!f?.races) return "";
+  const mar = s.prediction?.estimates?.find((e) => e.model === "vdot-now-personal")?.s;
+  const bt = f.backtest, mae = bt?.length ? Math.round((bt.reduce((a, b) => a + Math.abs(b.errPct), 0) / bt.length) * 10) / 10 : null;
+  const tr = f.trend ?? [], lo = Math.min(...tr.map((x) => x.vdot)) - 1, hi = Math.max(...tr.map((x) => x.vdot));
+  const cells = [["5K", f.races["5k"]], ["10K", f.races["10k"]], [t("Half"), f.races.half], [t("Marathon"), f.races.marathon]];
+  if (mar) cells.push([t("Marathon (your fade)"), mar]);
+  return `<div class="lab-card"><span class="label">${t("Race predictor")} · ${t("today, from your fitness")}</span>
+    <div class="lab-paces">${cells.map(([k, v]) => `<span>${esc(k)}<b>${race(v)}</b></span>`).join("")}</div>
+    <small>VDOT <b>${esc(f.vdot)}</b>${f.se ? ` ± ${esc(f.se)}` : ""} · ${f.source === "hr" ? t("From the heart rate and pace of {n} runs in the last 6 weeks, calibrated with {r} of your races.", { n: f.runsUsed, r: f.calibration.length }) : ""}
+      ${mae !== null ? `<b>${t("Tested on your own races: average error {e} %.", { e: mae })}</b>` : ""}</small>
+    ${s.goal?.halfNeededS ? `<small>${t("For {g} you need about a {h} half marathon (with how you fade over the marathon).", { g: esc(s.goal.time), h: clock(s.goal.halfNeededS) })}</small>` : ""}
+    ${f.hr?.source === "garmin" && f.hr.max ? `<small>${t("Max HR {m} · resting {r} (from your watch)", { m: f.hr.max, r: f.hr.rest })}</small>` : ""}
+  </div>
+  ${tr.length > 2 ? `<div class="lab-card"><span class="label">${t("Fitness trend (26 weeks)")}</span>
+    <div class="lab-bars lab-trend" role="img" aria-label="VDOT ${tr.map((x) => x.vdot).join(", ")}">${tr.map((x, i) => `<i style="height:${Math.max(3, ((x.vdot - lo) / (hi - lo || 1)) * 100)}%" title="${esc(x.date)} · VDOT ${esc(x.vdot)}">${i % 4 === 3 || i === tr.length - 1 ? `<em>${Math.round(x.vdot)}</em>` : ""}</i>`).join("")}</div></div>` : ""}
+  ${f.calibration?.length ? `<details class="lab-settings"><summary>${t("Your races used to calibrate")} (${f.calibration.length})</summary><ul class="lab-runs lab-cal">${(bt ?? f.calibration).slice().reverse().map((c) => `<li><span>${esc(c.date)}</span><b>${esc(c.km)} km</b><span>${esc(c.actual ?? c.time)}</span><span>${c.predicted ? `${t("predicted")} ${esc(c.predicted)} (${c.errPct > 0 ? "+" : ""}${esc(c.errPct)} %)` : ""}</span></li>`).join("")}</ul></details>` : ""}`;
+}
+
 function dashboard(s) {
   const r = s.readiness, hrv = r.hrv?.status ?? "unknown";
   const advice = { green: "Train as planned.", amber: "Keep it easy today.", red: "Rest or very easy.", unknown: "Needs 14 days of HRV from the watch." }[hrv];
@@ -280,7 +312,8 @@ function dashboard(s) {
   <div class="lab-card"><span class="label">${t("Paces (Daniels)")}</span>${pc ? `<div class="lab-paces">
       <span>${t("Easy")}<b>${pace(pc.easy[0])}–${pace(pc.easy[1])}</b></span><span>${t("Marathon")}<b>${pace(pc.marathon)}</b></span>
       <span>${t("Threshold")}<b>${pace(pc.threshold)}</b></span><span>${t("Interval")}<b>${pace(pc.interval)}</b></span><span>${t("Repetition")}<b>${pace(pc.repetition)}</b></span></div>
-      <small>VDOT ${esc(f.vdot)} · ${f.source === "garmin" ? t("from your Garmin run of {k} km in {t} on {d}; add a race time if you have a faster one", { k: esc(f.anchor.km), t: esc(f.anchor.time), d: esc(f.anchor.date) }) : t("from your {d} of {t}", { d: esc(f.anchor.date ?? ""), t: esc(f.anchor.time) })}</small>` : `<p class="hint">${t("Add a recent race time to get your paces.")}</p>`}</div>
+      <small>VDOT ${esc(f.vdot)} · ${f.source === "hr" ? t("from your heart rate and pace in recent runs, calibrated with your races") : f.source === "garmin" ? t("from your Garmin run of {k} km in {t} on {d}; add a race time if you have a faster one", { k: esc(f.anchor.km), t: esc(f.anchor.time), d: esc(f.anchor.date) }) : t("from your {d} of {t}", { d: esc(f.anchor.date ?? ""), t: esc(f.anchor.time) })}</small>` : `<p class="hint">${t("Add a recent race time to get your paces.")}</p>`}</div>
+  ${predictor(s)}
   <div class="lab-card"><span class="label">${t("Last 8 weeks")}</span>
     <div class="lab-bars" role="img" aria-label="${s.volume.weeklyKm.join(", ")} km">${s.volume.weeklyKm.map((k) => `<i style="height:${Math.max(3, (k / maxKm) * 100)}%" title="${k} km"><em>${Math.round(k)}</em></i>`).join("")}</div>
     <small><b>${esc(s.volume.meanWeeklyKm)}</b> ${t("km/week on average")} · ${t("Next long run: at most {k} km", { k: s.guards.nextLongRunMaxKm })} ${t("(10 % over your longest of the last 30 days)")}</small></div>

@@ -73,3 +73,6 @@
 .lab-ask textarea { width: 100%; min-width: 0; background: var(--paper); color: var(--ink); border: 1px solid var(--line); padding: 8px 10px; font: 15px var(--body, inherit); border-radius: 2px; resize: vertical; }
 .lab-ask-row { display: flex; gap: 10px; align-items: center; }
 @media (max-width: 420px) { .lab-row { grid-template-columns: 1fr 1fr; } .lab-runs li { grid-template-columns: 6em 4.5em 1fr; } .lab-runs li span:last-child { display: none; } }
+.lab-trend { gap: 2px; }
+.lab-cal li { grid-template-columns: 6.5em 4.5em 5em 1fr; }
+@media (max-width: 420px) { .lab-cal li { grid-template-columns: 5.6em 3.8em 4.6em 1fr; font-size: 12px; } .lab-cal li span:last-child { display: inline; } }

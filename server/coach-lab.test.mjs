@@ -51,8 +51,11 @@ test("athlete state: volume, anchor, goal gap, load, guards", () => {
   assert.ok(s.prediction.low < s.prediction.high);
   assert.ok(s.race.weeks > 36 && s.race.weeks < 37);
   const w = athleteState({ profile: cleanProfile({ race: { date: "2027-08-29" } }, Bad), activities, wellness }, day(0));
-  assert.equal(w.fitness.source, "garmin", "no PR: the strongest watch run anchors the paces");
-  assert.ok(w.fitness.vdot > 30 && w.prediction.estimates.some((e) => e.model === "vdot"));
+  assert.equal(w.fitness.source, "hr", "no PR: heart rate × pace of every run, calibrated to the strongest watch run");
+  assert.equal(w.fitness.calibration[0].dist, "garmin");
+  assert.equal(w.fitness.hr.max, 165, "third-highest max HR"); assert.equal(w.fitness.hr.rest, 48);
+  assert.ok(w.fitness.vdot > 30 && w.prediction.estimates.some((e) => e.model === "vdot-now"));
+  assert.ok(w.fitness.races["10k"] < w.fitness.races.half);
 });
 
 test("routes: owner only, key exchange, sync and state", async () => {
@@ -84,4 +87,29 @@ test("routes: owner only, key exchange, sync and state", async () => {
 test("routes: a missing key is a clear 409", async () => {
   const r = labRoutes({ dataDir: mkdtempSync(join(tmpdir(), "lab-")), Bad, owners, owner: () => OWNER, key: () => null, now: () => NOW });
   await assert.rejects(r["POST /api/lab/sync"]({ token: "ok", address: OWNER }), (e) => e.status === 409 && /GARMIN_PERSONAL_API_KEY/.test(e.message));
+});
+
+test("races tagged in Garmin calibrate the HR fitness and are back-tested", () => {
+  const raw = [];
+  for (let i = 1; i <= 400; i += 2) raw.push(garminRun(i, 10, 50, 150)); // steady 5:00/km at HR 150
+  raw.push({ ...garminRun(100, 10, 42, 175), eventType: { typeKey: "race" } }); // a 42:00 10K race
+  raw.push({ ...garminRun(300, 21.1, 93, 172), eventType: { typeKey: "race" } }); // a 1:33 half
+  const activities = raw.map(normActivity).filter(Boolean);
+  assert.equal(activities.filter((r) => r.race).length, 2);
+  const wellness = {}; for (let i = 0; i < 30; i++) wellness[day(i)] = { rhr: 48 };
+  const s = athleteState({ profile: cleanProfile({ race: { date: "2027-08-29" }, hrMax: 190 }, Bad), activities, wellness }, day(0));
+  assert.equal(s.fitness.source, "hr"); assert.equal(s.fitness.calibration.length, 2);
+  assert.equal(s.fitness.backtest.length, 2, "each race predicted from the other's calibration");
+  assert.ok(s.fitness.backtest.every((b) => Math.abs(b.errPct) < 5));
+  assert.ok(s.fitness.vdot > 45 && s.fitness.vdot < 50, "between the two races' VDOTs");
+});
+
+test("personal marathon exponent from his own marathon and the best half before it", async () => {
+  const { personalExponent, marathonEnsemble, riegel } = await import("./coach-models.mjs");
+  const k = personalExponent([{ date: "2025-10-05", distM: 21097.5, timeS: 4564 }, { date: "2026-04-26", distM: 42195, timeS: 10005 }]);
+  assert.ok(k > 1.12 && k < 1.14);
+  assert.equal(personalExponent([{ date: "2025-10-05", distM: 21097.5, timeS: 4564 }]), null);
+  const e = marathonEnsemble({ best: { distM: 21097.5, timeS: 5095 }, vdotNow: 54, kPersonal: k, weeklyKm: 30, trainingPaceS: 290 });
+  assert.ok(!e.estimates.some((x) => x.model === "tanda"), "his own marathons replace Tanda");
+  assert.equal(Math.round(e.estimates.find((x) => x.model === "riegel-personal").s), Math.round(riegel(5095, 21097.5, 42195, k)));
 });
