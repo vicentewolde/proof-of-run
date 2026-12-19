@@ -31,6 +31,7 @@ const ES = {
   "Needs 14 days of HRV from the watch.": "Necesita 14 días de VFC del reloj.",
   "Paces (Daniels)": "Ritmos (Daniels)", "Easy": "Suave", "Marathon": "Maratón", "Threshold": "Umbral", "Interval": "Series", "Repetition": "Repeticiones",
   "from your {d} of {t}": "según tus {t} en {d}",
+  "from your Garmin run of {k} km in {t} on {d}; add a race time if you have a faster one": "según tu carrera de Garmin de {k} km en {t} el {d}; agrega un tiempo de carrera si tienes uno mejor",
   "Add a recent race time to get your paces.": "Agrega un tiempo de carrera reciente para calcular tus ritmos.",
   "Marathon today": "Maratón hoy", "Goal": "Meta", "range of {n} models": "rango de {n} modelos",
   "Your goal needs VDOT {g}; you are at {v} ({d}).": "Tu meta pide VDOT {g}; estás en {v} ({d}).",
@@ -139,7 +140,7 @@ function dashboard(s) {
   <div class="lab-card"><span class="label">${t("Paces (Daniels)")}</span>${pc ? `<div class="lab-paces">
       <span>${t("Easy")}<b>${pace(pc.easy[0])}–${pace(pc.easy[1])}</b></span><span>${t("Marathon")}<b>${pace(pc.marathon)}</b></span>
       <span>${t("Threshold")}<b>${pace(pc.threshold)}</b></span><span>${t("Interval")}<b>${pace(pc.interval)}</b></span><span>${t("Repetition")}<b>${pace(pc.repetition)}</b></span></div>
-      <small>VDOT ${esc(f.vdot)} · ${t("from your {d} of {t}", { d: esc(f.anchor.date ?? ""), t: esc(f.anchor.time) })}</small>` : `<p class="hint">${t("Add a recent race time to get your paces.")}</p>`}</div>
+      <small>VDOT ${esc(f.vdot)} · ${f.source === "garmin" ? t("from your Garmin run of {k} km in {t} on {d}; add a race time if you have a faster one", { k: esc(f.anchor.km), t: esc(f.anchor.time), d: esc(f.anchor.date) }) : t("from your {d} of {t}", { d: esc(f.anchor.date ?? ""), t: esc(f.anchor.time) })}</small>` : `<p class="hint">${t("Add a recent race time to get your paces.")}</p>`}</div>
   <div class="lab-card"><span class="label">${t("Last 8 weeks")}</span>
     <div class="lab-bars" role="img" aria-label="${s.volume.weeklyKm.join(", ")} km">${s.volume.weeklyKm.map((k) => `<i style="height:${Math.max(3, (k / maxKm) * 100)}%" title="${k} km"><em>${Math.round(k)}</em></i>`).join("")}</div>
     <small><b>${esc(s.volume.meanWeeklyKm)}</b> ${t("km/week on average")} · ${t("Next long run: at most {k} km", { k: s.guards.nextLongRunMaxKm })} ${t("(10 % over your longest of the last 30 days)")}</small></div>

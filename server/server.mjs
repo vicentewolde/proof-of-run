@@ -439,6 +439,7 @@ function serveFile(res, file) {
   return true;
 }
 
+const TRACE = /^\/api\/(lab|owner)\//; // the training lab and owner sign-ins: path and status only, never bodies
 createServer(async (req, res) => {
   const url = new URL(req.url, "http://x");
   if (url.pathname === "/api/strava/login" && STRAVA.id) {
@@ -497,9 +498,11 @@ createServer(async (req, res) => {
   if (route) {
     try {
       const out = await route(req.method === "POST" ? await body(req) : {}, url.searchParams, req);
+      if (TRACE.test(url.pathname)) console.log(new Date().toISOString(), url.pathname, 200);
       res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify(out));
     } catch (e) {
       const msg = e instanceof Bad ? e.message : explain(e).slice(0, 400);
+      if (TRACE.test(url.pathname)) console.log(new Date().toISOString(), url.pathname, e.status ?? 400, msg.slice(0, 120));
       if (!(e instanceof Bad)) console.error(req.method, url.pathname, e.message);
       res.writeHead(e instanceof Bad ? e.status ?? 400 : 502, { "Content-Type": "application/json" }).end(JSON.stringify({ error: msg }));
     }

@@ -50,6 +50,9 @@ test("athlete state: volume, anchor, goal gap, load, guards", () => {
   assert.equal(s.readiness.hrv.status, "green"); assert.equal(s.readiness.rhrUp, false);
   assert.ok(s.prediction.low < s.prediction.high);
   assert.ok(s.race.weeks > 36 && s.race.weeks < 37);
+  const w = athleteState({ profile: cleanProfile({ race: { date: "2027-08-29" } }, Bad), activities, wellness }, day(0));
+  assert.equal(w.fitness.source, "garmin", "no PR: the strongest watch run anchors the paces");
+  assert.ok(w.fitness.vdot > 30 && w.prediction.estimates.some((e) => e.model === "vdot"));
 });
 
 test("routes: owner only, key exchange, sync and state", async () => {

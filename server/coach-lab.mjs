@@ -130,6 +130,8 @@ const read = (f, d) => { try { return JSON.parse(readFileSync(f, "utf8")); } cat
 const write = (f, v) => writeFileSync(f, JSON.stringify(v));
 const chunks = (from, to, size) => { const out = []; for (let a = from; a <= to; a += size * DAY) out.push([ymd(a), ymd(Math.min(a + (size - 1) * DAY, to))]); return out; };
 
+const hmsOut = (x) => { x = Math.round(x); const h = Math.floor(x / 3600), m = Math.floor((x % 3600) / 60), q = x % 60; return (h ? `${h}:${String(m).padStart(2, "0")}` : `${m}`) + `:${String(q).padStart(2, "0")}`; };
+
 /** The athlete state the lab shows and the coach explains. Pure: data in, numbers out. */
 export function athleteState({ profile, activities, wellness }, today = ymd(Date.now())) {
   const t0 = Date.parse(today);
@@ -151,10 +153,17 @@ export function athleteState({ profile, activities, wellness }, today = ymd(Date
   const anchors = (p?.prs ?? []).map((r) => ({ ...r, distM: DIST[r.dist], timeS: hms(r.time) }))
     .map((r) => ({ ...r, vdot: vdot(r.distM, r.timeS) }))
     .filter((r) => r.vdot && (!r.date || Date.parse(r.date) > t0 - 365 * DAY));
+  // no PR typed (or an older one): the strongest whole Garmin run of 5 km to a half in the last 12 months, a floor
+  // (a training run is rarely all-out, so it can only under-rate the runner)
+  const fromWatch = since(365).filter((r) => r.distM >= 5000 && r.distM <= 21500 && r.durS > 0)
+    .map((r) => ({ dist: "garmin", km: Math.round(r.distM / 100) / 10, distM: r.distM, timeS: r.durS, time: hmsOut(r.durS), date: r.date, vdot: vdot(r.distM, r.durS) }))
+    .filter((r) => r.vdot).sort((a, b) => b.vdot - a.vdot)[0];
+  if (fromWatch) anchors.push(fromWatch);
   const best = anchors.sort((a, b) => b.vdot - a.vdot)[0] ?? null;
 
-  // critical speed from the fastest runs of 2–25 min (whole activities: a rough floor until we read the FIT laps)
-  const cs = criticalSpeed(since(56).map((r) => ({ distM: r.distM, timeS: r.movingS ?? r.durS })));
+  // critical speed from the runs of 2–25 min only (whole activities: a rough floor until we read the FIT laps);
+  // long runs alone would fit a slow line and drag the marathon range down
+  const cs = criticalSpeed(since(56).map((r) => ({ distM: r.distM, timeS: r.movingS ?? r.durS })).filter((e) => e.timeS >= 120 && e.timeS <= 1500));
 
   // load: Banister TRIMP when there is HR and the profile has max/rest HR, else minutes × 1 (labelled)
   const hrOk = p?.hrMax && p?.hrRest;
@@ -169,7 +178,7 @@ export function athleteState({ profile, activities, wellness }, today = ymd(Date
   const rhrToday = wellness?.[today]?.rhr ?? wellness?.[days.at(-1)]?.rhr ?? null;
   const rhrMean = rhrs.length ? rhrs.reduce((a, b) => a + b, 0) / rhrs.length : null;
 
-  const prediction = marathonEnsemble({ best: best && best.distM < MARATHON ? best : null, cs: cs?.cs > 2 && cs.cs < 7 ? cs.cs : null, weeklyKm: meanWeeklyKm || null, trainingPaceS });
+  const prediction = marathonEnsemble({ best: best && best.distM < MARATHON ? best : null, cs: null /* whole easy runs fit a jogging speed, not a critical one: back in once the FIT laps give real efforts */, weeklyKm: meanWeeklyKm || null, trainingPaceS });
   const goalS = hms(p?.goal);
   let goalVdot = null;
   if (goalS) { let lo = 20, hi = 85; for (let i = 0; i < 60; i++) { const m = (lo + hi) / 2; if (raceTime(m, MARATHON) > goalS) lo = m; else hi = m; } goalVdot = (lo + hi) / 2; }
@@ -179,7 +188,7 @@ export function athleteState({ profile, activities, wellness }, today = ymd(Date
     today,
     race: raceDate ? { ...p.race, weeks: Math.round(((Date.parse(raceDate) - t0) / DAY / 7) * 10) / 10 } : null,
     volume: { weeklyKm: weeklyKm.map((x) => Math.round(x * 10) / 10), meanWeeklyKm: Math.round(meanWeeklyKm * 10) / 10, trainingPaceS, runs8w: last8.length, longest30Km: Math.round(longest30 * 10) / 10 },
-    fitness: best ? { anchor: { dist: best.dist, time: best.time, date: best.date }, vdot: Math.round(best.vdot * 10) / 10, paces: trainingPaces(best.vdot) } : null,
+    fitness: best ? { anchor: { dist: best.dist, time: best.time, date: best.date, km: best.km ?? null }, source: best.dist === "garmin" ? "garmin" : "pr", vdot: Math.round(best.vdot * 10) / 10, paces: trainingPaces(best.vdot) } : null,
     goal: goalS ? { time: p.goal, vdot: Math.round(goalVdot * 10) / 10, paceS: goalS / (MARATHON / 1000), gapVdot: best ? Math.round((goalVdot - best.vdot) * 10) / 10 : null } : null,
     prediction,
     criticalSpeed: cs,
