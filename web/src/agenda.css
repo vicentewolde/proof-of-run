@@ -1,39 +1,39 @@
 /* app nav: links (passport, ranking) look like the buttons */
-.app-nav a { flex: none; font: 600 .82rem var(--body); color: var(--muted); background: var(--card); border: 1px solid var(--line); border-radius: 2px; padding: 8px 12px; white-space: nowrap; text-decoration: none; }
-.app-nav a:hover { color: var(--ink); border-color: color-mix(in srgb, var(--accent) 50%, var(--line)); }
-.app-nav .nav-pass { color: var(--accent); }
+.app-nav a { flex: none; font: 600 .82rem var(--body); color: var(--muted); background: var(--card); border: 1px solid var(--line); border-radius: var(--r); padding: 8px 12px; white-space: nowrap; text-decoration: none; }
+.app-nav a:hover { color: var(--ink); border-color: var(--line); }
+.app-nav .nav-pass { color: var(--ink); }
 
 /* profile: name and avatar open the passport */
 .pf-who { display: flex; gap: 12px; align-items: center; color: inherit; text-decoration: none; min-width: 0; }
 .pf-who > span:last-child { display: grid; min-width: 0; }
-.pf-who:hover .pf-name { color: var(--accent); }
-.pf-avatar { flex: none; width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); font: italic 400 1.6rem/1 var(--display); }
+.pf-who:hover .pf-name { color: var(--ink); }
+.pf-avatar { flex: none; width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; background: var(--raised); color: var(--ink); border: 1px solid var(--line); font: 400 1.6rem/1 var(--display); }
 
 /* "Próximo": the next three things due, at the top of the home */
 .next-strip { display: flex; gap: 8px; align-items: stretch; overflow-x: auto; scrollbar-width: none; margin: 0 0 12px; padding-bottom: 2px; }
 .next-strip::-webkit-scrollbar { display: none; }
 .next-strip > .label { align-self: center; flex: none; }
-.ns-item { flex: none; max-width: 240px; display: grid; gap: 2px; padding: 8px 12px; background: var(--paper); border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 2px; color: var(--ink); text-decoration: none; }
+.ns-item { flex: none; max-width: 240px; display: grid; gap: 2px; padding: 8px 12px; background: var(--paper); border: 1px solid var(--line); border-left: 1px solid var(--line); border-radius: var(--r); color: var(--ink); text-decoration: none; }
 .ns-item b { font-size: .8rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ns-item span { font-size: .72rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ns-item.is-urgent { border-left-color: var(--warn); }
-.ns-all { flex: none; align-self: center; font-size: .78rem; color: var(--accent); white-space: nowrap; }
+.ns-all { flex: none; align-self: center; font-size: .78rem; color: var(--ink); white-space: nowrap; }
 
 /* "Mi agenda" */
 .agenda { margin-top: 26px; }
 .ag-lead { margin: -6px 0 12px; }
 .ag-list { display: grid; gap: 8px; }
-.ag-item { display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; gap: 12px; align-items: start; background: var(--paper); border: 1px solid var(--line); border-radius: 2px; padding: 12px 14px; }
+.ag-item { display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; gap: 12px; align-items: start; background: var(--paper); border: 1px solid var(--line); border-radius: var(--r); padding: 12px 14px; }
 .ag-item.is-urgent { border-color: color-mix(in srgb, var(--warn) 60%, var(--line)); }
 .ag-when { display: grid; text-align: center; border-right: 1px solid var(--line); padding-right: 10px; }
-.ag-when b { font: italic 400 1.15rem/1.05 var(--display); text-transform: uppercase; }
-.ag-when span { font-size: .62rem; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+.ag-when b { font: 400 1.15rem/1.05 var(--display); }
+.ag-when span { font-size: .62rem; color: var(--muted); letter-spacing: 0; }
 .ag-main { display: grid; gap: 3px; min-width: 0; }
-.ag-kind { font-size: .62rem; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); font-weight: 700; }
+.ag-kind { font-size: .62rem; letter-spacing: 0; color: var(--muted); font-weight: 700; }
 .ag-title { color: var(--ink); font-weight: 700; text-decoration: none; overflow-wrap: anywhere; }
-.ag-title:hover { color: var(--accent); }
+.ag-title:hover { color: var(--ink); }
 .ag-sub { font-size: .78rem; color: var(--muted); overflow-wrap: anywhere; }
-.ag-next { font-size: .8rem; color: var(--accent); }
+.ag-next { font-size: .8rem; color: var(--ink); }
 .ag-item.is-urgent .ag-next { color: var(--warn); }
 .ag-acts { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
 .ag-past { margin-top: 6px; }

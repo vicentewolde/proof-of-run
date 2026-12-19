@@ -46,7 +46,7 @@ export function rankTable(data) {
       <span class="rk-who"><span class="rk-name"><b class="mono">${esc(r.runner)}</b>${r.me ? `<span class="rk-you">${esc(rt.you)}</span>` : ""}</span><i class="rk-bar" style="width:${Math.max(2, (100 * r.km_m) / max)}%"></i></span>
       <span class="rk-km"><b>${km(r.km_m)}</b><small>km</small></span>
       <span class="rk-met" title="${esc(rt.met)}">${r.met}<small>${esc(rt.met)}</small></span>
-      <span class="rk-streak" title="${esc(rt.streak)}">${r.streak ? `🔥${r.streak}` : "–"}<small>${esc(rt.streak)}</small></span>
+      <span class="rk-streak" title="${esc(rt.streak)}">${r.streak ? r.streak : "–"}<small>${esc(rt.streak)}</small></span>
     </li>`).join("")}</ol>`;
 }
 
@@ -59,7 +59,7 @@ export function setupBoardRanking({ recentEl, rankEl }) {
     try {
       const data = await fetchRanking({ period, limit: 10 });
       rankEl.querySelector(".rk-body").innerHTML = `${rankTable(data)}
-        <div class="rk-foot"><p class="rk-note">🔒 ${esc(rt.note)}</p><span class="row"><a class="btn sm dark" href="/r">${esc(rt.full)}</a></span></div>`;
+        <div class="rk-foot"><p class="rk-note">${esc(rt.note)}</p><span class="row"><a class="btn sm dark" href="/r">${esc(rt.full)}</a></span></div>`;
     } catch { rankEl.querySelector(".rk-body").innerHTML = `<p class="hint">${esc(rt.error)}</p>`; }
   }
   rankEl.addEventListener("click", (e) => { const b = e.target.closest("button[data-period]"); if (b && b.dataset.period !== period) { period = b.dataset.period; draw(); } });

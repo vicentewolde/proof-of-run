@@ -22,7 +22,7 @@ let me = null;
 
 async function draw() {
   $("main").innerHTML = `<section class="sh-hero"><div class="kicker">${esc(P.kicker)}</div><h1>${esc(P.title)}</h1><p class="rk-sub" id="rkSub">${esc(P.sub(rt[period]))}</p></section>
-    <div class="rk-privacy"><b>🔒 ${esc(rt.note)}</b><p>${esc(rt.noteMore)}</p></div>
+    <div class="rk-privacy"><b>${esc(rt.note)}</b><p>${esc(rt.noteMore)}</p></div>
     <div>${periodTabs(period)}<div id="rkBody"><div class="skeleton rk-skel"></div></div></div>
     <section class="sh-cta"><div class="sh-cta-btns"><a class="btn primary" href="/">${esc(P.app)}</a>${event ? `<a class="btn dark" href="/r">${esc(P.all)}</a>` : ""}<a class="btn dark" href="/b/new">${esc(P.brands)}</a></div></section>`;
   try {

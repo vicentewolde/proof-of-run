@@ -84,7 +84,7 @@ function aiBlock(strava) {
       </div>
     </div>
     <input id="coachNote" maxlength="200" autocomplete="off" placeholder="${esc(t("Optional: a word for the coach (e.g. coming back from an injury)"))}" aria-label="${esc(t("Note for the AI coach"))}">
-    <button type="button" class="btn dark sm coach-ai-btn" id="coachAiBtn" data-ai="1">✦ ${t("Ask the AI coach for a plan")}</button>
+    <button type="button" class="btn dark sm coach-ai-btn" id="coachAiBtn" data-ai="1">${t("Ask the AI coach for a plan")}</button>
     <p class="coach-privacy">${t("Claude plans from your note and goal alone: it never gets your Strava data.")}</p>
     <div id="coachPlan" aria-live="polite"></div>
   </div>`;
@@ -139,13 +139,13 @@ async function ask() {
     out.innerHTML = `<div class="plan">
       <p class="coach-read">${esc(plan.read)}</p>
       ${g ? `<p class="plan-why">${esc(plan.why)}</p>` : `<div class="plan-pick"><button type="button" class="coach-opt on" data-coach="${o.key}">
-        <span class="label">✦ ${t("AI coach pick")} · ${esc(o.title.split(":")[0])}</span><b>${km(o.km * 1000)}<small>km</small></b><span>${t("{d} days · {s} USDC", { d: o.days, s: o.stakeUsdc })} · ${t("tap to use")}</span></button>
+        <span class="label">${t("AI coach pick")} · ${esc(o.title.split(":")[0])}</span><b>${km(o.km * 1000)}<small>km</small></b><span>${t("{d} days · {s} USDC", { d: o.days, s: o.stakeUsdc })} · ${t("tap to use")}</span></button>
         <p class="plan-why">${esc(plan.why)}</p></div>`}
       ${calendar(plan.days, plan.start ?? start)}
       ${plan.tips.length ? `<ul class="plan-tips">${plan.tips.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
       <p class="coach-privacy">${t("Plan by Claude (Anthropic). A guide, not medical advice: listen to your body.")}</p>
     </div>`;
-    btn.innerHTML = `✦ ${t("Ask again")}`;
+    btn.innerHTML = t("Ask again");
   } catch (e) {
     out.innerHTML = `<p class="coach-caution">${esc(t(e.message))}</p>`;
   } finally { btn.disabled = false; }

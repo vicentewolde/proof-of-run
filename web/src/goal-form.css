@@ -3,8 +3,8 @@
 .seg.three span { padding: 10px 4px; line-height: 1.25; display: flex; align-items: center; justify-content: center; height: 100%; }
 @media (max-width: 480px) { .seg.three span { font-size: .74rem; letter-spacing: -.02em; } }
 .gf-time { display: inline-flex; align-items: center; gap: 8px; }
-.gf-time input { width: 104px; padding: 8px 12px; border-radius: 2px; font: 600 .95rem var(--mono, monospace); }
-.gf-pace { font-family: var(--mono, monospace); font-size: .82rem; color: var(--accent); }
-.gf-clock { border-left: 2px solid var(--accent); padding: 6px 0 6px 10px; color: var(--ink); }
+.gf-time input { width: 104px; padding: 8px 12px; border-radius: var(--r); font: 600 .95rem var(--mono, monospace); }
+.gf-pace { font-family: var(--mono, monospace); font-size: .82rem; color: var(--ink); }
+.gf-clock { border-left: 1px solid var(--line); padding: 6px 0 6px 10px; color: var(--ink); }
 .summary .gf-raised { display: block; margin-top: 6px; }
-.ch .kind { display: inline-block; margin-top: 6px; padding: 2px 8px; border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent); border-radius: 2px; color: var(--accent); font-size: .72rem; font-weight: 600; letter-spacing: .03em; }
+.ch .kind { display: inline-block; margin-top: 6px; padding: 2px 8px; border: 1px solid var(--line); border-radius: var(--r-sm); color: var(--ink); font-size: .72rem; font-weight: 600; letter-spacing: .03em; }

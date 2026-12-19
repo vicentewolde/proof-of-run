@@ -1,53 +1,54 @@
 /* The Club tab (club.js): the club's week on top, then every runner as a row with a progress lane and a status chip. */
 .club-sec { margin-top: 14px; }
 .cl, .cl-empty { display: grid; gap: 16px; }
-.cl-empty { background: radial-gradient(120% 70% at 50% 0%, rgb(57 255 20 / .14), transparent 62%), var(--paper); border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--line));
-  border-radius: 22px; padding: 26px 22px; text-align: center; justify-items: center; box-shadow: var(--glow); }
+.cl-empty { background: var(--paper); border: 1px solid var(--line);
+  border-radius: 22px; padding: 26px 22px; text-align: center; justify-items: center; }
 .cl-empty h2 { font-size: 2.2rem; max-width: 18ch; text-wrap: balance; margin: 0; }
 .cl-empty p { color: var(--muted); max-width: 46ch; margin: 0; }
-.cl-kicker { font: 700 .72rem var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--accent); }
+.cl-kicker { font: 700 .72rem var(--mono); letter-spacing: 0; color: var(--ink); }
 .cl-new { display: flex; gap: 8px; width: min(440px, 100%); flex-wrap: wrap; }
 .cl-new input { flex: 1 1 200px; min-width: 0; background: var(--card); border: 1px solid var(--line); border-radius: 12px; color: var(--ink); padding: 12px 14px; font: 500 1rem var(--body); }
 .cl-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-.cl-head h2 { font: italic 400 2.6rem/.95 var(--display); text-transform: uppercase; margin: 4px 0 0; letter-spacing: .02em; }
+.cl-head h2 { font: 400 2.6rem/.95 var(--display); margin: 4px 0 0; letter-spacing: .02em; }
 .cl-sub { color: var(--muted); margin: 4px 0 0; }
 .cl-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 0; }
 .cl-stats div { background: var(--paper); border: 1px solid var(--line); border-radius: 16px; padding: 14px 14px 12px; min-width: 0; }
-.cl-stats dt { font: 700 .66rem var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
-.cl-stats dd { margin: 6px 0 0; font: italic 400 2.3rem/1 var(--display); color: var(--ink); }
-.cl-stats div:first-child dd { color: var(--accent); text-shadow: 0 0 20px rgb(57 255 20 / .35); }
+.cl-stats dt { font: 700 .66rem var(--mono); letter-spacing: 0; color: var(--muted); }
+.cl-stats dd { margin: 6px 0 0; font: 400 2.3rem/1 var(--display); color: var(--ink); }
+.cl-stats div:first-child dd { color: var(--ink); }
 .cl-stats dd small { font-size: .9rem; color: var(--muted); margin-left: 3px; }
 .cl-block { background: var(--paper); border: 1px solid var(--line); border-radius: 18px; padding: 16px 16px 8px; display: grid; gap: 6px; }
 .cl-bh { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding-bottom: 4px; }
-.cl-bh h3 { font: italic 400 1.6rem/1 var(--display); text-transform: uppercase; margin: 0; }
+.cl-bh h3 { font: 400 1.6rem/1 var(--display); margin: 0; }
 .cl-list { list-style: none; margin: 0; padding: 0; }
 .cl-row { display: grid; grid-template-columns: 22px 40px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 12px 0; border-top: 1px solid var(--line); }
 .cl-row:first-child { border-top: 0; }
-.cl-pos { font: italic 400 1.3rem var(--display); color: var(--muted); text-align: center; }
-.cl-av { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; font: 700 1.05rem var(--body); color: var(--accent-ink); background: linear-gradient(135deg, var(--accent), var(--volt)); }
+.cl-pos { font: 400 1.3rem var(--display); color: var(--muted); text-align: center; }
+.cl-av { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; font: 700 1.05rem var(--body); color: var(--ink); background: var(--raised); border: 1px solid var(--line); }
 .cl-who { min-width: 0; display: grid; gap: 6px; }
 .cl-name { font-weight: 600; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0; }
-.cl-badge { font: 700 .6rem var(--mono); letter-spacing: .08em; text-transform: uppercase; padding: 2px 7px; border-radius: 99px; background: var(--card); border: 1px solid var(--line); color: var(--muted); }
-.cl-badge.me { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
+.cl-badge { font: 700 .6rem var(--mono); letter-spacing: 0; padding: 2px 7px; border-radius: 99px; background: var(--card); border: 1px solid var(--line); color: var(--muted); }
+.cl-badge.me { color: var(--ink); border-color: var(--line); }
 .cl-edit { background: none; border: 0; color: var(--muted); cursor: pointer; padding: 0 2px; font-size: .9rem; }
 .cl-goal { display: flex; align-items: center; gap: 10px; font: 600 .82rem var(--body); color: var(--muted); }
 .cl-goal.none { font-weight: 500; }
 .cl-lane { flex: 1 1 auto; height: 8px; border-radius: 99px; background: var(--track); overflow: hidden; min-width: 60px; }
-.cl-lane i { display: block; height: 100%; border-radius: 99px; background: var(--accent); box-shadow: 0 0 10px rgb(57 255 20 / .5); }
+.cl-lane i { display: block; height: 100%; border-radius: 99px; background: var(--muted); }
+.cl-row.is-me .cl-lane i, .cl-lane.is-me i { background: var(--accent); }
 .cl-side { display: grid; justify-items: end; gap: 6px; }
-.cl-chip { font: 700 .66rem var(--mono); letter-spacing: .06em; text-transform: uppercase; padding: 4px 9px; border-radius: 99px; white-space: nowrap; }
-.cl-chip.ok { background: var(--accent); color: var(--accent-ink); }
-.cl-chip.go { color: var(--accent); background: var(--accent-soft); }
+.cl-chip { font: 700 .66rem var(--mono); letter-spacing: 0; padding: 4px 9px; border-radius: 99px; white-space: nowrap; }
+.cl-chip.ok { background: color-mix(in srgb, var(--ok) 16%, transparent); color: var(--ok); }
+.cl-chip.go { color: var(--ink); background: var(--raised); }
 .cl-chip.warn { color: var(--warn); background: color-mix(in srgb, var(--warn) 14%, transparent); }
 .cl-chip.idle { color: var(--muted); background: var(--card); }
 .cl-meta { font: 600 .8rem var(--body); color: var(--muted); white-space: nowrap; }
 .cl-race { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); text-decoration: none; color: var(--ink); }
 .cl-bh + .cl-race { border-top: 0; }
-.cl-date { display: grid; justify-items: center; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 6px 0; font: 700 .7rem var(--mono); text-transform: uppercase; color: var(--muted); }
-.cl-date b { font: italic 400 1.6rem/1 var(--display); color: var(--ink); }
+.cl-date { display: grid; justify-items: center; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 6px 0; font: 700 .7rem var(--mono); color: var(--muted); }
+.cl-date b { font: 400 1.6rem/1 var(--display); color: var(--ink); }
 .cl-race-t { display: grid; gap: 2px; min-width: 0; }
 .cl-race-t span { color: var(--muted); font-size: .88rem; }
-.cl-go { color: var(--accent); font-size: 1.2rem; }
+.cl-go { color: var(--ink); font-size: 1.2rem; }
 .cl-nick { display: flex; gap: 6px; }
 .cl-nick input { min-width: 0; width: 160px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; color: var(--ink); padding: 6px 10px; font: 500 .95rem var(--body); }
 @media (min-width: 701px) {
@@ -65,10 +66,10 @@
 .cl-rmedal { width: 44px; flex: none; }
 .cl-rws { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .cl-rw { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 10px 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); }
-.cl-rw-n { width: 40px; height: 40px; border-radius: 99px; display: grid; place-items: center; font: italic 400 1.4rem/1 var(--display); background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); }
+.cl-rw-n { width: 40px; height: 40px; border-radius: 99px; display: grid; place-items: center; font: 400 1.4rem/1 var(--display); background: var(--line); color: var(--ink); }
 .cl-rw div { display: grid; gap: 4px; min-width: 0; }
 .cl-rw div > span { color: var(--muted); font-size: .85rem; }
-.cl-rw.got { border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); }
+.cl-rw.got { border-color: var(--line); }
 .cl-rwform { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
 .cl-rwform input { background: var(--bg); color: var(--ink); border: 1px solid var(--line); border-radius: 10px; padding: 9px 10px; font: inherit; min-width: 0; }
 .cl-rwform input[type=number] { width: 64px; }

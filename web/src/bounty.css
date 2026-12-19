@@ -1,7 +1,7 @@
 /* Brand bounties: the page /b/<id> and /b/new, and the bounty card in the app. Builds on style.css and share.css. */
-.bn-logo { display: inline-grid; place-items: center; width: 64px; height: 64px; flex: none; border-radius: 2px; background: var(--ink); color: var(--bg);
-  font: italic 400 1.7rem/1 var(--display); letter-spacing: .02em; text-transform: uppercase; box-shadow: 0 0 0 3px var(--bg), 0 0 0 4px color-mix(in srgb, var(--volt) 60%, transparent); overflow: hidden; }
-.bn-logo.sm { width: 40px; height: 40px; font-size: 1.05rem; box-shadow: 0 0 0 2px var(--paper), 0 0 0 3px color-mix(in srgb, var(--volt) 50%, transparent); }
+.bn-logo { display: inline-grid; place-items: center; width: 64px; height: 64px; flex: none; border-radius: var(--r); background: var(--ink); color: var(--bg);
+  font: 400 1.7rem/1 var(--display); letter-spacing: .02em; overflow: hidden; }
+.bn-logo.sm { width: 40px; height: 40px; font-size: 1.05rem; }
 .bn-logo.lg { width: 88px; height: 88px; font-size: 2.3rem; }
 /* the brand's own logo and accent colour (brand-logo.js): an uploaded image sits on white, letters on the accent */
 .bn-logo.has-img { background: #fff; }
@@ -9,53 +9,53 @@
 .bn-logo[style*="--brand"] { box-shadow: 0 0 0 3px var(--bg), 0 0 0 4px var(--brand); }
 .bn-logo[style*="--brand"]:not(.has-img) { background: var(--brand); color: #fff; text-shadow: 0 1px 2px rgb(0 0 0 / .35); }
 .bn-brandname[style*="--brand"] { color: var(--brand); }
-.bn-card { display: grid; gap: 8px; background: var(--paper); border: 1px solid var(--line); border-radius: 2px; padding: 14px 16px; color: var(--ink); text-decoration: none; box-shadow: var(--shadow); }
+.bn-card { display: grid; gap: 8px; background: var(--paper); border: 1px solid var(--line); border-radius: var(--r-card); padding: 14px 16px; color: var(--ink); text-decoration: none; box-shadow: var(--shadow); }
 .bn-card:hover { border-color: color-mix(in srgb, var(--brand, var(--accent)) 60%, var(--line)); }
-.bn-card .bn-head b { display: block; font: italic 400 1.4rem/1 var(--display); text-transform: uppercase; }
-.bn-card .bn-amt { font: italic 400 2rem/1 var(--display); color: var(--accent); }
+.bn-card .bn-head b { display: block; font: 400 1.4rem/1 var(--display); }
+.bn-card .bn-amt { font: 400 2rem/1 var(--display); color: var(--ink); }
 .bn-card .bn-amt small { font-size: .5em; color: var(--muted); }
 .bn-card .hint { margin: 0; }
 .bn-join { min-width: 0; }
 .bn-join .btn { white-space: normal; max-width: 100%; text-align: center; }
 .bn-form input[type="color"] { height: 46px; padding: 4px; cursor: pointer; }
 .bn-form input[type="file"] { font-size: .76rem; }
-.bn-mode { display: inline-block; font: 700 .64rem var(--body); text-transform: uppercase; letter-spacing: .07em; padding: 3px 7px; border-radius: 2px; background: var(--soft); color: var(--ink); }
+.bn-mode { display: inline-block; font: 700 .64rem var(--body); letter-spacing: 0; padding: 3px 7px; border-radius: var(--r-sm); background: var(--soft); color: var(--ink); }
 .bn-head { display: flex; gap: 12px; align-items: center; min-width: 0; }
 .bn-ch .head .sub b { color: var(--ink); }
 
 .bn-brandline { display: flex; align-items: center; gap: 14px; }
 .bn-brandline .kicker { margin: 0 0 4px; }
-.bn-brandname { font: italic 400 clamp(1.6rem, 5vw, 2.2rem)/1 var(--display); text-transform: uppercase; letter-spacing: .03em; color: var(--ink); }
+.bn-brandname { font: 400 clamp(1.6rem, 5vw, 2.2rem)/1 var(--display); letter-spacing: .03em; color: var(--ink); }
 .bn-offer { font-size: clamp(3.2rem, 13vw, 6.6rem); line-height: .88; padding-right: .08em; }
 .bn-offer small { font-size: .42em; -webkit-text-fill-color: var(--accent); }
-.bn-rules { font-size: .92rem; color: var(--ink); white-space: pre-line; border-left: 2px solid var(--accent); padding: 2px 0 2px 12px; overflow-wrap: anywhere; }
+.bn-rules { font-size: .92rem; color: var(--ink); white-space: pre-line; border-left: 1px solid var(--line); padding: 2px 0 2px 12px; overflow-wrap: anywhere; }
 
 .bn-slots { display: grid; gap: 8px; }
 .bn-dots { display: grid; grid-template-columns: repeat(auto-fill, minmax(18px, 1fr)); gap: 5px; }
-.bn-dots i { height: 18px; border-radius: 2px; border: 1px solid var(--line); background: var(--soft); }
-.bn-dots i.on { background: var(--accent); border-color: var(--accent); box-shadow: 0 0 10px -3px rgb(57 255 20 / .7); }
+.bn-dots i { height: 18px; border-radius: var(--r); border: 1px solid var(--line); background: var(--soft); }
+.bn-dots i.on { background: var(--accent); border-color: var(--accent); }
 .bn-slots-n { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
-.bn-slots-n b { font: italic 400 2.2rem/1 var(--display); color: var(--accent); }
+.bn-slots-n b { font: 400 2.2rem/1 var(--display); color: var(--ink); }
 
 .bn-fin { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
-.bn-fin li { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; gap: 10px; align-items: center; background: var(--soft); border: 1px solid var(--line); border-radius: 2px; padding: 8px 10px; font-size: .85rem; }
-.bn-fin li.is-paid { border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); }
-.bn-fin li.is-me { box-shadow: var(--glow); }
-.bn-fin .n { font: italic 400 1.4rem/1 var(--display); color: var(--accent); text-align: center; }
+.bn-fin li { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; gap: 10px; align-items: center; background: var(--soft); border: 1px solid var(--line); border-radius: var(--r); padding: 8px 10px; font-size: .85rem; }
+.bn-fin li.is-paid { border-color: var(--line); }
+.bn-fin li.is-me { }
+.bn-fin .n { font: 400 1.4rem/1 var(--display); color: var(--ink); text-align: center; }
 .bn-fin li:not(.is-paid) .n { color: var(--muted); }
 .bn-fin a { color: var(--ink); text-decoration: none; font-weight: 700; }
 .bn-fin .when { color: var(--muted); font-size: .76rem; display: block; font-weight: 400; }
-.bn-fin .amt { font: 700 .76rem var(--mono); color: var(--accent); white-space: nowrap; }
+.bn-fin .amt { font: 700 .76rem var(--mono); color: var(--ink); white-space: nowrap; }
 .bn-fin li:not(.is-paid) .amt { color: var(--muted); }
 
 .bn-join { gap: 14px; }
-.bn-join .kicker { margin: 0; color: var(--accent); }
+.bn-join .kicker { margin: 0; color: var(--ink); }
 .bn-join h3 { color: var(--night-ink); }
 .bn-join p:not(.hint) { color: var(--night-muted); font-size: .92rem; }
-.bn-join .bn-big { color: var(--accent); font-weight: 700; font-size: 1.02rem; }
+.bn-join .bn-big { color: var(--ink); font-weight: 700; font-size: 1.02rem; }
 .bn-join .btn.primary { width: 100%; }
-.bn-settle { display: grid; gap: 6px; border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line)); background: var(--accent-soft); padding: 12px 14px; border-radius: 2px; }
-.bn-settle .label { color: var(--accent); }
+.bn-settle { display: grid; gap: 6px; border: 1px solid var(--line); background: var(--raised); padding: 12px 14px; border-radius: var(--r); }
+.bn-settle .label { color: var(--ink); }
 .bn-settle p { font-size: .9rem; overflow-wrap: anywhere; }
 .bn-settle a { color: var(--ink); }
 .bn-links { display: flex; gap: 14px; flex-wrap: wrap; font-size: .82rem; }
@@ -63,9 +63,9 @@
 
 /* the create form */
 .bn-new { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, .85fr); gap: 22px; align-items: start; }
-.bn-form { background: var(--card); border: 1px solid var(--line); border-radius: 2px; padding: 22px; }
-.bn-form textarea { font: 500 .95rem var(--body); color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 2px; padding: 11px 12px; width: 100%; resize: vertical; }
-.bn-form textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }
+.bn-form { background: var(--card); border: 1px solid var(--line); border-radius: var(--r-card); padding: 22px; }
+.bn-form textarea { font: 500 .95rem var(--body); color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: var(--r); padding: 11px 12px; width: 100%; resize: vertical; }
+.bn-form textarea:focus { outline: none; border-color: var(--accent); }
 .bn-row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .bn-row3 { display: grid; grid-template-columns: 2fr 1fr; gap: 12px; }
 .bn-preview { position: sticky; top: 76px; display: grid; gap: 12px; }
@@ -82,5 +82,5 @@
   .bn-logo.lg { width: 64px; height: 64px; font-size: 1.7rem; }
   .bn-form { padding: 16px; }
 }
-.bn-preview .bn-offer { font: italic 400 clamp(2.8rem, 7vw, 3.8rem)/.9 var(--display); color: var(--accent); text-transform: uppercase; }
+.bn-preview .bn-offer { font: 400 clamp(2.8rem, 7vw, 3.8rem)/.9 var(--display); color: var(--ink); }
 .bn-preview .bn-offer small { font-size: .42em; }
