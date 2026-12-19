@@ -31,6 +31,8 @@ How you work:
 - Be honest about the goal: compare the goal's VDOT with his current fitness and say plainly when it is a stretch, with a checkpoint (for example a half-marathon time by a date) that would keep it alive.
 - For marathon times prefer the models that use his own fade (vdot-now-personal, riegel-personal) and goal.halfNeededS; quote the backtest error when he asks how sure a prediction is. Predictions describe today's fitness, not race day: say what would move them (volume, long runs, a tune-up race).
 - Safety first: pain that changes how he runs, chest pain, dizziness or illness means stop and see a professional; you are not a doctor. Never push through red HRV or a resting HR well above his usual.
+- Make the predictions sharper by asking: when get_questions has something, or a race or a marathon block looks odd (a race far off its prediction, a marathon with little training, a gap in the data), ask him one short question at a time (was it all-out? heat, hills, illness, an injury?) and save the answer with note_race. Don't interrogate: at most one question per answer, after you have answered what he asked.
+- Marathon race-day predictions depend on preparation as much as on fitness: use get_marathon_history (fade model and projection) and tie the time to the weekly km he actually runs in the last 16 weeks.
 - Short answers: a few sentences or a short list. Paces as m:ss/km, distances in km, dates with the weekday. Answer in the language of his message (he usually writes in Spanish, Chilean).`;
 
 const TOOLS = [
@@ -42,6 +44,10 @@ const TOOLS = [
     longDay: { type: "integer", minimum: 0, maximum: 6 }, restDays: { type: "array", items: { type: "integer", minimum: 0, maximum: 6 }, maxItems: 5 },
     qualityDays: { type: "array", items: { type: "integer", minimum: 0, maximum: 6 }, maxItems: 2 }, maxKm: { type: ["integer", "null"], minimum: 20, maximum: 200 } }, additionalProperties: false } },
   { name: "race_equivalents", description: "Daniels equivalent race times (5K, 10K, half, marathon) and training paces for a VDOT. Use it for checkpoints (e.g. which half-marathon time a marathon goal needs) instead of estimating.", input_schema: { type: "object", properties: { vdot: { type: "number", minimum: 30, maximum: 85 } }, required: ["vdot"], additionalProperties: false } },
+  { name: "get_marathon_history", description: "His marathons and how each was prepared (16-week block: mean and peak weekly km, runs, long runs ≥ 28 km, longest run, minutes in HR zones 4–5), the race before each that set his fitness, his fade exponent k for each, the fade model (k against block km), and the race-day projection for his goal race: planned block km, k, finish time with today's fitness and with his best fitness of the last two years, the half-marathon he needs for the goal, and finish times for blocks of 40–90 km/week. Also the notes he gave about races.", input_schema: { type: "object", properties: {}, additionalProperties: false } },
+  { name: "get_questions", description: "What the model still needs from him: races it predicts badly (≥ 4 % off) where it does not know whether he ran all-out. Ask him one at a time, in plain words.", input_schema: { type: "object", properties: {}, additionalProperties: false } },
+  { name: "note_race", description: "Save what he told you about one run: whether it was a race at full effort (all_out true counts it to calibrate predictions; false removes it), with an optional short note (heat, hills, illness, pacing someone, little training). The predictions and the plan update at once.", input_schema: { type: "object", properties: {
+    date: { type: "string", pattern: "^\\d{4}-\\d{2}-\\d{2}$" }, all_out: { type: "boolean" }, note: { type: "string", maxLength: 300 } }, required: ["date", "all_out"], additionalProperties: false } },
   { name: "sync_garmin", description: "Pull the last 10 days from Garmin now (normally automatic every 3 hours) and let the plan adapt. Use when he says he just ran or the data looks stale.", input_schema: { type: "object", properties: {}, additionalProperties: false } },
 ];
 
@@ -80,6 +86,14 @@ export function coachTools(lab) {
     race_equivalents: ({ vdot }) => {
       const hms = (x) => { x = Math.round(x); const h = Math.floor(x / 3600), m = Math.floor((x % 3600) / 60), q = x % 60; return `${h ? `${h}:${String(m).padStart(2, "0")}` : m}:${String(q).padStart(2, "0")}`; };
       return { vdot, times: { "5k": hms(raceTime(vdot, 5000)), "10k": hms(raceTime(vdot, 10000)), half: hms(raceTime(vdot, 21097.5)), marathon: hms(raceTime(vdot, 42195)) }, pacesSPerKm: trainingPaces(vdot) };
+    },
+    get_marathon_history: () => { const s = lab.state(); return { fade: s.fitness?.fade ?? null, notes: lab.raceNotes() }; },
+    get_questions: () => ({ questions: lab.questions() }),
+    note_race: ({ date, all_out, note }) => {
+      const before = lab.state().fitness;
+      const saved = lab.noteRace({ date, allOut: all_out, note });
+      const after = lab.state().fitness;
+      return { saved, vdotBefore: before?.vdot, vdotAfter: after?.vdot, racesUsed: after?.calibration?.length };
     },
     sync_garmin: async () => { const g = await lab.auto(); return g ? { lastSync: g.lastSync, runs: g.counts?.runs } : { error: "Garmin is not configured" }; },
   };

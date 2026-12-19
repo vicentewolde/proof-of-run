@@ -29,11 +29,12 @@ const fracAt = (t) => 0.8 + 0.1894393 * Math.exp(-0.012778 * t) + 0.2989558 * Ma
 const UPHILL_M = 6; // 1 m climbed ≈ 6 m flat for a whole run (climb cost minus part of the descent back)
 
 /** Effective VO2max of one steady run, or null when the run says little (too short, too easy, too hard, no HR). */
-export function hrVo2max({ distM, timeS, avgHr, elevGain = 0 }, hrRest, hrMax) {
+export function hrVo2max({ distM, timeS, avgHr, elevGain = 0, gapMs = null }, hrRest, hrMax) {
   if (!(distM > 0 && timeS >= 1200 && avgHr > 0 && hrRest > 0 && hrMax > hrRest)) return null;
   const f = (avgHr - hrRest) / (hrMax - hrRest);
   if (f < 0.55 || f > 0.92) return null; // very easy runs inflate it, near-max ones are not steady state
-  const v = (distM + UPHILL_M * (elevGain || 0)) / (timeS / 60);
+  // Garmin's grade-adjusted speed when it has it (per-second terrain), else 1 m climbed ≈ 6 m flat
+  const v = gapMs > 0 ? gapMs * 60 : (distM + UPHILL_M * (elevGain || 0)) / (timeS / 60);
   return 3.5 + (vo2At(v) - 3.5) / f;
 }
 
@@ -112,6 +113,42 @@ export function tandaPace(weeklyKm, trainingPaceS) {
  * best: { distM, timeS } a recent race or all-out effort; cs: critical speed (m/s);
  * weeklyKm and trainingPaceS: 8-week means. Returns the estimates and their range (seconds).
  */
+/**
+ * The training block before a race (default the 16 weeks before it): mean and peak weekly km, runs, long runs (≥ 28 km),
+ * the longest run, and minutes in heart-rate zones 4–5. Weekly km oldest → newest.
+ */
+export function trainingBlock(runs, raceDate, weeks = 16) {
+  const t = Date.parse(raceDate), D = 864e5;
+  const blk = runs.filter((r) => { const d = t - Date.parse(r.date); return d > 0 && d <= weeks * 7 * D; });
+  const weekly = Array.from({ length: weeks }, (_, i) => blk.filter((r) => { const d = (t - Date.parse(r.date)) / D; return d > (weeks - 1 - i) * 7 && d <= (weeks - i) * 7; })
+    .reduce((a, r) => a + r.distM / 1000, 0));
+  return {
+    meanKm: Math.round((weekly.reduce((a, x) => a + x, 0) / weeks) * 10) / 10, peakKm: Math.round(Math.max(0, ...weekly)),
+    runs: blk.length, longRuns: blk.filter((r) => r.distM >= 28000).length,
+    longestKm: Math.round(Math.max(0, ...blk.map((r) => r.distM / 1000)) * 10) / 10,
+    hardMin: Math.round(blk.reduce((a, r) => a + ((r.zones?.[3] ?? 0) + (r.zones?.[4] ?? 0)), 0) / 60),
+    weekly: weekly.map((x) => Math.round(x)),
+  };
+}
+
+/**
+ * His marathon fade as a function of preparation: points [{k, meanKm}] (k = Riegel exponent from his half-marathon
+ * equivalent on race day to the marathon he ran). Least squares k = a + b·km, with b kept in [−0.004, 0] (more volume
+ * never makes the fade worse) and a prior b = −0.002 when the points cannot tell (one marathon, or volumes too close).
+ * Returns kAt(km), clamped to 1.03–1.20 and to ±15 km of the volumes he has actually raced on.
+ */
+export function fadeModel(points) {
+  const ps = points.filter((p) => p.k > 0 && p.meanKm > 0);
+  if (!ps.length) return null;
+  const mk = ps.reduce((a, p) => a + p.meanKm, 0) / ps.length, kk = ps.reduce((a, p) => a + p.k, 0) / ps.length;
+  const sxx = ps.reduce((a, p) => a + (p.meanKm - mk) ** 2, 0), sxy = ps.reduce((a, p) => a + (p.meanKm - mk) * (p.k - kk), 0);
+  const fitted = ps.length >= 2 && sxx / ps.length >= 25; // spread of at least ±5 km
+  const b = fitted ? Math.min(0, Math.max(-0.004, sxy / sxx)) : -0.002;
+  const lo = Math.min(...ps.map((p) => p.meanKm)) - 15, hi = Math.max(...ps.map((p) => p.meanKm)) + 15;
+  const kAt = (km) => Math.round(Math.min(1.2, Math.max(1.03, kk + b * (Math.min(hi, Math.max(lo, km)) - mk))) * 1000) / 1000;
+  return { k: Math.round(kk * 1000) / 1000, slope: Math.round(b * 100000) / 100000, fitted, kAt, n: ps.length, range: [Math.round(lo), Math.round(hi)] };
+}
+
 /**
  * His marathon exponent: for each marathon he raced, the best shorter race (≥ 10 km) of the 12 months before it gives
  * k = ln(T_mar / T_short) / ln(D_mar / D_short). Median, clamped to 1.03–1.20; null without a marathon.

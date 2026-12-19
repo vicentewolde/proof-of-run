@@ -113,3 +113,48 @@ test("personal marathon exponent from his own marathon and the best half before 
   assert.ok(!e.estimates.some((x) => x.model === "tanda"), "his own marathons replace Tanda");
   assert.equal(Math.round(e.estimates.find((x) => x.model === "riegel-personal").s), Math.round(riegel(5095, 21097.5, 42195, k)));
 });
+
+test("routes: a lab key opens only the lab, for 30 days", async () => {
+  let t = NOW;
+  const r = labRoutes({ dataDir: mkdtempSync(join(tmpdir(), "lab-")), Bad, owners, owner: () => OWNER, key: () => null, now: () => t });
+  const { key, expires } = await r["POST /api/lab/key"]({ token: "ok", address: OWNER });
+  assert.equal(expires, NOW + 30 * 86400_000);
+  assert.ok((await r["POST /api/lab/status"]({ labKey: key, address: OWNER })).garmin);
+  await assert.rejects(r["POST /api/lab/status"]({ labKey: "guess", address: OWNER }), (e) => e.status === 401);
+  await assert.rejects(r["POST /api/lab/status"]({ labKey: key, address: "GOTHER" }), (e) => e.status === 401);
+  await assert.rejects(r["POST /api/lab/key"]({ labKey: key, address: OWNER }), (e) => e.status === 401, "a key cannot mint keys");
+  t += 31 * 86400_000;
+  await assert.rejects(r["POST /api/lab/status"]({ labKey: key, address: OWNER }), (e) => e.status === 401);
+});
+
+test("fade model: less preparation, more fade; block summary", async () => {
+  const { fadeModel, trainingBlock } = await import("./coach-models.mjs");
+  const fm = fadeModel([{ k: 1.099, meanKm: 69.6 }, { k: 1.14, meanKm: 49.6 }]);
+  assert.ok(fm.fitted && fm.slope < 0 && fm.slope > -0.004);
+  assert.ok(fm.kAt(90) < fm.kAt(70) && fm.kAt(70) < fm.kAt(50));
+  assert.equal(fm.kAt(200), fm.kAt(84.6), "no extrapolation beyond 15 km of what he raced on");
+  assert.equal(fadeModel([{ k: 1.1, meanKm: 60 }]).slope, -0.002, "one marathon: the prior slope");
+  const runs = [{ date: "2027-08-25", distM: 10000, zones: [0, 0, 0, 600, 60] }, { date: "2027-07-01", distM: 30000 }, { date: "2027-01-01", distM: 5000 }];
+  const b = trainingBlock(runs, "2027-08-29");
+  assert.equal(b.runs, 2); assert.equal(b.longRuns, 1); assert.equal(b.hardMin, 11); assert.equal(b.weekly.at(-1), 10);
+});
+
+test("routes: the coach's questions and his answers about races", async () => {
+  const raw = [];
+  for (let i = 1; i <= 400; i += 2) raw.push(garminRun(i, 10, 50, 150));
+  raw.push({ ...garminRun(100, 10, 42, 175), eventType: { typeKey: "race" } });
+  raw.push({ ...garminRun(200, 10, 47, 172), eventType: { typeKey: "race" } }); // a slow one: off its prediction
+  raw.push({ ...garminRun(300, 21.1, 93, 172), eventType: { typeKey: "race" } });
+  const dir = mkdtempSync(join(tmpdir(), "lab-"));
+  const { mkdirSync, writeFileSync } = await import("node:fs");
+  mkdirSync(join(dir, "lab"), { recursive: true });
+  writeFileSync(join(dir, "lab", "activities.json"), JSON.stringify(raw.map(normActivity).filter(Boolean)));
+  writeFileSync(join(dir, "lab", "profile.json"), JSON.stringify(cleanProfile({ race: { date: "2027-08-29" }, hrMax: 190, hrRest: 48 }, Bad)));
+  const r = labRoutes({ dataDir: dir, Bad, owners, owner: () => OWNER, key: () => null, now: () => NOW });
+  const me = { token: "ok", address: OWNER };
+  const q = (await r["POST /api/lab/questions"](me)).questions;
+  assert.ok(q.length >= 1 && q.every((x) => x.kind === "all-out" && Math.abs(x.errPct) >= 4));
+  const left = (await r["POST /api/lab/race-note"]({ ...me, id: q[0].id, allOut: false, note: "fui de paseo" })).questions;
+  assert.ok(!left.some((x) => x.id === q[0].id), "answered once, never asked again");
+  await assert.rejects(r["POST /api/lab/race-note"]({ ...me, id: "nope", allOut: true }), /unknown activity/);
+});

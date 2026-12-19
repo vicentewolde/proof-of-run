@@ -816,15 +816,24 @@ function streakBadge() {
 const STRAVA_KEY = "rop-strava";
 const stravaGet = () => { try { return JSON.parse(localStorage.getItem(STRAVA_KEY) ?? "null"); } catch { return null; } };
 const stravaSet = (v) => { try { v ? localStorage.setItem(STRAVA_KEY, JSON.stringify(v)) : localStorage.removeItem(STRAVA_KEY); } catch { /* private window */ } };
-async function stravaFetch(path) {
+// one refresh at a time: parallel calls share it (two refreshes at once can leave this browser with a stale token)
+let stravaRefreshing = null;
+function stravaRefresh(s) {
+  stravaRefreshing ??= api("/api/strava/refresh", { refresh_token: s.refresh_token })
+    .then((tok) => { const n = { ...stravaGet(), ...tok, athlete: s.athlete }; stravaSet(n); return n; })
+    .finally(() => { stravaRefreshing = null; });
+  return stravaRefreshing;
+}
+async function stravaFetch(path, retried = false) {
   let s = stravaGet();
   if (!s?.access_token) throw new Error(t("not connected to Strava"));
-  if (s.expires_at * 1000 < Date.now() + 60_000) {
-    const tok = await api("/api/strava/refresh", { refresh_token: s.refresh_token });
-    s = { ...s, ...tok, athlete: s.athlete }; stravaSet(s);
-  }
+  if (s.expires_at * 1000 < Date.now() + 60_000) s = await stravaRefresh(s);
   const r = await fetch(`https://www.strava.com/api/v3${path}`, { headers: { Authorization: `Bearer ${s.access_token}` } });
-  if (r.status === 401) { stravaSet(null); renderStrava(); throw new Error(t("Strava access ended. Connect Strava again.")); }
+  if (r.status === 401) {
+    // an access token can die early (another device signed in, a clock off): renew once before giving up
+    if (!retried) { try { await stravaRefresh(s); return stravaFetch(path, true); } catch { /* the refresh token is gone too */ } }
+    stravaSet(null); renderStrava(); throw new Error(t("Strava access ended. Connect Strava again."));
+  }
   if (r.status === 429) throw new Error(t("Strava's rate limit was hit. Try again in 15 minutes."));
   if (!r.ok) throw new Error(`Strava answered ${r.status}`);
   return r.json();

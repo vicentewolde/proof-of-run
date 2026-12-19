@@ -32,6 +32,17 @@ const ES = {
   "Paces (Daniels)": "Ritmos (Daniels)", "Easy": "Suave", "Marathon": "Maratón", "Threshold": "Umbral", "Interval": "Series", "Repetition": "Repeticiones",
   "from your {d} of {t}": "según tus {t} en {d}",
   "Race predictor": "Predicción de carreras",
+  "Your coach asks": "Tu coach pregunta",
+  "On {d} you ran {k} km in {t}; the model expected {p}. Was it a race at full effort?": "El {d} corriste {k} km en {t}; el modelo esperaba {p}. ¿Fue una carrera a fondo?",
+  "Yes, all-out": "Sí, a fondo", "No, not all-out": "No, no fue a fondo",
+  "Your marathons and how you prepared them": "Tus maratones y cómo los preparaste",
+  "km/wk (16 wk)": "km/sem (16 sem)", "long ≥28": "largas ≥28", "fade": "desgaste",
+  "The less you prepare, the more you fade: each 10 km/week less in the 16 weeks before adds about {x} to your marathon.": "Mientras menos preparas, más te desgastas: cada 10 km/semana menos en las 16 semanas previas te suma ~{x} al maratón.",
+  "Race day ({r})": "Día de carrera ({r})",
+  "With the plan ({k} km/week over the last 16 weeks): {a} with today's fitness, {b} with your fitness of {d}.": "Con el plan ({k} km/semana en las 16 semanas previas): {a} con tu nivel de hoy, {b} con tu nivel de {d}.",
+  "Goal {g}: you need to be able to run a {h} half marathon by then.": "Meta {g}: para entonces necesitas poder correr una media en {h}.",
+  "Finish time by training volume, with today's fitness:": "Tiempo final según volumen de entrenamiento, con tu nivel de hoy:",
+  "It updates with every run Garmin syncs.": "Se actualiza con cada corrida que sincroniza Garmin.",
   "today, from your fitness": "hoy, según tu estado actual",
   "Half": "Media", "Marathon (your fade)": "Maratón (con tu desgaste)",
   "From the heart rate and pace of {n} runs in the last 6 weeks, calibrated with {r} of your races.": "Sale del pulso y el ritmo de {n} corridas de las últimas 6 semanas, calibrado con {r} de tus carreras.",
@@ -102,13 +113,30 @@ export function labEntry(c) {
   wrap.innerHTML = `<div class="lab-head"><span class="label">${t("Training lab")}</span><span class="hint">${t("Your marathon coach on your own Garmin data. Only you see it.")}</span></div>
     <button type="button" class="btn primary" data-lab="open">${t("Open my lab")}</button><p class="hint">${t("One signature proves it is you (nothing is sent to the network).")}</p>`;
   box = wrap;
+  if (ctx.me() && labKey()) queueMicrotask(() => wrap.querySelector("[data-lab=open]")?.click());
   wrap.addEventListener("click", click);
   wrap.addEventListener("submit", (e) => { e.preventDefault(); const k = e.target.dataset.form; if (k === "prefs") savePrefs(e.target); else if (k === "chat") ask(e.target); else save(e.target); });
   wrap.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && e.target.name === "q") { e.preventDefault(); e.target.form.requestSubmit(); } });
   return wrap;
 }
 
-const call = (path, extra = {}) => ctx.asOwner((token) => ctx.api(path, { token, address: ctx.me(), ...extra }));
+// a 30-day lab key per device (one signature), so opening the lab does not ask Varial every time
+const keyName = () => `rop-lab-${ctx.me()}`;
+function labKey() {
+  try { const k = JSON.parse(localStorage.getItem(keyName()) ?? "null"); return k && k.expires > Date.now() + 60_000 ? k.key : null; } catch { return null; }
+}
+async function call(path, extra = {}) {
+  const address = ctx.me(), k = labKey();
+  if (k) {
+    try { return await ctx.api(path, { labKey: k, address, ...extra }); } catch (e) {
+      if (e.status !== 401) throw e;
+      try { localStorage.removeItem(keyName()); } catch { /* none */ }
+    }
+  }
+  const got = await ctx.asOwner((token) => ctx.api("/api/lab/key", { token, address }));
+  try { localStorage.setItem(keyName(), JSON.stringify({ key: got.key, expires: got.expires })); } catch { /* private mode: sign each time */ }
+  return ctx.api(path, { labKey: got.key, address, ...extra });
+}
 
 async function click(e) {
   const b = e.target.closest("[data-lab]");
@@ -117,6 +145,7 @@ async function click(e) {
   busy = true; b.disabled = true;
   try {
     if (what === "open") { st = await call("/api/lab/status"); await render(); }
+    if (what === "q-yes" || what === "q-no") { await call("/api/lab/race-note", { id: b.dataset.id, allOut: what === "q-yes" }); await render(); }
     if (what === "chat-reset") { await call("/api/lab/chat/reset"); showMsgs([]); }
     if (what === "sync") { b.textContent = t("Syncing…"); st.garmin = await call("/api/lab/sync", { days: 180 }); await render(); }
   } catch (err) {
@@ -274,6 +303,31 @@ function planView(o) {
     ${week}${season}<div class="lab-card"><span class="label">${t("Automatic adjustments")}</span>${log}</div>${prefs}`;
 }
 
+function questionsCard(s) {
+  const q = s.questions ?? [];
+  if (!q.length) return "";
+  const x = q[0];
+  return `<div class="lab-card lab-ask-card"><span class="label">${t("Your coach asks")}${q.length > 1 ? ` · 1/${q.length}` : ""}</span>
+    <p>${t("On {d} you ran {k} km in {t}; the model expected {p}. Was it a race at full effort?", { d: esc(x.date), k: esc(x.km), t: esc(x.time), p: esc(x.predicted) })}</p>
+    <div class="lab-ask-row"><button type="button" class="btn primary" data-lab="q-yes" data-id="${esc(x.id)}">${t("Yes, all-out")}</button><button type="button" class="btn" data-lab="q-no" data-id="${esc(x.id)}">${t("No, not all-out")}</button></div></div>`;
+}
+
+function marathonCard(s) {
+  const fa = s.fitness?.fade, pr = s.fitness?.projection;
+  if (!fa?.marathons?.length) return "";
+  const per10 = Math.abs(fa.slope) * 10; // Δk per 10 km/week
+  const ex = pr?.kAt?.length ? Math.abs(pr.kAt[0].s - pr.kAt[1].s) : null; // seconds per 10 km/week, with today's fitness
+  return `<div class="lab-card"><span class="label">${t("Your marathons and how you prepared them")}</span>
+    <div class="lab-tablewrap"><table class="lab-table"><thead><tr><th></th><th>${t("Marathon")}</th><th>${t("km/wk (16 wk)")}</th><th>${t("long ≥28")}</th><th>${t("fade")}</th></tr></thead><tbody>
+    ${fa.marathons.map((m) => `<tr><td>${esc(m.date)}</td><td><b>${esc(m.time)}</b></td><td>${esc(m.block.meanKm)}</td><td>${esc(m.block.longRuns)}</td><td>${m.k ? esc(m.k) : "–"}</td></tr>`).join("")}</tbody></table></div>
+    ${ex && per10 ? `<small>${t("The less you prepare, the more you fade: each 10 km/week less in the 16 weeks before adds about {x} to your marathon.", { x: `${Math.round(ex / 60)} min` })}</small>` : ""}
+    ${pr ? `<span class="label">${t("Race day ({r})", { r: esc(s.race?.name ?? "") })}</span>
+      <small>${t("With the plan ({k} km/week over the last 16 weeks): {a} with today's fitness, {b} with your fitness of {d}.", { k: esc(pr.blockKm), a: `<b>${clock(pr.ifFitnessNow)}</b>`, b: pr.ifBestFitness ? `<b>${clock(pr.ifBestFitness.s)}</b>` : "–", d: esc(pr.ifBestFitness?.from?.date ?? "") })}</small>
+      ${pr.goalHalfS ? `<small>${t("Goal {g}: you need to be able to run a {h} half marathon by then.", { g: esc(s.goal?.time ?? ""), h: `<b>${clock(pr.goalHalfS)}</b>` })}</small>` : ""}
+      <small>${t("Finish time by training volume, with today's fitness:")} ${pr.kAt.map((x) => `${x.km} km → ${clock(x.s)}`).join(" · ")}</small>` : ""}
+    <small>${t("It updates with every run Garmin syncs.")}</small></div>`;
+}
+
 function predictor(s) {
   const f = s.fitness;
   if (!f?.races) return "";
@@ -313,7 +367,7 @@ function dashboard(s) {
       <span>${t("Easy")}<b>${pace(pc.easy[0])}–${pace(pc.easy[1])}</b></span><span>${t("Marathon")}<b>${pace(pc.marathon)}</b></span>
       <span>${t("Threshold")}<b>${pace(pc.threshold)}</b></span><span>${t("Interval")}<b>${pace(pc.interval)}</b></span><span>${t("Repetition")}<b>${pace(pc.repetition)}</b></span></div>
       <small>VDOT ${esc(f.vdot)} · ${f.source === "hr" ? t("from your heart rate and pace in recent runs, calibrated with your races") : f.source === "garmin" ? t("from your Garmin run of {k} km in {t} on {d}; add a race time if you have a faster one", { k: esc(f.anchor.km), t: esc(f.anchor.time), d: esc(f.anchor.date) }) : t("from your {d} of {t}", { d: esc(f.anchor.date ?? ""), t: esc(f.anchor.time) })}</small>` : `<p class="hint">${t("Add a recent race time to get your paces.")}</p>`}</div>
-  ${predictor(s)}
+  ${questionsCard(s)}${predictor(s)}${marathonCard(s)}
   <div class="lab-card"><span class="label">${t("Last 8 weeks")}</span>
     <div class="lab-bars" role="img" aria-label="${s.volume.weeklyKm.join(", ")} km">${s.volume.weeklyKm.map((k) => `<i style="height:${Math.max(3, (k / maxKm) * 100)}%" title="${k} km"><em>${Math.round(k)}</em></i>`).join("")}</div>
     <small><b>${esc(s.volume.meanWeeklyKm)}</b> ${t("km/week on average")} · ${t("Next long run: at most {k} km", { k: s.guards.nextLongRunMaxKm })} ${t("(10 % over your longest of the last 30 days)")}</small></div>
