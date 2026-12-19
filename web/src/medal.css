@@ -2,7 +2,7 @@
 .medal { width: 100%; height: auto; display: block; filter: drop-shadow(0 10px 24px rgb(0 0 0 / .45)); overflow: visible; }
 .medal .md-rim { font: 700 13px "Space Mono", ui-monospace, monospace; letter-spacing: 2.2px; }
 .medal .md-rim.sm { font-size: 10.5px; letter-spacing: 1.6px; }
-.medal .md-ed { font: 400 19px "Bebas Neue", "Oswald", sans-serif; letter-spacing: 1px; }
+.medal .md-ed { font: italic 400 19px "Bebas Neue", "Oswald", sans-serif; letter-spacing: 1px; }
 .medal.locked { filter: grayscale(1) brightness(.55); opacity: .55; }
 @keyframes medal-in { from { transform: scale(.6) rotate(-14deg); opacity: 0; } to { transform: none; opacity: 1; } }
 .medal-pop { animation: medal-in .7s cubic-bezier(.2,.9,.3,1.3) both; }
@@ -20,8 +20,8 @@
 /* the organizer's check-in screen (main.js openDoor) */
 .door-dlg { border: 0; padding: 22px 20px calc(22px + env(safe-area-inset-bottom, 0px)); width: min(440px, 100vw); max-height: 100dvh; border-radius: 22px; background: var(--paper, #0b0f17); color: var(--ink); text-align: center; }
 .door-dlg::backdrop { background: rgb(0 0 0 / .7); backdrop-filter: blur(6px); }
-.door-dlg h2 { margin: 4px 0 12px; font: 400 2rem/1 var(--display); }
-.door-kicker { font: 700 .72rem var(--mono); letter-spacing: 0; color: var(--ink); }
+.door-dlg h2 { margin: 4px 0 12px; font: italic 400 2rem/1 var(--display); text-transform: uppercase; }
+.door-kicker { font: 700 .72rem var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--accent); }
 .door-x { position: absolute; top: 12px; right: 12px; border: 0; background: none; color: var(--muted); font-size: 1.2rem; cursor: pointer; }
 .door-qr { background: #fff; border-radius: 18px; padding: 10px; width: min(300px, 78vw); margin: 0 auto; }
 .door-qr svg { display: block; width: 100%; height: auto; }
@@ -32,6 +32,6 @@
 .door-foot { display: flex; align-items: center; justify-content: center; gap: 14px; margin-top: 6px; }
 .door-medal { width: 74px; }
 .door-foot > div:last-child { display: grid; text-align: left; }
-.door-n { font: 400 2.4rem/1 var(--display); color: var(--ink); }
+.door-n { font: italic 400 2.4rem/1 var(--display); color: var(--accent); }
 .ev-doorbtn { margin-top: 10px; }
 .seg.ev-kinds { grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); }

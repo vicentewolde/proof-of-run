@@ -1,12 +1,12 @@
 /* an event's place on a map (place-map.js): the picker in the New event form and the map on the event page */
 .pm-search { position: relative; }
 .pm-q { width: 100%; }
-.pm-results { position: absolute; z-index: 1000; left: 0; right: 0; top: 100%; margin: 2px 0 0; padding: 4px; list-style: none; background: var(--paper); border: 1px solid var(--line); border-radius: var(--r-sm); box-shadow: var(--shadow); max-height: 260px; overflow-y: auto; }
+.pm-results { position: absolute; z-index: 1000; left: 0; right: 0; top: 100%; margin: 2px 0 0; padding: 4px; list-style: none; background: var(--paper); border: 1px solid var(--line); border-radius: 2px; box-shadow: var(--shadow); max-height: 260px; overflow-y: auto; }
 .pm-results li { margin: 0; }
 .pm-results li.hint { padding: 8px; }
-.pm-results button { display: block; width: 100%; text-align: left; background: none; border: 0; color: var(--ink); font: .8rem/1.35 var(--body); padding: 8px; cursor: pointer; border-radius: var(--r); }
+.pm-results button { display: block; width: 100%; text-align: left; background: none; border: 0; color: var(--ink); font: .8rem/1.35 var(--body); padding: 8px; cursor: pointer; border-radius: 2px; }
 .pm-results button:hover, .pm-results button:focus-visible { background: var(--soft); }
-.pm-map { height: 240px; margin-top: 8px; border: 1px solid var(--line); border-radius: var(--r); background: var(--soft); z-index: 0; }
+.pm-map { height: 240px; margin-top: 8px; border: 1px solid var(--line); border-radius: 2px; background: var(--soft); z-index: 0; }
 .pm-map.pm-small { height: 200px; margin: 0; }
 .pm-foot { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-top: 6px; }
 .pm-addr { overflow-wrap: anywhere; }

@@ -96,7 +96,7 @@ export const HOME = {
   "@Sections": "Secciones",
   "Profile": "Perfil",
   "Activities": "Actividades",
-  "Coach": "Coach",
+  "✦ Coach": "✦ Coach",
   "Contacts": "Contactos",
 
   // create form: goal types in plain words
@@ -134,7 +134,7 @@ export const HOME = {
   "Witness: ": "Testigo: ",
   "Pick the club pool from your contacts, or paste its Stellar address (starts with G).": "Elige el pozo del club en tus contactos, o pega su dirección Stellar (empieza con G).",
   "Not sure how far or how much?": "¿No sabes cuánto correr o apostar?",
-  "Ask the coach": "Pregúntale al coach",
+  "✦ Ask the coach": "✦ Pregúntale al coach",
   "Goal set in the form: {km} km in {d} days. Check it and stake.": "Meta puesta en el formulario: {km} km en {d} días. Revísala y apuesta.",
 
   // challenge card: the public page

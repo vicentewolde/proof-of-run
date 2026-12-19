@@ -87,7 +87,7 @@ function drawClub(box) {
     const [label, cls] = STATUS[m.status] ?? STATUS.idle;
     const cur = m.current, pct = cur ? Math.min(100, (100 * cur.proven_m) / cur.goal_m) : 0;
     const name = m.nick ? esc(m.nick) : `<span data-club-name="${esc(m.address)}">${esc(nameOf(m.address) || short(m.address))}</span>`;
-    return `<li class="cl-row${m.address === ctx.me ? " is-me" : ""}">
+    return `<li class="cl-row">
       <span class="cl-pos">${i + 1}</span>
       <span class="cl-av" aria-hidden="true">${esc((m.nick || nameOf(m.address) || "R").slice(0, 1).toUpperCase())}</span>
       <div class="cl-who">
@@ -97,7 +97,7 @@ function drawClub(box) {
       </div>
       <div class="cl-side">
         <span class="cl-chip ${cls}">${t(label)}</span>
-        <span class="cl-meta">${ctx.km(m.km_m)} km${m.streak ? ` · ${m.streak} ${t("in a row")}` : ""}${m.medals ? ` · ${m.medals} ${t("medals")}` : ""}</span>
+        <span class="cl-meta">${ctx.km(m.km_m)} km${m.streak ? ` · 🔥${m.streak}` : ""}${m.medals ? ` · 🏅${m.medals}` : ""}</span>
       </div>
     </li>`;
   }).join("");

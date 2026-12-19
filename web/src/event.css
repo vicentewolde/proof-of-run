@@ -2,40 +2,40 @@
 .ev-name { font-size: clamp(3rem, 11vw, 6.4rem); line-height: .88; padding-right: .16em; overflow-wrap: anywhere; }
 .ev-card { gap: 16px; }
 .ev-dist { display: flex; align-items: baseline; gap: 10px; }
-.ev-desc { font-size: .92rem; color: var(--ink); white-space: pre-line; border-left: 1px solid var(--line); padding: 2px 0 2px 12px; overflow-wrap: anywhere; }
+.ev-desc { font-size: .92rem; color: var(--ink); white-space: pre-line; border-left: 2px solid var(--accent); padding: 2px 0 2px 12px; overflow-wrap: anywhere; }
 .ev-who { display: grid; gap: 10px; border-top: 1px solid var(--line); padding-top: 12px; }
 .ev-people { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
-.ev-people li { display: inline-flex; align-items: center; gap: 6px; background: var(--soft); border: 1px solid var(--line); border-radius: var(--r); padding: 5px 9px; font-size: .82rem; }
-.ev-people li.is-me { border-color: var(--line); }
+.ev-people li { display: inline-flex; align-items: center; gap: 6px; background: var(--soft); border: 1px solid var(--line); border-radius: 2px; padding: 5px 9px; font-size: .82rem; }
+.ev-people li.is-me { border-color: color-mix(in srgb, var(--accent) 55%, transparent); }
 .ev-people a { text-decoration: none; color: var(--ink); }
-.ev-people li.is-stamped { border-color: var(--accent); }
+.ev-people li.is-stamped { border-color: var(--accent); box-shadow: 0 0 14px -6px rgb(57 255 20 / .7); }
 .ev-mark { width: 18px; height: 18px; border-radius: 50%; background: var(--accent); color: var(--accent-ink); font: 700 .7rem/18px var(--body); text-align: center; flex: none; }
 .ev-join { gap: 14px; }
-.ev-join .kicker { margin: 0; color: var(--ink); }
+.ev-join .kicker { margin: 0; color: var(--accent); }
 .ev-join h3 { color: var(--night-ink); }
 .ev-join p:not(.hint) { color: var(--night-muted); font-size: .92rem; }
 .ev-join .ev-joined { color: var(--night-ink); font-weight: 700; }
 .ev-join .btn.primary { width: 100%; }
 .ev-join a.hint { text-decoration: none; border-bottom: 1px solid var(--night-line); justify-self: start; }
-.ev-stamp { justify-self: center; width: 150px; height: 150px; border-radius: 50%; display: grid; place-items: center; align-content: center; gap: 2px; text-align: center; color: var(--ink);
-  border: 1px solid var(--line); transform: rotate(-8deg); margin-block: 6px 4px; }
+.ev-stamp { justify-self: center; width: 150px; height: 150px; border-radius: 50%; display: grid; place-items: center; align-content: center; gap: 2px; text-align: center; color: var(--accent);
+  border: 3px solid var(--accent); box-shadow: var(--glow), inset 0 0 0 6px var(--night), inset 0 0 0 8px color-mix(in srgb, var(--accent) 50%, transparent); transform: rotate(-8deg); margin-block: 6px 4px; }
 .ev-stamp span { display: flex; }
-.ev-stamp b { font: 400 1.6rem/1 var(--display); letter-spacing: 0; }
-.ev-stamp small { font: 700 .62rem var(--mono); letter-spacing: 0; color: var(--night-muted); }
+.ev-stamp b { font: italic 400 1.6rem/1 var(--display); text-transform: uppercase; letter-spacing: .04em; }
+.ev-stamp small { font: 700 .62rem var(--mono); letter-spacing: .08em; color: var(--night-muted); }
 .ev-share h2 { font-size: clamp(1.2rem, 3.4vw, 1.7rem); }
 @media (max-width: 480px) {
   .ev-share .sh-cta-btns .btn { flex: 1 1 0; }
 }
 /* club pool */
-.ev-pool { display: grid; gap: 6px; border: 1px solid var(--line); background: var(--raised); padding: 12px 14px; border-radius: var(--r); }
-.ev-pool .label { color: var(--ink); }
+.ev-pool { display: grid; gap: 6px; border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line)); background: var(--accent-soft); padding: 12px 14px; border-radius: 2px; }
+.ev-pool .label { color: var(--accent); }
 .ev-pool p { margin: 0; font-size: .9rem; color: var(--ink); overflow-wrap: anywhere; }
 .ev-pool p.hint { color: var(--muted); font-size: .82rem; }
 .ev-tags { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.ev-pay { font: 700 .72rem var(--mono); color: var(--ink); }
+.ev-pay { font: 700 .72rem var(--mono); color: var(--accent); }
 .ev-pay.is-missed { color: var(--bad); }
 .ev-people li.is-missed { opacity: .7; }
-.ev-join .ev-payout { color: var(--ink); font-weight: 700; font-size: 1rem; }
+.ev-join .ev-payout { color: var(--accent); font-weight: 700; font-size: 1rem; }
 .ev-join .ev-payout.is-missed { color: var(--warn); }
 .ev-join .stepper li { color: var(--night-muted); }
 .ev-join .stepper li::before { border-color: var(--night-line); }

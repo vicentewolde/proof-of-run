@@ -3,7 +3,7 @@
 .og code, .og pre { font-family: var(--mono); }
 
 .og-hero { display: grid; gap: 16px; justify-items: start; }
-.og-hero .kicker { margin: 0; color: var(--ink); }
+.og-hero .kicker { margin: 0; color: var(--accent); }
 .og-hero .lede { max-width: 64ch; }
 .og-nav { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
 .og-nav .btn { white-space: normal; }
@@ -11,57 +11,57 @@
 /* what the organization sees / never sees */
 .og-privacy { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
 .og-privacy .kicker { margin: 0; }
-.og-yes { color: var(--ink) !important; }
+.og-yes { color: var(--accent) !important; }
 .og-no { color: var(--bad) !important; }
 .og-span { grid-column: 1 / -1; max-width: 80ch; }
 .og-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .og-list li { display: grid; grid-template-columns: 20px 1fr; gap: 8px; font-size: .92rem; }
-.og-list.yes li::before { content: "✓"; color: var(--ink); font-weight: 700; }
+.og-list.yes li::before { content: "✓"; color: var(--accent); font-weight: 700; }
 .og-list.no li::before { content: "✕"; color: var(--bad); font-weight: 700; }
 
 /* one section per audience */
 .og-sec { display: grid; gap: 16px; border-top: 1px solid var(--line); padding-top: 32px; scroll-margin-top: 70px; }
 .og-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px 14px; }
-.og-head .kicker { flex-basis: 100%; margin: 0; color: var(--ink); }
+.og-head .kicker { flex-basis: 100%; margin: 0; color: var(--accent); }
 .og-head h2 { font-size: clamp(2.2rem, 6vw, 3.4rem); }
 .og-lead { font-size: 1.04rem; max-width: 70ch; }
 .og-sec > .label { margin-top: 6px; }
 .og-steps { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
-.og-steps li { border-top: 1px solid var(--line); padding-top: 12px; display: grid; gap: 6px; align-content: start; min-width: 0; }
-.og-steps .n { font: 600 .75rem var(--mono); color: var(--ink); }
-.og-steps b { font: 400 1.5rem/1 var(--display); letter-spacing: .02em; }
+.og-steps li { border-top: 3px solid var(--accent); padding-top: 12px; display: grid; gap: 6px; align-content: start; min-width: 0; }
+.og-steps .n { font: 600 .75rem var(--mono); color: var(--accent); }
+.og-steps b { font: italic 400 1.5rem/1 var(--display); text-transform: uppercase; letter-spacing: .02em; }
 .og-steps p { color: var(--muted); font-size: .9rem; }
-.og-note { border-left: 1px solid var(--line); padding: 4px 0 4px 14px; color: var(--ink); font-size: .92rem; max-width: 80ch; }
+.og-note { border-left: 3px solid var(--accent); padding: 4px 0 4px 14px; color: var(--ink); font-size: .92rem; max-width: 80ch; }
 .og-facts { display: grid; gap: 8px; font-size: .88rem; color: var(--muted); }
 .og-facts .tag { margin-right: 6px; }
 .og-price { font: 700 .85rem var(--mono); color: var(--warn); }
 
 /* insurance: the single fact the insurer learns */
-.og-proof { justify-self: start; display: grid; gap: 4px; border: 1px solid var(--line); background: var(--night); padding: 16px 22px; }
-.og-proof span { font: 400 3.2rem/.9 var(--display); color: var(--ink); }
-.og-proof small { font: .72rem var(--mono); letter-spacing: 0; color: var(--night-muted); }
+.og-proof { justify-self: start; display: grid; gap: 4px; border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent); box-shadow: var(--glow); background: var(--night); padding: 16px 22px; }
+.og-proof span { font: italic 400 3.2rem/.9 var(--display); color: var(--accent); }
+.og-proof small { font: .72rem var(--mono); text-transform: uppercase; letter-spacing: .08em; color: var(--night-muted); }
 .og-dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin: 0; }
 .og-dl div { background: var(--card); border: 1px solid var(--line); padding: 16px 18px; display: grid; gap: 6px; align-content: start; }
-.og-dl dt { font: 700 .72rem var(--mono); letter-spacing: 0; color: var(--ink); }
+.og-dl dt { font: 700 .72rem var(--mono); text-transform: uppercase; letter-spacing: .08em; color: var(--accent); }
 .og-dl dd { margin: 0; font-size: .9rem; color: var(--muted); }
 
 /* municipalities */
-.og-example { border: 1px dashed var(--line); padding: 16px 18px; display: grid; gap: 6px; background: var(--card); }
+.og-example { border: 1px dashed var(--line); padding: 16px 18px; display: grid; gap: 6px; background: linear-gradient(120deg, var(--accent-soft), transparent 70%); }
 
 /* agents */
 .og-agents { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
-.og-b { font: 400 1.4rem/1 var(--display); }
+.og-b { font: italic 400 1.4rem/1 var(--display); text-transform: uppercase; }
 .og-code { margin: 0; background: var(--night); border: 1px solid var(--line); padding: 16px 18px; overflow-x: auto; font-size: .8rem; line-height: 1.5; color: var(--night-ink); }
 .og-links code { color: var(--ink); }
 
 /* contact */
-.og-cta { display: flex; align-items: center; justify-content: space-between; gap: 18px; flex-wrap: wrap; border: 1px solid var(--line); padding: 24px; background: var(--card); scroll-margin-top: 70px; }
+.og-cta { display: flex; align-items: center; justify-content: space-between; gap: 18px; flex-wrap: wrap; border: 1px solid var(--line); padding: 24px; background: linear-gradient(120deg, var(--accent-soft), transparent 60%), var(--card); scroll-margin-top: 70px; }
 .og-cta-copy { display: grid; gap: 6px; flex: 1 1 280px; }
-.og-cta-copy .kicker { margin: 0; color: var(--ink); }
+.og-cta-copy .kicker { margin: 0; color: var(--accent); }
 .og-cta h2 { font-size: clamp(2rem, 6vw, 2.8rem); }
 .og-mail { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; min-width: 0; }
 .og-addr { user-select: all; -webkit-user-select: all; font-size: 1.05rem; padding: 10px 14px; border: 1px solid var(--line); background: var(--night); color: var(--ink); overflow-wrap: anywhere; }
-.btn.done { color: var(--accent-ink); background: var(--raised); }
+.btn.done { color: var(--accent-ink); background: var(--volt); }
 
 @media (max-width: 860px) {
   .og-steps, .og-agents { grid-template-columns: 1fr; }

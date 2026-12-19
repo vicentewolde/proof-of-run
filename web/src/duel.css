@@ -1,31 +1,31 @@
 /* The page of one duel (/d/<id>). Builds on style.css and share.css. */
 .du-card { gap: 16px; }
 .du-lanes { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 12px; align-items: stretch; }
-.du-lane { display: grid; gap: 8px; align-content: start; min-width: 0; background: var(--soft); border: 1px solid var(--line); border-radius: var(--r); padding: 12px; }
+.du-lane { display: grid; gap: 8px; align-content: start; min-width: 0; background: var(--soft); border: 1px solid var(--line); border-radius: 2px; padding: 12px; }
 .du-lane.is-me { border-color: color-mix(in srgb, var(--accent) 55%, transparent); }
-.du-lane.is-met { border-color: var(--accent); }
+.du-lane.is-met { border-color: var(--accent); box-shadow: 0 0 18px -8px rgb(57 255 20 / .8); }
 .du-lane.is-empty { border-style: dashed; background: transparent; }
-.du-lane.is-empty b { font: 400 1.6rem/1 var(--display); color: var(--muted); }
+.du-lane.is-empty b { font: italic 400 1.6rem/1 var(--display); color: var(--muted); text-transform: uppercase; }
 .du-lane .lane { height: 14px; }
 .du-who { display: grid; gap: 2px; min-width: 0; }
 .du-who a { font-weight: 700; text-decoration: none; color: var(--ink); letter-spacing: .03em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.du-who a:hover { color: var(--ink); }
+.du-who a:hover { color: var(--accent); }
 .du-km { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
 .du-km .sh-proven { font-size: 2.6rem; }
 .du-foot { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; justify-content: space-between; }
 .du-foot .hint { font-size: .74rem; }
 .du-tx { font-size: .74rem; text-decoration: none; border-bottom: 1px solid var(--line); justify-self: start; }
-.du-vs { align-self: center; font: 400 1.9rem/1 var(--display); color: var(--ink); }
-.du-rule { font-size: .92rem; color: var(--ink); border-left: 1px solid var(--line); padding: 2px 0 2px 12px; }
+.du-vs { align-self: center; font: italic 400 1.9rem/1 var(--display); color: var(--accent); text-shadow: 0 0 18px rgb(57 255 20 / .5); }
+.du-rule { font-size: .92rem; color: var(--ink); border-left: 2px solid var(--accent); padding: 2px 0 2px 12px; }
 .du-meta { grid-template-columns: repeat(2, 1fr); }
 .du-panel { gap: 14px; }
-.du-panel .kicker { margin: 0; color: var(--ink); }
+.du-panel .kicker { margin: 0; color: var(--accent); }
 .du-panel p:not(.hint) { color: var(--night-muted); font-size: .92rem; }
-.du-panel p.du-result { color: var(--night-ink); font: 400 1.7rem/1.1 var(--display); letter-spacing: .02em; }
+.du-panel p.du-result { color: var(--night-ink); font: italic 400 1.7rem/1.1 var(--display); text-transform: uppercase; letter-spacing: .02em; }
 .du-panel .btn.primary { width: 100%; white-space: normal; }
 .du-panel .stepper li { color: var(--night-muted); }
 .du-panel .stepper li.now, .du-panel .stepper li.done { color: var(--night-ink); }
-.du-faucet { justify-self: start; color: var(--ink); padding-left: 0; }
+.du-faucet { justify-self: start; color: var(--accent); padding-left: 0; }
 .du-share h2 { font-size: clamp(1.4rem, 3.6vw, 1.9rem); }
 @media (max-width: 480px) {
   .du-lanes { gap: 6px; }
