@@ -63,6 +63,8 @@ export const HOME = {
   "Open": "Abrir",
   "Nothing coming up. Start a challenge or join an event.": "Nada por delante. Crea un desafío o únete a un evento.",
   "Finished ({n})": "Terminados ({n})",
+  "{m} goals met": "{m} metas cumplidas", "Counted": "Contada",
+  "Schedule": "Agenda", "Activities": "Actividades", "Events": "Eventos",
   "Nothing yet. What you join (challenges, events, duels, bets, sponsorships, bounties) shows up here.":
     "Nada todavía. Lo que hagas (desafíos, eventos, duelos, apuestas, patrocinios, recompensas) aparece aquí.",
   "Next": "Próximo",
@@ -196,8 +198,8 @@ export const HOME = {
   // recent activities (profile.js)
   "Recent activities": "Actividades recientes",
   "Strava": "Strava",
-  "On Garmin? Garmin has no public API we can use, so link Garmin Connect to Strava (Garmin Connect app → Settings → Connected apps → Strava) and your runs show up here. Coros, Polar and Apple Watch sync to Strava too.":
-    "¿Usas Garmin? Garmin no tiene una API pública que podamos usar, así que conecta Garmin Connect con Strava (app Garmin Connect → Configuración → Aplicaciones conectadas → Strava) y tus carreras aparecerán aquí. Coros, Polar y Apple Watch también sincronizan con Strava.",
+  "On Garmin, Coros, Polar or Apple Watch? Link your watch's app to Strava (in Garmin Connect: Settings → Connected apps → Strava) and your runs show up here.":
+    "¿Usas Garmin, Coros, Polar o Apple Watch? Conecta la app de tu reloj con Strava (en Garmin Connect: Configuración → Aplicaciones conectadas → Strava) y tus corridas aparecerán aquí.",
   "Connect Strava and your last activities show up here: pace, heart rate, elevation, a sketch of the route, and which challenge each one counted for.":
     "Conecta Strava y aquí verás tus últimas actividades: ritmo, pulso, desnivel, un dibujo de la ruta y para qué desafío contó cada una.",
   "Nothing on Strava yet. Go run, let your watch sync, then come back.": "Todavía no hay nada en Strava. Sal a correr, deja que tu reloj sincronice y vuelve.",

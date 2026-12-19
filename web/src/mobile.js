@@ -44,6 +44,16 @@ export function setupMobile() {
     const el = $(id);
     if (el) new MutationObserver(() => { if (!el.hidden && !(id === "coachSec" && coachLit)) show("challenges", false); }).observe(el, { attributes: true, attributeFilter: ["hidden"] });
   }
+  // More is three pages, not one long scroll: schedule · activities · events (with the brands' bounties)
+  const more = document.createElement("nav");
+  more.id = "moreNav";
+  more.className = "more-nav";
+  more.innerHTML = [["agenda", "Schedule"], ["activities", "Activities"], ["events", "Events"]].map(([k, l]) => `<button type="button" data-more="${k}">${esc(t(l))}</button>`).join("");
+  $("agenda")?.before(more);
+  const pickMore = (k) => { document.body.dataset.more = k; more.querySelectorAll("button").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.more === k))); try { sessionStorage.setItem("rop-more", k); } catch { /* fine */ } };
+  more.addEventListener("click", (e) => { const b = e.target.closest("button[data-more]"); if (b) { pickMore(b.dataset.more); window.scrollTo({ top: 0 }); } });
+  let m0 = "agenda"; try { m0 = sessionStorage.getItem("rop-more") || "agenda"; } catch { /* fine */ }
+  pickMore(m0);
   let initial = "home";
   try { const s = sessionStorage.getItem("rop-tab"); if (TABS.some((x) => x.id === s)) initial = s; } catch { /* fine */ }
   if (initial === "coach") { show("home", false); queueMicrotask(() => bar.querySelector('[data-tab="coach"]')?.click()); } else show(initial, false);

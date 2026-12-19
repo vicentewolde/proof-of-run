@@ -215,11 +215,15 @@ export async function renderActivities(ctx, { force = false } = {}) {
       : fits.length ? fits.map((c) => `<span class="act-ch"><span>${t("Fits your {km} km challenge", { km: km(c.goal_m) })}</span><button type="button" class="btn sm dark" data-prove-act="${esc(a.id)}" data-ch="${c.id}">${t("Prove →")}</button></span>`).join("")
       : `<span class="act-ch none">${t("Not part of a challenge")}</span>`;
     const when = new Date(a.start_date).toLocaleString(locale, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
-    return `<article class="act-card">
-      <div class="act-top"><div class="act-title"><span class="label">${esc(typeName(a))} · ${esc(when)}</span><b>${esc(a.name)}</b></div>${a.map?.summary_polyline ? routeSvg(a.map.summary_polyline) : `<span class="route none">${t("no GPS")}</span>`}</div>
+    // one line per activity; the details open on a tap (open already when it can still prove a challenge)
+    const day = new Date(a.start_date).toLocaleString(locale, { weekday: "short", day: "numeric", month: "short" });
+    const mark = counted.length ? `<i class="act-mark ok" title="${esc(t("Counted"))}">✓</i>` : fits.length ? `<i class="act-mark go">${t("Prove")}</i>` : "";
+    return `<details class="act-card"${fits.length ? " open" : ""}><summary class="act-row"><span class="act-day">${esc(day)}</span><b>${esc(a.name)}</b>
+        <span class="act-n">${dist > 0 ? `${km(dist, 1)} km` : esc(typeName(a))}</span><span class="act-n">${dist > 0 ? pace : ""}</span>${mark}</summary>
+      <div class="act-top"><div class="act-title"><span class="label">${esc(typeName(a))} · ${esc(when)}</span></div>${a.map?.summary_polyline ? routeSvg(a.map.summary_polyline) : `<span class="route none">${t("no GPS")}</span>`}</div>
       <dl class="act-metrics">${metrics.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join("")}</dl>
       <div class="act-foot">${chLine}<a class="act-link" href="https://www.strava.com/activities/${esc(a.id)}" target="_blank" rel="noopener">${t("View on Strava")} ↗</a></div>
-    </article>`;
+    </details>`;
   }).join("");
   box.onclick = (e) => {
     const b = e.target.closest("button[data-prove-act]");

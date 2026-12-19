@@ -600,7 +600,11 @@ async function refresh() {
     const seen = metSeen(rows.filter((c) => c.met && c.runner === me).map((c) => c.id), now());
     const rank = (c) => (recentlyMet(c, now(), seen) ? 0 : c.met || c.flags?.resolved || now() > c.t_end ? 2 : now() < c.t_start ? 1 : 0); // met today: first
     const ordered = [...rows].sort((a, b) => rank(a) - rank(b) || (rank(a) === 2 ? b.t_end - a.t_end : a.t_end - b.t_end));
-    list.innerHTML = ordered.map(card).join("");
+    // finished ones fold away: only what still needs him stays open
+    const live = ordered.filter((c) => rank(c) < 2), done = ordered.filter((c) => rank(c) === 2);
+    const metN = done.filter((c) => c.met).length;
+    list.innerHTML = live.map(card).join("") + (done.length
+      ? `<details class="done-fold"${live.length ? "" : " open"}><summary>${t("Finished ({n})", { n: done.length })}${metN ? ` · ${t("{m} goals met", { m: metN })}` : ""}</summary><div class="list">${done.map(card).join("")}</div></details>` : "");
     drawHero(rows, heroCtx());
     stravaNew();
     sponsorLines();
@@ -1503,7 +1507,11 @@ function evPoolNote(ev) {
 }
 async function loadEvents(render = true) {
   try { events = await api(`/api/events?address=${me}`); } catch { return events; }
-  if (render) $("evList").innerHTML = events.length ? events.map(eventItem).join("") : `<p class="hint ev-empty">${t("No events yet. Create one and send the link to your club.")}</p>`;
+  // past events fold away like finished challenges
+  const upcoming = events.filter((ev) => now() <= ev.ends), past = events.filter((ev) => now() > ev.ends);
+  if (render) $("evList").innerHTML = events.length
+    ? upcoming.map(eventItem).join("") + (past.length ? `<details class="done-fold"${upcoming.length ? "" : " open"}><summary>${t("Finished ({n})", { n: past.length })}</summary><div class="list">${past.map(eventItem).join("")}</div></details>` : "")
+    : `<p class="hint ev-empty">${t("No events yet. Create one and send the link to your club.")}</p>`;
   return events;
 }
 

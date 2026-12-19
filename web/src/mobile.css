@@ -130,6 +130,29 @@ body[data-tab="passport"] #app > :is(section, .next-strip):not(#profile) { displ
 body[data-tab="club"] #app > :is(section, .next-strip):not(#clubSec) { display: none; }
 body[data-tab="activity"] #app > :is(section, .next-strip):not(#activities) { display: none; }
 body[data-tab="more"] #app > :is(section, .next-strip):not(#agenda, #activities, #events, #bounties, .explain) { display: none; }
+body:not([data-tab="more"]) #moreNav { display: none; }
+body[data-tab="more"]:not([data-more="agenda"]) #agenda,
+body[data-tab="more"]:not([data-more="activities"]) #activities,
+body[data-tab="more"]:not([data-more="events"]) :is(#events, #bounties, #app > .explain) { display: none; }
+body[data-tab="challenges"] #coachSec.has-lab { display: none; } /* his lab lives in the Coach tab */
+.more-nav { display: flex; gap: 2px; border-bottom: 1px solid var(--line); margin-top: 14px; overflow-x: auto; scrollbar-width: none; }
+.more-nav button { background: none; border: 0; border-bottom: 2px solid transparent; color: var(--muted); font: 600 .95rem var(--body, inherit); padding: 10px 14px 9px; cursor: pointer; white-space: nowrap; }
+.more-nav button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--accent); }
+.done-fold { margin-top: 6px; }
+.done-fold > summary { cursor: pointer; padding: 12px 14px; border: 1px solid var(--line); background: var(--card); color: var(--ink); font-weight: 600; }
+.done-fold[open] > summary { margin-bottom: 10px; color: var(--muted); }
+.done-fold > .list { margin-top: 0; }
+.act-card > summary.act-row { list-style: none; display: grid; grid-template-columns: 7.5em minmax(0, 1fr) auto auto auto; gap: 10px; align-items: center; cursor: pointer; font-size: .92rem; }
+.act-card > summary.act-row::-webkit-details-marker { display: none; }
+.act-row b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.act-day { color: var(--muted); font-size: .82rem; }
+.act-n { font: 13px var(--mono); white-space: nowrap; }
+.act-mark { font-style: normal; font-size: .78rem; padding: 1px 6px; border-radius: 2px; }
+.act-mark.ok { color: var(--ok); }
+.act-mark.go { color: var(--accent); border: 1px solid var(--accent); }
+details.act-card[open] > summary.act-row { margin-bottom: 10px; }
+@media (max-width: 520px) { .act-card > summary.act-row { grid-template-columns: 4.6em minmax(0, 1fr) auto auto; } .act-card > summary .act-n + .act-n { display: none; } }
+
 body:not([data-tab="club"]) #clubSec { display: none; }
 body[data-tab] #app > section { margin-top: 14px; }
 #app > .activities { margin-top: 14px; }
