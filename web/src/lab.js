@@ -32,6 +32,8 @@ const ES = {
   "Paces (Daniels)": "Ritmos (Daniels)", "Easy": "Suave", "Marathon": "Maratón", "Threshold": "Umbral", "Interval": "Series", "Repetition": "Repeticiones",
   "from your {d} of {t}": "según tus {t} en {d}",
   "Race predictor": "Predicción de carreras",
+  "Needs a {h} half marathon by race day.": "Necesitas una media de {h} para el día de la carrera.",
+  "if you raced it today, with your current fitness and volume": "si lo corrieras hoy, con tu nivel y volumen actuales",
   "Quality sessions (from the FIT files)": "Sesiones de calidad (de los archivos FIT)",
   "steady": "continuo", "tempo": "tempo", "intervals": "series", "cruise intervals": "series largas", "short intervals": "series cortas", "fartlek": "fartlek", "strides": "rectas",
   "effort": "esfuerzo", "very weak": "muy débil", "weak": "débil", "normal": "normal", "strong": "fuerte", "very strong": "muy fuerte",
@@ -386,8 +388,8 @@ function dashboard(s) {
       <small>${r.rhr ? `${t("resting HR")} ${esc(r.rhr)}${r.rhrUp ? ` · ${t("above your usual")}` : ""}` : ""}</small></div>
     ${s.load ? `<div class="lab-card"><span class="label">${t("Fitness")} · ${t("Fatigue")} · ${t("Form")}</span><b>${s.load.ctl} · ${s.load.atl} · ${s.load.tsb > 0 ? "+" : ""}${s.load.tsb}</b>
       <small>${t(s.load.basis === "trimp" ? "load from heart rate (TRIMP)" : "load from minutes (add max and resting HR for TRIMP)")}</small></div>` : ""}
-    <div class="lab-card"><span class="label">${t("Marathon today")}</span>${pred ? `<b>${clock(pred.median)}</b><small>${clock(pred.low)} – ${clock(pred.high)} · ${t("range of {n} models", { n: pred.estimates.length })}</small>` : "<b>–</b>"}
-      ${s.goal ? `<small>${t("Goal")}: <b>${esc(s.goal.time)}</b> (${pace(s.goal.paceS)}/km)${s.goal.gapVdot !== null ? ` · ${t("Your goal needs VDOT {g}; you are at {v} ({d}).", { g: s.goal.vdot, v: f.vdot, d: `${s.goal.gapVdot > 0 ? "+" : ""}${s.goal.gapVdot}` })}` : ""}</small>` : ""}</div>
+    <div class="lab-card"><span class="label">${t("Marathon today")}</span>${pred ? `<b>${clock(pred.median)}</b><small>${clock(pred.low)} – ${clock(pred.high)} · ${t("if you raced it today, with your current fitness and volume")}</small>` : "<b>–</b>"}
+      ${s.goal ? `<small>${t("Goal")}: <b>${esc(s.goal.time)}</b> (${pace(s.goal.paceS)}/km)${s.goal.halfNeededS ? ` · ${t("Needs a {h} half marathon by race day.", { h: clock(s.goal.halfNeededS) })}` : s.goal.gapVdot !== null ? ` · ${t("Your goal needs VDOT {g}; you are at {v} ({d}).", { g: s.goal.vdot, v: f.vdot, d: `${s.goal.gapVdot > 0 ? "+" : ""}${s.goal.gapVdot}` })}` : ""}</small>` : ""}</div>
   </div>
   <div class="lab-card"><span class="label">${t("Paces (Daniels)")}</span>${pc ? `<div class="lab-paces">
       <span>${t("Easy")}<b>${pace(pc.easy[0])}–${pace(pc.easy[1])}</b></span><span>${t("Marathon")}<b>${pace(pc.marathon)}</b></span>

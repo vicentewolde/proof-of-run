@@ -16,9 +16,9 @@
 .lab-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .lab-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
 .lab-card { border: 1px solid var(--line); background: var(--paper); padding: 10px 12px; display: grid; gap: 4px; align-content: start; min-width: 0; }
-.lab-card b { font: 400 1.7rem/1 var(--display); font-style: italic; letter-spacing: .02em; }
+.lab-card > b { font: 400 1.7rem/1 var(--display); font-style: italic; letter-spacing: .02em; }
 .lab-card small { color: var(--muted); font-size: .78rem; }
-.lab-big b { font-size: 2.6rem; color: var(--accent); }
+.lab-big > b { font-size: 2.6rem; color: var(--accent); }
 .lab-ready.is-green b { color: var(--ok); } .lab-ready.is-amber b { color: var(--warn); } .lab-ready.is-red b { color: var(--bad); } .lab-ready.is-unknown b { color: var(--muted); }
 .lab-paces { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 6px; }
 .lab-paces span { display: grid; font-size: .74rem; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
@@ -39,7 +39,7 @@
 .lab-adapted { color: var(--warn); }
 .lab-done { color: var(--ok); }
 .lab-week { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 2px; font: 13px var(--mono); }
-.lab-week li { display: grid; grid-template-columns: 4.2em 1fr 4.5em 3.5em; gap: 6px; padding: 3px 4px; border-radius: 2px; }
+.lab-week li { display: grid; grid-template-columns: 4.2em 1fr 4.5em 5em; gap: 6px; padding: 3px 4px; border-radius: 2px; }
 .lab-week li.is-today { background: color-mix(in srgb, var(--accent) 14%, transparent); }
 .lab-week li.is-done span:last-child { color: var(--ok); }
 .lab-week li.is-adapted span:nth-child(2) { color: var(--warn); }
@@ -91,3 +91,4 @@
 .lab-wos summary { cursor: pointer; display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: center; }
 .lab-wos summary span { font: 13px var(--mono); }
 @media (max-width: 420px) { .lab-more { padding-left: 0; } .lab-runs2 li span:last-child { display: inline; } }
+.lab-card small b, .lab-card p b, .lab-wos summary b, .lab-table b { font: 700 1em var(--mono); font-style: normal; letter-spacing: 0; }

@@ -21,7 +21,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createHash, randomBytes } from "node:crypto";
 import { join } from "node:path";
 import { adaptPlan, cleanPrefs, todayView } from "./coach-plan.mjs";
-import { fetchFitSummary } from "./garmin-fit.mjs";
+import { FIT_V, fetchFitSummary } from "./garmin-fit.mjs";
 import { weatherAt } from "./weather.mjs";
 import { criticalSpeed, fadeModel, fitnessIndex, personalExponent, trainingBlock, hrMaxFrom, hrVo2max, hrvReadiness, longRunCheck, marathonEnsemble, pmc, raceTime, riegel, trainingPaces, trimp, vdot } from "./coach-models.mjs";
 
@@ -77,7 +77,7 @@ function runOut(r, x, reps = false) {
     ...(x.workout ? { reps: x.workout.reps.length, repSummary: repSummary(x.workout) } : {}),
     ...(reps && x.workout ? { workout: x.workout } : {}) };
 }
-const mmssOut = (x) => `${Math.floor(x / 60)}:${String(Math.round(x % 60)).padStart(2, "0")}`;
+const mmssOut = (x) => { x = Math.round(x); return `${Math.floor(x / 60)}:${String(x % 60).padStart(2, "0")}`; };
 /** "5 × 1200 m @ 4:06/km · HR 162 · rec 1:53" */
 export function repSummary(w) {
   const reps = w.reps, n = reps.length;
@@ -388,11 +388,14 @@ export function labRoutes({ dataDir, Bad, owners, owner, key, fetchImpl = fetch,
   async function fitBackfill({ max = Infinity, pause = 800 } = {}) {
     const fit = read(f("fit"), {}), acts = read(f("activities"), []);
     const races = new Set(detectRaces(acts, hrMaxFrom(acts.map((r) => r.maxHr).filter(Boolean)), read(f("racenotes"), {})).map((r) => r.id));
-    const todo = acts.filter((a) => !fit[a.id] && (a.date >= FIT_FROM || races.has(a.id))).sort((a, b) => b.start.localeCompare(a.start)).slice(0, max);
+    const fresh = (x) => x && (x.err || x.v >= FIT_V);
+    const todo = acts.filter((a) => !fresh(fit[a.id]) && (a.date >= FIT_FROM || races.has(a.id))).sort((a, b) => b.start.localeCompare(a.start)).slice(0, max);
     let n = 0;
+    let slowestRepS = null;
+    try { slowestRepS = stateNow().fitness?.paces?.marathon ?? null; } catch { /* no fitness yet */ }
     for (const a of todo) {
       try {
-        const sum = await fetchFitSummary({ base: BASE, token: garmin.token, fetchImpl }, a.id);
+        const sum = await fetchFitSummary({ base: BASE, token: garmin.token, fetchImpl, slowestRepS }, a.id);
         if (sum.at) sum.weather = await weatherAt(sum.at, { fetchImpl, now: now() }).catch(() => null);
         fit[a.id] = sum;
       } catch (e) {
@@ -453,7 +456,7 @@ export function labRoutes({ dataDir, Bad, owners, owner, key, fetchImpl = fetch,
     return (s.fitness?.backtest ?? []).filter((b) => b.id && !notes[b.id] && Math.abs(b.errPct) >= 4)
       .map((b) => ({ id: b.id, kind: "all-out", date: b.date, km: b.km, time: b.actual, predicted: b.predicted, errPct: b.errPct }));
   }
-  const stateNow = () => { const acts = read(f("activities"), []); return athleteState({ profile: read(f("profile"), null), activities: acts, wellness: read(f("wellness"), {}), raceNotes: read(f("racenotes"), {}), plannedKm: plannedKm(acts), fit: read(f("fit"), {}) }, ymd(now())); };
+  const stateNow = () => { const acts = read(f("activities"), []); return athleteState({ profile: read(f("profile"), null), activities: acts, wellness: read(f("wellness"), {}), raceNotes: read(f("racenotes"), {}), plannedKm: plannedKm(acts), fit: Object.fromEntries(Object.entries(read(f("fit"), {})).filter(([, x]) => x.err || x.v >= FIT_V)) }, ymd(now())); };
   const prefsNow = () => cleanPrefs(read(f("prefs"), {}), read(f("profile"), null)?.daysPerWeek ?? 6);
   /** Rebuilds the plan from the fresh state and keeps a log of what changed and why (last 60 entries). */
   function replan() {

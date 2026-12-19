@@ -11,6 +11,8 @@
 import { inflateRawSync } from "node:zlib";
 import { Decoder, Stream } from "@garmin/fitsdk";
 
+export const FIT_V = 2; // bump when the summary changes: older summaries are read again
+
 /** The first file of a zip archive (Garmin sends the .fit zipped). Sizes come from the central directory. */
 export function unzipFirst(zip) {
   const eocd = zip.lastIndexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06]));
@@ -69,9 +71,10 @@ function repsFromLaps(laps) {
 
 /**
  * Reps found in the speed trace (30 s rolling speed): stretches ≥ 40 s at least 8 % faster than the run's median
- * moving speed, joined across dips < 15 s. 3+ stretches = intervals/fartlek; one long stretch ≥ 8 min = tempo.
+ * moving speed, joined across dips < 15 s; kept when ≥ 10 % quicker than the moving pace, quicker than `slowestRepS`
+ * (his marathon pace: anything slower is not a workout rep), and the heart rate rose with them. 3+ stretches = intervals/fartlek; one long stretch ≥ 8 min = tempo.
  */
-function repsFromSpeed(recs) {
+function repsFromSpeed(recs, slowestRepS = null) {
   if (recs.length < 300) return null;
   const sp = recs.map((r) => r.speed ?? 0);
   const roll = sp.map((_, i) => { const a = Math.max(0, i - 15), b = Math.min(sp.length, i + 15); let s = 0; for (let k = a; k < b; k++) s += sp[k]; return s / (b - a); });
@@ -84,13 +87,32 @@ function repsFromSpeed(recs) {
     if (roll[i] >= thr) { if (s < 0) s = i; gap = 0; } else if (s >= 0) { gap++; if (gap > 15) { parts.push([s, i - gap]); s = -1; gap = 0; } }
   }
   if (s >= 0) parts.push([s, roll.length - 1 - gap]);
-  const reps = parts.filter(([a, b]) => recs[b].t - recs[a].t >= 40).map(([a, b]) => seg(recs, a, b));
+  // a rep must really be fast for this run: ≥ 7 % quicker than its moving pace (stops and traffic lights make the
+  // stretches between them look "fast" next to standing still)
+  const mp = movingPace(recs);
+  const kept = parts.filter(([a, b]) => recs[b].t - recs[a].t >= 40).map((p) => ({ p, x: seg(recs, p[0], p[1]) }))
+    .filter(({ x }) => x.paceS && x.distM > 80 && x.paceS <= 0.9 * mp && (!slowestRepS || x.paceS <= slowestRepS));
+  const reps = kept.map((k) => k.x);
+  // and the heart must answer: reps average ≥ 4 bpm over the run's moving average (downhills and loose legs do not)
+  const hrRun = (() => { const h = recs.filter((r) => r.speed > 1.5 && r.heartRate).map((r) => r.heartRate); return h.length ? h.reduce((a, b) => a + b, 0) / h.length : null; })();
+  const hrReps = reps.filter((x) => x.avgHr).reduce((a, x) => a + x.avgHr * x.timeS, 0) / Math.max(1, reps.filter((x) => x.avgHr).reduce((a, x) => a + x.timeS, 0));
+  if (hrRun && reps.length && hrReps < hrRun + 4) return null;
   if (reps.length >= 3) {
-    const rests = parts.slice(1).map(([a], k) => seg(recs, parts[k][1], a)).map(({ distM, timeS }) => ({ distM, timeS }));
+    const rests = kept.slice(1).map((k, i) => seg(recs, kept[i].p[1], k.p[0])).map(({ distM, timeS }) => ({ distM, timeS }));
     return { source: "speed", reps, rests };
   }
   if (reps.length >= 1 && reps.some((x) => x.timeS >= 480)) return { source: "speed", reps: reps.filter((x) => x.timeS >= 480), rests: [] };
   return null;
+}
+
+/** Moving pace (s/km) of a run from its records: time and distance while moving faster than 1.5 m/s. */
+function movingPace(recs) {
+  let t = 0, d = 0;
+  for (let i = 1; i < recs.length; i++) {
+    const dt = recs[i].t - recs[i - 1].t, dd = (recs[i].distance ?? 0) - (recs[i - 1].distance ?? 0);
+    if (dt > 0 && dt <= 10 && recs[i].speed > 1.5 && dd >= 0) { t += dt; d += dd; }
+  }
+  return d > 0 ? t / (d / 1000) : Infinity;
 }
 
 /** A short name for the session from its reps. */
@@ -109,7 +131,7 @@ export function workoutKind(w, totalS) {
  * Aerobic decoupling (Friel's Pa:HR): speed per heartbeat in the first half vs the second, of the moving part of a
  * steady run ≥ 40 min; < 5 % means the aerobic engine held.
  */
-export function summarizeFit(msgs) {
+export function summarizeFit(msgs, { slowestRepS = null } = {}) {
   const s = msgs.sessionMesgs?.[0] ?? {};
   const t0 = (s.startTime ?? msgs.recordMesgs?.[0]?.timestamp)?.getTime?.() ?? 0;
   const recs = (msgs.recordMesgs ?? []).filter((r) => r.timestamp).map((r) => ({
@@ -117,7 +139,7 @@ export function summarizeFit(msgs) {
     alt: r.enhancedAltitude ?? r.altitude, power: r.power,
   }));
   const laps = msgs.lapMesgs ?? [];
-  const w = repsFromLaps(laps) ?? repsFromSpeed(recs);
+  const w = repsFromLaps(laps) ?? repsFromSpeed(recs, slowestRepS);
   const totalS = s.totalTimerTime ?? 0;
   const kind = workoutKind(w, totalS);
 
@@ -140,7 +162,7 @@ export function summarizeFit(msgs) {
   const feel = s.workoutFeel != null ? FEEL.reduce((a, f) => (Math.abs(f[0] - s.workoutFeel) < Math.abs(a[0] - s.workoutFeel) ? f : a))[1] : null;
 
   return {
-    v: 1,
+    v: FIT_V,
     rpe: s.workoutRpe != null ? r1(s.workoutRpe / 10) : null, feel,
     te: r1(s.totalTrainingEffect), teAnaerobic: r1(s.totalAnaerobicTrainingEffect), power: r0(s.avgPower), np: r0(s.normalizedPower),
     ascent: r0(s.totalAscent), descent: r0(s.totalDescent), profile,
@@ -151,9 +173,9 @@ export function summarizeFit(msgs) {
 }
 
 /** Download + summarize one activity through a garminClient (needs .token() and BASE). */
-export async function fetchFitSummary({ base, token, fetchImpl = fetch }, id) {
+export async function fetchFitSummary({ base, token, fetchImpl = fetch, slowestRepS = null }, id) {
   const r = await fetchImpl(`${base}/download-service/files/activity/${encodeURIComponent(id)}`, { headers: { Accept: "*/*", Authorization: `Bearer ${await token()}` } });
   if (!r.ok) throw Object.assign(new Error(`Garmin FIT ${r.status}`), { status: r.status });
   const buf = Buffer.from(await r.arrayBuffer());
-  return summarizeFit(decodeFit(buf[0] === 0x50 ? unzipFirst(buf) : buf));
+  return summarizeFit(decodeFit(buf[0] === 0x50 ? unzipFirst(buf) : buf), { slowestRepS });
 }
