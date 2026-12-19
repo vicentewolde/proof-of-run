@@ -42,7 +42,33 @@ const ES = {
   "load from heart rate (TRIMP)": "carga según frecuencia cardíaca (TRIMP)", "load from minutes (add max and resting HR for TRIMP)": "carga según minutos (agrega FC máx. y en reposo para TRIMP)",
   "Sync Garmin and save your race to see the dashboard.": "Sincroniza Garmin y guarda tu carrera para ver el panel.",
   "Could not open the lab: ": "No se pudo abrir el laboratorio: ",
+  "3 · Your plan": "3 · Tu plan", "4 · Your numbers": "4 · Tus números", "Settings: Garmin, race and goal": "Ajustes: Garmin, carrera y meta",
+  "Today": "Hoy", "Tomorrow": "Mañana", "This week": "Esta semana", "Season": "Temporada", "Automatic adjustments": "Ajustes automáticos",
+  "Rest": "Descanso", "Easy + strides": "Suave + aceleraciones", "Long run": "Tirada larga", "Long run with marathon pace": "Tirada larga con ritmo maratón",
+  "Threshold": "Umbral", "Intervals": "Series", "Marathon pace": "Ritmo maratón", "Run": "Corrida", "Race": "Carrera",
+  "warm-up": "calentamiento", "cool-down": "enfriamiento", "easy": "suave", "marathon": "maratón", "threshold": "umbral", "interval": "series",
+  "{n} × {d} m at {p}, {r} jog between": "{n} × {d} m a {p}, {r} trote entre cada una", "{n} strides of {s} s": "{n} aceleraciones de {s} s",
+  "{k} km at {p}": "{k} km a {p}", "{k} km easy": "{k} km suave",
+  "done": "hecho", "planned": "plan", "km this week": "km esta semana", "of": "de", "goal pace": "ritmo meta",
+  "base": "base", "build": "desarrollo", "specific": "específico", "taper": "afinamiento",
+  "peak {k} km/week": "peak {k} km/semana", "weeks": "semanas",
+  "Adjusted: HRV low, so easy today": "Ajustado: VFC baja, hoy suave", "Adjusted: resting HR up, so easy today": "Ajustado: FC en reposo alta, hoy suave",
+  "Adjusted: accumulated fatigue, so easy": "Ajustado: fatiga acumulada, suave", "Adjusted: HRV slightly low, fewer reps": "Ajustado: VFC algo baja, menos repeticiones",
+  "Last week you ran {r} of {p} km planned: the plan holds the volume instead of piling up.": "La semana pasada corriste {r} de {p} km planificados: el plan mantiene el volumen en vez de acumular.",
+  "Your fitness moved from VDOT {a} to {b}: paces updated.": "Tu nivel pasó de VDOT {a} a {b}: ritmos actualizados.",
+  "Missed {t} on {d}: not made up, to protect recovery.": "Faltó {t} el {d}: no se recupera, para proteger la recuperación.",
+  "HRV is low: hard sessions of the next 2 days became easy.": "VFC baja: las sesiones duras de los próximos 2 días pasaron a suaves.",
+  "Resting HR is above your usual: hard sessions of the next 2 days became easy.": "FC en reposo sobre lo habitual: las sesiones duras de los próximos 2 días pasaron a suaves.",
+  "Form is {t}: the next hard session became easy.": "Tu frescura está en {t}: la próxima sesión dura pasó a suave.",
+  "HRV slightly low: a third fewer reps.": "VFC algo baja: un tercio menos de repeticiones.",
+  "{d}: {a} → {b}": "{d}: {a} → {b}",
+  "No adjustments yet: the plan adapts after each Garmin sync (every 3 hours).": "Sin ajustes todavía: el plan se adapta tras cada sincronización con Garmin (cada 3 horas).",
+  "Preferences": "Preferencias", "Long run day": "Día de tirada larga", "Rest days": "Días de descanso", "Hard days": "Días de calidad",
+  "Max km per week (optional)": "Máx. km por semana (opcional)", "Save and rebuild the plan": "Guardar y rehacer el plan",
+  "Save your race and goal to get a plan.": "Guarda tu carrera y meta para tener un plan.",
+  "The plan needs your fitness: sync Garmin or add a race time.": "El plan necesita tu nivel: sincroniza Garmin o agrega un tiempo de carrera.",
 };
+const DOW = lang === "es" ? ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"] : ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const t = (k, v = {}) => { let s = lang === "es" ? ES[k] ?? k : k; for (const [a, b] of Object.entries(v)) s = s.split(`{${a}}`).join(String(b)); return s; };
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 const pace = (s) => (s ? `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}` : "–");
@@ -61,7 +87,7 @@ export function labEntry(c) {
     <button type="button" class="btn primary" data-lab="open">${t("Open my lab")}</button><p class="hint">${t("One signature proves it is you (nothing is sent to the network).")}</p>`;
   box = wrap;
   wrap.addEventListener("click", click);
-  wrap.addEventListener("submit", (e) => { e.preventDefault(); save(e.target); });
+  wrap.addEventListener("submit", (e) => { e.preventDefault(); if (e.target.dataset.form === "prefs") savePrefs(e.target); else save(e.target); });
   return wrap;
 }
 
@@ -91,6 +117,12 @@ async function save(form) {
   try { st.profile = (await call("/api/lab/profile", { profile })).profile; await render(); note(t("Saved.")); } catch (err) { note(err.message); }
 }
 
+async function savePrefs(form) {
+  const f = new FormData(form), nums = (k) => f.getAll(k).map(Number);
+  const prefs = { longDay: Number(f.get("longDay")), restDays: nums("rest"), qualityDays: nums("hard"), maxKm: Number(f.get("maxKm")) || null };
+  try { await call("/api/lab/prefs", { prefs }); await render(); note(t("Saved.")); } catch (err) { note(err.message); }
+}
+
 async function render() {
   const g = st.garmin, p = st.profile;
   const when = g.lastSync ? new Date(g.lastSync).toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" }) : null;
@@ -115,11 +147,81 @@ async function render() {
       <label>${t("Days per week")}<input name="days" type="number" min="2" max="7" value="${esc(p?.daysPerWeek ?? 4)}"></label></div>
     <label>${t("Notes for the coach")}<textarea name="notes" maxlength="400" rows="2" placeholder="${t("injuries, schedule, terrain…")}">${esc(p?.notes ?? "")}</textarea></label>
     <button class="btn primary">${t("Save")}</button></form></section>`;
+  const ready = p && g.counts.runs;
   box.innerHTML = `<div class="lab-head"><span class="label">${t("Training lab")}</span><span class="hint">${t("Your marathon coach on your own Garmin data. Only you see it.")}</span></div>
-    ${garmin}${profile}<section class="lab-step"><h3>${t("3 · Today")}</h3><div id="labDash"><p class="hint">…</p></div></section>`;
-  const dash = box.querySelector("#labDash");
-  if (!p || !g.counts.runs) { dash.innerHTML = `<p class="hint">${t("Sync Garmin and save your race to see the dashboard.")}</p>`; return; }
-  try { dash.innerHTML = dashboard(await call("/api/lab/state")); } catch (err) { dash.innerHTML = `<p class="lab-warn">${esc(err.message)}</p>`; }
+    ${ready ? `<details class="lab-settings"><summary>${t("Settings: Garmin, race and goal")}</summary>${garmin}${profile}</details>` : garmin + profile}
+    <section class="lab-step"><h3>${t("3 · Your plan")}</h3><div id="labPlan"><p class="hint">…</p></div></section>
+    <section class="lab-step"><h3>${t("4 · Your numbers")}</h3><div id="labDash"><p class="hint">…</p></div></section>`;
+  const dash = box.querySelector("#labDash"), planBox = box.querySelector("#labPlan");
+  if (!ready) { dash.innerHTML = planBox.innerHTML = `<p class="hint">${t("Sync Garmin and save your race to see the dashboard.")}</p>`; return; }
+  const [stR, plR] = await Promise.allSettled([call("/api/lab/state"), call("/api/lab/plan")]);
+  dash.innerHTML = stR.status === "fulfilled" ? dashboard(stR.value) : `<p class="lab-warn">${esc(stR.reason?.message)}</p>`;
+  planBox.innerHTML = plR.status === "fulfilled" ? planView(plR.value) : `<p class="lab-warn">${esc(plR.reason?.message)}</p>`;
+}
+
+// ---------- the adaptive plan (server/coach-plan.mjs) ----------
+const dayName = (d) => DOW[new Date(`${d}T00:00:00Z`).getUTCDay()];
+const dm = (d) => `${dayName(d)} ${Number(d.slice(8))}`;
+const PACE = (pl, k) => (k === "easy" ? `${pace(pl.paces.easy[0])}–${pace(pl.paces.easy[1])}` : pace(pl.paces[k]));
+function steps(pl, d) {
+  return (d.steps ?? []).map((x) => {
+    if (x.kind === "warmup") return `${x.km} km ${t("warm-up")}`;
+    if (x.kind === "cooldown") return `${x.km} km ${t("cool-down")}`;
+    if (x.kind === "reps") return t("{n} × {d} m at {p}, {r} jog between", { n: x.n, d: x.distM, p: PACE(pl, x.pace) + "/km", r: x.restS >= 120 ? `${x.restS / 60} min` : `${x.restS} s` });
+    if (x.kind === "strides") return t("{n} strides of {s} s", { n: x.n, s: x.sec });
+    if (x.kind === "run") return x.pace === "easy" ? t("{k} km easy", { k: x.km }) + ` (${PACE(pl, "easy")}/km)` : t("{k} km at {p}", { k: x.km, p: `${PACE(pl, x.pace)}/km (${t(x.pace)})` }) + (x.pace === "marathon" && pl.goalPaceS ? ` · ${t("goal pace")} ${pace(pl.goalPaceS)}` : "");
+    if (x.kind === "race") return `${x.km} km`;
+    return "";
+  }).filter(Boolean);
+}
+const ADAPT = { "hrv-red": "Adjusted: HRV low, so easy today", "rhr-up": "Adjusted: resting HR up, so easy today", fatigue: "Adjusted: accumulated fatigue, so easy", "hrv-amber": "Adjusted: HRV slightly low, fewer reps" };
+function reasonText(r) {
+  if (r.code === "short-week") return t("Last week you ran {r} of {p} km planned: the plan holds the volume instead of piling up.", { r: r.ran, p: r.planned });
+  if (r.code === "fitness") return t("Your fitness moved from VDOT {a} to {b}: paces updated.", { a: r.from, b: r.to });
+  if (r.code === "missed") return t("Missed {t} on {d}: not made up, to protect recovery.", { t: t(TYPE[r.type] ?? r.type), d: dm(r.date) });
+  if (r.code === "hrv-red") return t("HRV is low: hard sessions of the next 2 days became easy.");
+  if (r.code === "rhr-up") return t("Resting HR is above your usual: hard sessions of the next 2 days became easy.");
+  if (r.code === "fatigue") return t("Form is {t}: the next hard session became easy.", { t: r.tsb });
+  if (r.code === "hrv-amber") return t("HRV slightly low: a third fewer reps.");
+  return r.code;
+}
+const TYPE = { long: "Long run", threshold: "Threshold", intervals: "Intervals", marathon: "Marathon pace", easy: "Easy", rest: "Rest", race: "Race", run: "Run" };
+function sessionCard(pl, d, label) {
+  if (!d) return "";
+  const st = steps(pl, d);
+  return `<div class="lab-card lab-session is-${esc(d.type)}"><span class="label">${esc(label)} · ${esc(dm(d.date))}</span>
+    <b>${esc(t(d.title ?? TYPE[d.type] ?? d.type))}${d.km ? ` · ${esc(d.km)} km` : ""}</b>
+    ${d.pace ? `<span class="lab-pace">${pace(d.pace[0])}–${pace(d.pace[1])} /km</span>` : ""}
+    ${st.length > 1 || d.type !== "easy" ? `<ul class="lab-steps">${st.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
+    ${d.adapted ? `<small class="lab-adapted">${esc(t(ADAPT[d.adapted] ?? d.adapted))}</small>` : ""}
+    ${d.doneKm > 0 ? `<small class="lab-done">✓ ${esc(d.doneKm)} km ${t("done")}</small>` : ""}</div>`;
+}
+function planView(o) {
+  const pl = o.plan, v = o.view;
+  if (!pl) return `<p class="hint">${t(st?.profile ? "The plan needs your fitness: sync Garmin or add a race time." : "Save your race and goal to get a plan.")}</p>`;
+  const today = v.today?.date;
+  const wk = v.week;
+  const week = `<div class="lab-card"><span class="label">${t("This week")} · ${t(wk.phase)}</span>
+    <b>${esc(wk.doneKm)} <small>${t("of")} ${esc(wk.plannedKm)} ${t("km this week")}</small></b>
+    <ul class="lab-week">${wk.days.map((d) => `<li class="${d.date === today ? "is-today" : ""}${d.doneKm > 0 ? " is-done" : ""}${d.adapted ? " is-adapted" : ""}">
+      <span>${esc(dm(d.date))}</span><span>${esc(t(d.title ?? TYPE[d.type] ?? d.type))}</span><span>${d.km ? `${esc(d.km)} km` : "–"}</span><span>${d.doneKm > 0 ? `✓ ${esc(d.doneKm)}` : d.past ? "" : ""}</span></li>`).join("")}</ul></div>`;
+  const max = Math.max(...pl.weeks.map((w) => w.targetKm));
+  const season = `<div class="lab-card"><span class="label">${t("Season")} · ${t("peak {k} km/week", { k: pl.peakKm })} · ${esc(pl.weeks.length)} ${t("weeks")}</span>
+    <div class="lab-season" role="img" aria-label="${pl.weeks.map((w) => w.targetKm).join(", ")} km">${pl.weeks.map((w) => `<i class="ph-${esc(w.phase)}${w.start === wk.start ? " is-now" : ""}" style="height:${Math.max(4, (w.targetKm / max) * 100)}%" title="${esc(w.start)} · ${esc(w.targetKm)} km · ${esc(t(w.phase))}"></i>`).join("")}</div>
+    <div class="lab-legend">${["base", "build", "specific", "taper"].map((p) => `<span class="ph-${p}"><i></i>${t(p)}</span>`).join("")}</div></div>`;
+  const log = o.log?.length ? `<ul class="lab-log">${o.log.map((e) => `<li><span>${esc(dm(e.day))}</span><div>${e.reasons.map((r) => `<p>${esc(reasonText(r))}</p>`).join("")}${e.changes.slice(0, 4).map((c) => `<p class="hint">${esc(t("{d}: {a} → {b}", { d: dm(c.date), a: `${t(TYPE[c.from.type] ?? c.from.type)} ${c.from.km ?? 0} km`, b: `${t(TYPE[c.to.type] ?? c.to.type)} ${c.to.km ?? 0} km` }))}</p>`).join("")}</div></li>`).join("")}</ul>`
+    : `<p class="hint">${t("No adjustments yet: the plan adapts after each Garmin sync (every 3 hours).")}</p>`;
+  const pf = o.prefs;
+  const dayOpts = (sel) => DOW.map((n, i) => `<option value="${i}"${sel === i ? " selected" : ""}>${n}</option>`).join("");
+  const checks = (name, arr) => DOW.map((n, i) => `<label class="lab-chk"><input type="checkbox" name="${name}" value="${i}"${arr.includes(i) ? " checked" : ""}>${n}</label>`).join("");
+  const prefs = `<details class="lab-settings"><summary>${t("Preferences")}</summary><form class="lab-form" data-form="prefs">
+    <label>${t("Long run day")}<select name="longDay">${dayOpts(pf.longDay)}</select></label>
+    <fieldset><legend>${t("Rest days")}</legend><div class="lab-chks">${checks("rest", pf.restDays)}</div></fieldset>
+    <fieldset><legend>${t("Hard days")}</legend><div class="lab-chks">${checks("hard", pf.qualityDays)}</div></fieldset>
+    <label>${t("Max km per week (optional)")}<input name="maxKm" type="number" min="20" max="200" value="${esc(pf.maxKm ?? "")}"></label>
+    <button class="btn primary">${t("Save and rebuild the plan")}</button></form></details>`;
+  return `<div class="lab-grid">${sessionCard(pl, v.today, t("Today"))}${sessionCard(pl, v.tomorrow, t("Tomorrow"))}</div>
+    ${week}${season}<div class="lab-card"><span class="label">${t("Automatic adjustments")}</span>${log}</div>${prefs}`;
 }
 
 function dashboard(s) {

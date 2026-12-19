@@ -322,6 +322,9 @@ Object.assign(api, coachRoutes({ Bad, key: () => process.env.ANTHROPIC_API_KEY |
 const envNow = (k) => process.env[k] || (readFileSync(join(ROOT, ".env"), "utf8").match(new RegExp(`^\\s*${k}\\s*=\\s*(.*?)\\s*$`, "m"))?.[1] ?? null);
 const lab = labRoutes({ dataDir: DATA, Bad, owners: runner.owners, owner: () => envNow("COACH_OWNER"), key: () => envNow("GARMIN_PERSONAL_API_KEY") });
 for (const k of Object.keys(lab)) if (k.includes(" /api/")) api[k] = lab[k];
+// the training lab adapts by itself: a short Garmin sync every 3 hours (and once 1 min after start), then the plan
+const labAuto = () => lab.auto().catch((e) => console.error("lab auto-sync", e.message));
+setTimeout(labAuto, 60_000).unref?.(); setInterval(labAuto, 3 * 3600_000).unref?.();
 // brand bounties (server/bounties.mjs) and the public ranking (server/ranking.mjs)
 const bnty = bountyRoutes({
   dataDir: DATA, need, isG, isC, noJudge: NO_JUDGE,

@@ -8,6 +8,9 @@
 //   POST /api/lab/profile { token, address, profile }         → { profile }              (race, goal, PRs, HR, days/week)
 //   POST /api/lab/sync    { token, address, days? (≤ 365) }   → { counts, lastSync }     (pulls Garmin into DATA_DIR/lab)
 //   POST /api/lab/state   { token, address }                  → the athlete state: paces, predictions, load, readiness
+//   POST /api/lab/plan    { token, address }                  → { plan, view, log }  the adaptive plan (server/coach-plan.mjs)
+//   POST /api/lab/prefs   { token, address, prefs }           → { prefs, plan, view, log }  long-run day, rest days, hard days, max km
+// auto(): what the server runs every few hours (server.mjs): a short Garmin sync, then the plan adapts to it.
 //
 // Garmin Personal API (https://developer.garmin.com/gc-developer-program/personal/personal-faq/): the key (from
 // GARMIN_PERSONAL_API_KEY, never logged) is exchanged for a 24 h bearer token at TOKEN_PATH; data calls are GETs on
@@ -16,6 +19,7 @@
 // Storage: DATA_DIR/lab/{profile,activities,wellness,sync}.json. Only training summaries are kept (no GPS tracks).
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { adaptPlan, cleanPrefs, todayView } from "./coach-plan.mjs";
 import { criticalSpeed, hrvReadiness, longRunCheck, marathonEnsemble, pmc, raceTime, trainingPaces, trimp, vdot } from "./coach-models.mjs";
 
 export const BASE = "https://personal.connectapi.garmin.com";
@@ -218,6 +222,28 @@ export function labRoutes({ dataDir, Bad, owners, owner, key, fetchImpl = fetch,
     return { garmin: { configured: !!key(), lastSync: sync?.at ?? null, error: sync?.error ?? null, counts: { runs: acts.length, days: Object.keys(well).length } }, profile: read(f("profile"), null) };
   };
 
+  const stateNow = () => athleteState({ profile: read(f("profile"), null), activities: read(f("activities"), []), wellness: read(f("wellness"), {}) }, ymd(now()));
+  const prefsNow = () => cleanPrefs(read(f("prefs"), {}), read(f("profile"), null)?.daysPerWeek ?? 6);
+  /** Rebuilds the plan from the fresh state and keeps a log of what changed and why (last 60 entries). */
+  function replan() {
+    const profile = read(f("profile"), null);
+    if (!profile) return null;
+    const today = ymd(now());
+    const { plan, changes } = adaptPlan({ prev: read(f("plan"), null), state: stateNow(), profile, prefs: prefsNow(), activities: read(f("activities"), []), today });
+    if (!plan) return null;
+    write(f("plan"), plan);
+    const reasons = plan.updated?.reasons ?? [];
+    if (changes.length || reasons.length) {
+      const log = read(f("planlog"), []);
+      // one entry per day: a later run the same day replaces it
+      const entry = { at: new Date(now()).toISOString(), day: today, reasons, changes };
+      const keep = log.filter((e) => e.day !== today);
+      write(f("planlog"), [...keep, entry].slice(-60));
+    }
+    return plan;
+  }
+  const planOut = () => { const plan = read(f("plan"), null) ?? replan(); return { plan, view: todayView(plan, ymd(now())), log: read(f("planlog"), []).slice(-10).reverse(), prefs: prefsNow() }; };
+
   async function sync(days) {
     const to = now(), from = to - days * DAY;
     // activities: page through the search (newest first) until we pass `from`
@@ -239,12 +265,20 @@ export function labRoutes({ dataDir, Bad, owners, owner, key, fetchImpl = fetch,
     }
     const acts = [...byId.values()].sort((x, y) => x.start.localeCompare(y.start));
     write(f("activities"), acts); write(f("wellness"), wellness); write(f("sync"), { at: new Date(now()).toISOString() });
+    try { replan(); } catch (e) { console.error("lab replan", e.message); }
     return status().garmin;
   }
 
   return {
     "POST /api/lab/status": async (b) => { allow(b); return status(); },
-    "POST /api/lab/profile": async (b) => { allow(b); const p = cleanProfile(b.profile, Bad); write(f("profile"), p); return { profile: p }; },
+    "POST /api/lab/profile": async (b) => { allow(b); const p = cleanProfile(b.profile, Bad); write(f("profile"), p); replan(); return { profile: p }; },
+    "POST /api/lab/plan": async (b) => { allow(b); return planOut(); },
+    "POST /api/lab/prefs": async (b) => {
+      allow(b);
+      write(f("prefs"), cleanPrefs(b.prefs ?? {}, read(f("profile"), null)?.daysPerWeek ?? 6));
+      replan();
+      return planOut();
+    },
     "POST /api/lab/sync": async (b) => {
       allow(b);
       const days = Math.min(Math.max(Math.round(n(b.days) ?? 120), 7), 365);
@@ -256,7 +290,15 @@ export function labRoutes({ dataDir, Bad, owners, owner, key, fetchImpl = fetch,
       return athleteState({ profile: read(f("profile"), null), activities: read(f("activities"), []), wellness: read(f("wellness"), {}) }, ymd(now()));
     },
     /** For the coach tools (server/agent.mjs): the same state without an HTTP session. */
-    state: () => athleteState({ profile: read(f("profile"), null), activities: read(f("activities"), []), wellness: read(f("wellness"), {}) }, ymd(now())),
+    state: stateNow,
+    plan: planOut,
+    setPrefs: (p) => { write(f("prefs"), cleanPrefs({ ...prefsNow(), ...p }, read(f("profile"), null)?.daysPerWeek ?? 6)); replan(); return planOut(); },
+    /** The timer's job: the last 10 days from Garmin, then the plan adapts. Quietly does nothing without a key. */
+    auto: async () => {
+      if (!key() || !owner() || !existsSync(f("profile"))) return null;
+      if (!syncing) syncing = sync(10).finally(() => { syncing = null; });
+      return syncing;
+    },
     hasData: () => existsSync(f("activities")),
   };
 }
