@@ -32,6 +32,14 @@ const ES = {
   "Paces (Daniels)": "Ritmos (Daniels)", "Easy": "Suave", "Marathon": "Maratón", "Threshold": "Umbral", "Interval": "Series", "Repetition": "Repeticiones",
   "from your {d} of {t}": "según tus {t} en {d}",
   "Race predictor": "Predicción de carreras",
+  "Quality sessions (from the FIT files)": "Sesiones de calidad (de los archivos FIT)",
+  "steady": "continuo", "tempo": "tempo", "intervals": "series", "cruise intervals": "series largas", "short intervals": "series cortas", "fartlek": "fartlek", "strides": "rectas",
+  "effort": "esfuerzo", "very weak": "muy débil", "weak": "débil", "normal": "normal", "strong": "fuerte", "very strong": "muy fuerte",
+  "aerobic decoupling": "desacople aeróbico (pulso vs ritmo, 1.ª vs 2.ª mitad)",
+  "time": "tiempo", "pace": "ritmo", "rec": "rec",
+  "Last 14 days: effort {r}/10 on average · {w} runs felt weak · from the questions your Forerunner asks after each run.": "Últimos 14 días: esfuerzo promedio {r}/10 · {w} corridas te sentiste débil · de las preguntas que hace tu Forerunner al terminar.",
+  "{n} FIT files read (runs since {d} and every race).": "{n} archivos FIT leídos (corridas desde {d} y todas las carreras).",
+  "Structured workouts come from the laps your watch marks as work and rest; the rest are found in the speed trace (fartlek, tempo).": "Las series programadas salen de las vueltas que el reloj marca como trabajo y descanso; las demás se detectan en la velocidad segundo a segundo (fartlek, tempo).",
   "Your coach asks": "Tu coach pregunta",
   "On {d} you ran {k} km in {t}; the model expected {p}. Was it a race at full effort?": "El {d} corriste {k} km en {t}; el modelo esperaba {p}. ¿Fue una carrera a fondo?",
   "Yes, all-out": "Sí, a fondo", "No, not all-out": "No, no fue a fondo",
@@ -348,6 +356,24 @@ function predictor(s) {
   ${f.calibration?.length ? `<details class="lab-settings"><summary>${t("Your races used to calibrate")} (${f.calibration.length})</summary><ul class="lab-runs lab-cal">${(bt ?? f.calibration).slice().reverse().map((c) => `<li><span>${esc(c.date)}</span><b>${esc(c.km)} km</b><span>${esc(c.actual ?? c.time)}</span><span>${c.predicted ? `${t("predicted")} ${esc(c.predicted)} (${c.errPct > 0 ? "+" : ""}${esc(c.errPct)} %)` : ""}</span></li>`).join("")}</ul></details>` : ""}`;
 }
 
+const KIND = { steady: "steady", tempo: "tempo", intervals: "intervals", "cruise-intervals": "cruise intervals", "short-intervals": "short intervals", fartlek: "fartlek", strides: "strides" };
+function runRow(x) {
+  const tags = [x.kind && x.kind !== "steady" ? `<i class="lab-tag">${t(KIND[x.kind] ?? x.kind)}</i>` : "",
+    x.rpe != null ? `<i class="lab-tag" title="RPE">${t("effort")} ${esc(x.rpe)}</i>` : "",
+    x.feel ? `<i class="lab-tag is-${esc(x.feel.replace(" ", "-"))}">${t(x.feel)}</i>` : "",
+    x.weather?.tempC != null ? `<i class="lab-tag">${esc(Math.round(x.weather.tempC))} °C</i>` : "",
+    x.decoupling != null ? `<i class="lab-tag" title="${t("aerobic decoupling")}">Pa:HR ${esc(x.decoupling)} %</i>` : ""].join("");
+  return `<li><span>${esc(x.date)}</span><b>${esc(x.km)} km</b><span>${pace(x.paceS)}/km</span><span>${x.avgHr ? `${esc(x.avgHr)} bpm` : ""}</span>
+    ${x.repSummary || tags ? `<div class="lab-more">${x.repSummary ? `<b>${esc(x.repSummary)}</b>` : ""}${tags}</div>` : ""}</li>`;
+}
+function workoutsCard(s) {
+  if (!s.workouts?.length) return "";
+  return `<div class="lab-card"><span class="label">${t("Quality sessions (from the FIT files)")}</span><ul class="lab-wos">${s.workouts.map((x) => `<li><details><summary><span>${esc(x.date)}</span> <i class="lab-tag">${t(KIND[x.kind] ?? x.kind)}</i> <b>${esc(x.repSummary)}</b>${x.rpe != null ? ` <i class="lab-tag">${t("effort")} ${esc(x.rpe)}</i>` : ""}${x.feel ? ` <i class="lab-tag">${t(x.feel)}</i>` : ""}</summary>
+    <div class="lab-tablewrap"><table class="lab-table"><thead><tr><th>#</th><th>m</th><th>${t("time")}</th><th>${t("pace")}</th><th>HR</th><th>${t("rec")}</th></tr></thead><tbody>
+    ${x.workout.reps.map((r, i) => `<tr><td>${i + 1}</td><td>${esc(r.distM)}</td><td>${pace(r.timeS)}</td><td>${pace(r.paceS)}</td><td>${esc(r.avgHr ?? "")}${r.maxHr ? `/${esc(r.maxHr)}` : ""}</td><td>${x.workout.rests[i] ? pace(x.workout.rests[i].timeS) : ""}</td></tr>`).join("")}</tbody></table></div></details></li>`).join("")}</ul>
+    <small>${t("Structured workouts come from the laps your watch marks as work and rest; the rest are found in the speed trace (fartlek, tempo).")}</small></div>`;
+}
+
 function dashboard(s) {
   const r = s.readiness, hrv = r.hrv?.status ?? "unknown";
   const advice = { green: "Train as planned.", amber: "Keep it easy today.", red: "Rest or very easy.", unknown: "Needs 14 days of HRV from the watch." }[hrv];
@@ -371,5 +397,8 @@ function dashboard(s) {
   <div class="lab-card"><span class="label">${t("Last 8 weeks")}</span>
     <div class="lab-bars" role="img" aria-label="${s.volume.weeklyKm.join(", ")} km">${s.volume.weeklyKm.map((k) => `<i style="height:${Math.max(3, (k / maxKm) * 100)}%" title="${k} km"><em>${Math.round(k)}</em></i>`).join("")}</div>
     <small><b>${esc(s.volume.meanWeeklyKm)}</b> ${t("km/week on average")} · ${t("Next long run: at most {k} km", { k: s.guards.nextLongRunMaxKm })} ${t("(10 % over your longest of the last 30 days)")}</small></div>
-  <div class="lab-card"><span class="label">${t("Recent runs")}</span><ul class="lab-runs">${s.recent.map((x) => `<li><span>${esc(x.date)}</span><b>${esc(x.km)} km</b><span>${pace(x.paceS)}/km</span><span>${x.avgHr ? `${esc(x.avgHr)} bpm` : ""}</span></li>`).join("")}</ul></div>`;
+  ${workoutsCard(s)}
+  <div class="lab-card"><span class="label">${t("Recent runs")}</span><ul class="lab-runs lab-runs2">${s.recent.map(runRow).join("")}</ul>
+    ${s.feel?.runs ? `<small>${t("Last 14 days: effort {r}/10 on average · {w} runs felt weak · from the questions your Forerunner asks after each run.", { r: s.feel.rpeMean ?? "–", w: s.feel.weak })}</small>` : ""}
+    ${s.fitCoverage ? `<small>${t("{n} FIT files read (runs since {d} and every race).", { n: s.fitCoverage.read, d: s.fitCoverage.from })}</small>` : ""}</div>`;
 }

@@ -75,7 +75,7 @@ test("routes: owner only, key exchange, sync and state", async () => {
   const me = { token: "ok", address: OWNER };
   assert.equal((await r["POST /api/lab/status"](me)).garmin.configured, true);
   const g = await r["POST /api/lab/sync"]({ ...me, days: 30 });
-  assert.deepEqual(g.counts, { runs: 2, days: 1 });
+  assert.deepEqual(g.counts, { runs: 2, days: 1, fit: 0 });
   assert.equal(calls[0][1], "ApiKey k3y");
   assert.ok(calls.slice(1).every(([, a]) => a === "Bearer header.eyJleHAiOjk5OTk5OTk5OTl9.sig"));
   assert.equal(calls.filter(([u]) => u === BASE + TOKEN_PATH).length, 1, "the bearer is cached");

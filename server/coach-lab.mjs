@@ -21,6 +21,8 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createHash, randomBytes } from "node:crypto";
 import { join } from "node:path";
 import { adaptPlan, cleanPrefs, todayView } from "./coach-plan.mjs";
+import { fetchFitSummary } from "./garmin-fit.mjs";
+import { weatherAt } from "./weather.mjs";
 import { criticalSpeed, fadeModel, fitnessIndex, personalExponent, trainingBlock, hrMaxFrom, hrVo2max, hrvReadiness, longRunCheck, marathonEnsemble, pmc, raceTime, riegel, trainingPaces, trimp, vdot } from "./coach-models.mjs";
 
 export const BASE = "https://personal.connectapi.garmin.com";
@@ -31,6 +33,7 @@ const DAY = 86400_000;
 
 const ymd = (d) => new Date(d).toISOString().slice(0, 10);
 const HISTORY_FROM = "2022-01-01";
+const FIT_FROM = "2025-01-01"; // runs whose FIT file we read (plus every race)
 const n = (x) => (typeof x === "number" && Number.isFinite(x) ? x : typeof x === "string" && x.trim() !== "" && Number.isFinite(+x) ? +x : null);
 const clean = (s, max) => String(s ?? "").replace(/[\u0000-\u001f\u007f<>]/g, " ").replace(/\s+/g, " ").trim().slice(0, max);
 /** "3:15:00" | "45:30" → seconds, or null. */
@@ -63,6 +66,32 @@ export function cleanProfile(p, Bad) {
   }
   if (out.hrMax && out.hrRest && out.hrRest >= out.hrMax) bad("resting HR must be below max HR");
   return out;
+}
+
+/** A run for the dashboard and the coach, with what its FIT file says (when read). */
+function runOut(r, x, reps = false) {
+  const base = { id: r.id, date: r.date, km: Math.round(r.distM / 100) / 10, paceS: (r.movingS ?? r.durS) / (r.distM / 1000), avgHr: r.avgHr };
+  if (!x || x.err) return base;
+  return { ...base, kind: x.kind, rpe: x.rpe, feel: x.feel, te: x.te, decoupling: x.decoupling, ascent: x.ascent,
+    weather: x.weather ? { tempC: x.weather.tempC, dewC: x.weather.dewC } : null,
+    ...(x.workout ? { reps: x.workout.reps.length, repSummary: repSummary(x.workout) } : {}),
+    ...(reps && x.workout ? { workout: x.workout } : {}) };
+}
+const mmssOut = (x) => `${Math.floor(x / 60)}:${String(Math.round(x % 60)).padStart(2, "0")}`;
+/** "5 × 1200 m @ 4:06/km · HR 162 · rec 1:53" */
+export function repSummary(w) {
+  const reps = w.reps, n = reps.length;
+  const avg = (k) => reps.reduce((a, x) => a + (x[k] ?? 0), 0) / n;
+  const d = avg("distM"), sameDist = reps.every((x) => Math.abs(x.distM - d) / d < 0.12);
+  const size = sameDist ? (d >= 950 ? `${Math.round(d / 100) * 100} m` : `${Math.round(d / 50) * 50} m`) : `${mmssOut(avg("timeS"))}`;
+  const pace = reps.reduce((a, x) => a + x.timeS, 0) / (reps.reduce((a, x) => a + x.distM, 0) / 1000);
+  const rest = w.rests?.length ? w.rests.reduce((a, x) => a + x.timeS, 0) / w.rests.length : null;
+  return `${n > 1 ? `${n} × ` : ""}${size} @ ${mmssOut(pace)}/km${reps[0].avgHr ? ` · HR ${Math.round(avg("avgHr"))}` : ""}${rest ? ` · rec ${mmssOut(rest)}` : ""}`;
+}
+/** RPE and feel over a window: means and how many runs felt weak. */
+function feelSummary(xs) {
+  const rpe = xs.map((x) => x.rpe).filter((v) => v != null), weak = xs.filter((x) => x.feel === "weak" || x.feel === "very weak").length;
+  return { runs: xs.length, rpeMean: rpe.length ? Math.round((rpe.reduce((a, b) => a + b, 0) / rpe.length) * 10) / 10 : null, weak };
 }
 
 /** One Garmin activity summary → our row, or null when it is not a run. */
@@ -160,7 +189,7 @@ const chunks = (from, to, size) => { const out = []; for (let a = from; a <= to;
 const hmsOut = (x) => { x = Math.round(x); const h = Math.floor(x / 3600), m = Math.floor((x % 3600) / 60), q = x % 60; return (h ? `${h}:${String(m).padStart(2, "0")}` : `${m}`) + `:${String(q).padStart(2, "0")}`; };
 
 /** The athlete state the lab shows and the coach explains. Pure: data in, numbers out. */
-export function athleteState({ profile, activities, wellness, raceNotes = {}, plannedKm = null }, today = ymd(Date.now())) {
+export function athleteState({ profile, activities, wellness, raceNotes = {}, plannedKm = null, fit = {} }, today = ymd(Date.now())) {
   const t0 = Date.parse(today);
   const runs = [...(activities ?? [])].sort((a, b) => a.start.localeCompare(b.start));
   const since = (days) => runs.filter((r) => Date.parse(r.date) > t0 - days * DAY && r.date <= today);
@@ -312,7 +341,11 @@ export function athleteState({ profile, activities, wellness, raceNotes = {}, pl
     load: form ? { ctl: Math.round(form.ctl), atl: Math.round(form.atl), tsb: Math.round(form.tsb), basis: hrOk ? "trimp" : "minutes", last42: chart.slice(-42).map((r) => ({ date: r.date, ctl: Math.round(r.ctl), atl: Math.round(r.atl), tsb: Math.round(r.tsb) })) } : null,
     readiness: { hrv, rhr: rhrToday, rhrMean: rhrMean && Math.round(rhrMean * 10) / 10, rhrUp: rhrToday && rhrMean ? rhrToday - rhrMean >= 5 : null },
     guards: { nextLongRunMaxKm: Math.round((longRunCheck(1, longest30 || null)?.limitKm ?? 10) * 10) / 10 },
-    recent: runs.slice(-10).reverse().map(({ id, date, distM, durS, movingS, avgHr }) => ({ id, date, km: Math.round(distM / 100) / 10, paceS: (movingS ?? durS) / (distM / 1000), avgHr })),
+    recent: runs.slice(-10).reverse().map((r) => runOut(r, fit[r.id])),
+    // quality sessions (reps found in the FIT file), newest first, and how he felt lately
+    workouts: runs.filter((r) => fit[r.id]?.workout && fit[r.id].kind !== "strides").slice(-12).reverse().map((r) => runOut(r, fit[r.id], true)),
+    feel: feelSummary(runs.filter((r) => Date.parse(r.date) > t0 - 14 * DAY && r.date <= today).map((r) => fit[r.id]).filter((x) => x && !x.err)),
+    fitCoverage: { read: Object.values(fit).filter((x) => !x.err).length, from: FIT_FROM },
   };
 }
 
@@ -349,6 +382,31 @@ export function labRoutes({ dataDir, Bad, owners, owner, key, fetchImpl = fetch,
   const garmin = garminClient({ key, fetchImpl, now });
   let syncing = null;
 
+  // FIT files: each run since FIT_FROM (and every race) once, newest first, a pause between downloads; the summary
+  // (workout reps, RPE/feel, decoupling, terrain) and the weather at its start go to lab/fit.json
+  let fitting = null;
+  async function fitBackfill({ max = Infinity, pause = 800 } = {}) {
+    const fit = read(f("fit"), {}), acts = read(f("activities"), []);
+    const races = new Set(detectRaces(acts, hrMaxFrom(acts.map((r) => r.maxHr).filter(Boolean)), read(f("racenotes"), {})).map((r) => r.id));
+    const todo = acts.filter((a) => !fit[a.id] && (a.date >= FIT_FROM || races.has(a.id))).sort((a, b) => b.start.localeCompare(a.start)).slice(0, max);
+    let n = 0;
+    for (const a of todo) {
+      try {
+        const sum = await fetchFitSummary({ base: BASE, token: garmin.token, fetchImpl }, a.id);
+        if (sum.at) sum.weather = await weatherAt(sum.at, { fetchImpl, now: now() }).catch(() => null);
+        fit[a.id] = sum;
+      } catch (e) {
+        if (e.status === 429 || e.status >= 500 || !e.status) { console.error("lab fit stop", e.status ?? e.message); break; }
+        fit[a.id] = { err: e.status }; // e.g. a manual entry without a file: do not ask again
+      }
+      if (++n % 10 === 0) write(f("fit"), fit);
+      if (pause) await new Promise((r) => setTimeout(r, pause));
+    }
+    write(f("fit"), fit);
+    return { done: n, left: todo.length - n };
+  }
+  const startFit = (opts) => { if (!fitting && key()) fitting = fitBackfill(opts).catch((e) => console.error("lab fit", e.message)).finally(() => { fitting = null; }); return fitting; };
+
   // lab keys: one wallet signature gives a device a 30-day key that opens only the lab (stored hashed)
   const KEY_TTL = 30 * DAY;
   const hashKey = (k) => createHash("sha256").update(String(k)).digest("hex");
@@ -364,8 +422,8 @@ export function labRoutes({ dataDir, Bad, owners, owner, key, fetchImpl = fetch,
     if (b.address !== o) throw Object.assign(new Bad("the training lab belongs to another runner"), { status: 403 });
   }
   const status = () => {
-    const acts = read(f("activities"), []), well = read(f("wellness"), {}), sync = read(f("sync"), null);
-    return { garmin: { configured: !!key(), lastSync: sync?.at ?? null, error: sync?.error ?? null, counts: { runs: acts.length, days: Object.keys(well).length } }, profile: read(f("profile"), null) };
+    const acts = read(f("activities"), []), well = read(f("wellness"), {}), sync = read(f("sync"), null), fit = read(f("fit"), {});
+    return { garmin: { configured: !!key(), lastSync: sync?.at ?? null, error: sync?.error ?? null, counts: { runs: acts.length, days: Object.keys(well).length, fit: Object.values(fit).filter((x) => !x.err).length }, reading: !!fitting }, profile: read(f("profile"), null) };
   };
 
   // the 16 weeks before race day as they stand: km run for the weeks gone, the plan's target for the rest
@@ -395,7 +453,7 @@ export function labRoutes({ dataDir, Bad, owners, owner, key, fetchImpl = fetch,
     return (s.fitness?.backtest ?? []).filter((b) => b.id && !notes[b.id] && Math.abs(b.errPct) >= 4)
       .map((b) => ({ id: b.id, kind: "all-out", date: b.date, km: b.km, time: b.actual, predicted: b.predicted, errPct: b.errPct }));
   }
-  const stateNow = () => { const acts = read(f("activities"), []); return athleteState({ profile: read(f("profile"), null), activities: acts, wellness: read(f("wellness"), {}), raceNotes: read(f("racenotes"), {}), plannedKm: plannedKm(acts) }, ymd(now())); };
+  const stateNow = () => { const acts = read(f("activities"), []); return athleteState({ profile: read(f("profile"), null), activities: acts, wellness: read(f("wellness"), {}), raceNotes: read(f("racenotes"), {}), plannedKm: plannedKm(acts), fit: read(f("fit"), {}) }, ymd(now())); };
   const prefsNow = () => cleanPrefs(read(f("prefs"), {}), read(f("profile"), null)?.daysPerWeek ?? 6);
   /** Rebuilds the plan from the fresh state and keeps a log of what changed and why (last 60 entries). */
   function replan() {
@@ -439,6 +497,7 @@ export function labRoutes({ dataDir, Bad, owners, owner, key, fetchImpl = fetch,
     const acts = [...byId.values()].sort((x, y) => x.start.localeCompare(y.start));
     write(f("activities"), acts); write(f("wellness"), wellness); write(f("sync"), { ...read(f("sync"), {}), ...mark, at: new Date(now()).toISOString() });
     try { replan(); } catch (e) { console.error("lab replan", e.message); }
+    startFit();
     return status().garmin;
   }
 
@@ -496,5 +555,8 @@ export function labRoutes({ dataDir, Bad, owners, owner, key, fetchImpl = fetch,
       return syncing;
     },
     hasData: () => existsSync(f("activities")),
+    fitBackfill: startFit,
+    fit: () => read(f("fit"), {}),
+    activities: () => read(f("activities"), []),
   };
 }

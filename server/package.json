@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "dependencies": {
+    "@garmin/fitsdk": "21.222.0",
     "@stellar/stellar-sdk": "^17.5.0"
   }
 }
