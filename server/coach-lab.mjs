@@ -203,6 +203,31 @@ export function athleteState({ profile, activities, wellness }, today = ymd(Date
   };
 }
 
+const ES_DOW = ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"];
+const ES_TYPE = { rest: "Descanso", easy: "Suave", long: "Tirada larga", threshold: "Umbral", intervals: "Series", marathon: "Ritmo maratón", race: "Carrera", run: "Corrida" };
+const ES_HRV = { green: "verde", amber: "ámbar", red: "roja", unknown: "sin datos" };
+const mmss = (x) => `${Math.floor(x / 60)}:${String(Math.round(x % 60)).padStart(2, "0")}`;
+const htmlEsc = (x) => String(x ?? "").replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]);
+/** Spanish, Telegram HTML: the session of the day as a coach would text it. */
+export function morningText(o, s) {
+  const v = o?.view, pl = o?.plan;
+  if (!v?.today || !pl) return null;
+  const d = v.today, dd = (x) => `${ES_DOW[new Date(`${x}T00:00:00Z`).getUTCDay()]} ${Number(x.slice(8))}`;
+  const pace = (k) => (k === "easy" ? `${mmss(pl.paces.easy[0])}–${mmss(pl.paces.easy[1])}` : mmss(pl.paces[k]));
+  const name = { easy: "suave", marathon: "ritmo maratón", threshold: "umbral", interval: "series" };
+  const steps = (d.steps ?? []).map((x) => x.kind === "warmup" ? `${x.km} km de calentamiento` : x.kind === "cooldown" ? `${x.km} km de enfriamiento`
+    : x.kind === "reps" ? `${x.n} × ${x.distM} m a ${pace(x.pace)}/km, ${x.restS >= 120 ? `${x.restS / 60} min` : `${x.restS} s`} de trote entre cada una`
+    : x.kind === "strides" ? `${x.n} aceleraciones de ${x.sec} s al final` : x.kind === "run" && d.steps.length > 1 ? `${x.km} km ${name[x.pace] ?? x.pace} (${pace(x.pace)}/km)` : null).filter(Boolean);
+  const lines = [`🏃 <b>Hoy, ${dd(d.date)}: ${ES_TYPE[d.type] ?? d.type}${d.km ? ` · ${d.km} km` : ""}</b>${d.pace ? ` a ${mmss(d.pace[0])}–${mmss(d.pace[1])}/km` : ""}`];
+  for (const x of steps) lines.push(`• ${htmlEsc(x)}`);
+  if (d.adapted) lines.push(`⚠️ Ajustado hoy: ${{ "hrv-red": "VFC baja", "rhr-up": "FC en reposo alta", fatigue: "fatiga acumulada", "hrv-amber": "VFC algo baja" }[d.adapted] ?? d.adapted}.`);
+  const r = s?.readiness;
+  lines.push(`VFC ${ES_HRV[r?.hrv?.status ?? "unknown"]} · FC reposo ${r?.rhr ?? "–"}${r?.rhrUp ? " (alta)" : ""} · frescura ${s?.load?.tsb ?? "–"}`);
+  if (v.tomorrow) lines.push(`Mañana: ${ES_TYPE[v.tomorrow.type] ?? v.tomorrow.type}${v.tomorrow.km ? ` ${v.tomorrow.km} km` : ""}`);
+  lines.push(`Semana: ${v.week.doneKm} de ${v.week.plannedKm} km · faltan ${v.weeksToRace} semanas para ${htmlEsc(pl.race?.name)}`);
+  return lines.join("\n");
+}
+
 /** @param {{ dataDir: string, Bad: typeof Error, owners: { check(token: string, address: string): true }, owner: () => string | null, key: () => string | null, fetchImpl?: typeof fetch, now?: () => number }} o */
 export function labRoutes({ dataDir, Bad, owners, owner, key, fetchImpl = fetch, now = () => Date.now() }) {
   const dir = join(dataDir, "lab");
@@ -294,6 +319,8 @@ export function labRoutes({ dataDir, Bad, owners, owner, key, fetchImpl = fetch,
     plan: planOut,
     allow,
     setPrefs: (p) => { write(f("prefs"), cleanPrefs({ ...prefsNow(), ...p }, read(f("profile"), null)?.daysPerWeek ?? 6)); replan(); return planOut(); },
+    /** The morning message (Telegram): today's session, tomorrow, readiness, and what the plan changed. HTML-safe. */
+    morning: () => morningText(planOut(), stateNow()),
     /** The timer's job: the last 10 days from Garmin, then the plan adapts. Quietly does nothing without a key. */
     auto: async () => {
       if (!key() || !owner() || !existsSync(f("profile"))) return null;

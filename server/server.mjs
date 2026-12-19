@@ -328,6 +328,19 @@ for (const k of Object.keys(labChat)) api[k] = labChat[k];
 // the training lab adapts by itself: a short Garmin sync every 3 hours (and once 1 min after start), then the plan
 const labAuto = () => lab.auto().catch((e) => console.error("lab auto-sync", e.message));
 setTimeout(labAuto, 60_000).unref?.(); setInterval(labAuto, 3 * 3600_000).unref?.();
+// …and texts the owner the day's session at 6:30 (Chile), right after a fresh sync (last night's HRV), once a day
+const labMorning = async () => {
+  const hm = new Intl.DateTimeFormat("en-GB", { timeZone: "America/Santiago", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date());
+  const day = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Santiago" }).format(new Date());
+  const mark = join(DATA, "lab", "morning.json");
+  let last = null; try { last = JSON.parse(readFileSync(mark, "utf8")).day; } catch { /* first time */ }
+  if (hm < "06:30" || last === day || !envNow("COACH_OWNER") || typeof tgBot?.sendTo !== "function") return;
+  writeFileSync(mark, JSON.stringify({ day }));
+  await lab.auto().catch((e) => console.error("lab morning sync", e.message));
+  const text = lab.morning();
+  if (text) await tgBot.sendTo(envNow("COACH_OWNER"), text);
+};
+setInterval(() => labMorning().catch((e) => console.error("lab morning", e.message)), 10 * 60_000).unref?.();
 // brand bounties (server/bounties.mjs) and the public ranking (server/ranking.mjs)
 const bnty = bountyRoutes({
   dataDir: DATA, need, isG, isC, noJudge: NO_JUDGE,
@@ -342,7 +355,7 @@ Object.assign(api, clubRoutes({ dataDir: DATA, need, isG, all: rank.all }));
 const tix = ticketRoutes({ dataDir: DATA, need, isG, db, view, publicUrl: PUBLIC_URL, homeDomain: process.env.TICKET_HOME_DOMAIN ?? env.TICKET_HOME_DOMAIN });
 Object.assign(api, tix.api);
 // Telegram bot @RunOrPayChileBot: wallet ↔ chat link, commands, notifications (server/telegram.mjs)
-startTelegram({ api, db, view, env, dataDir: DATA, publicUrl: PUBLIC_URL, need, isG, noJudge: NO_JUDGE });
+const tgBot = startTelegram({ api, db, view, env, dataDir: DATA, publicUrl: PUBLIC_URL, need, isG, noJudge: NO_JUDGE });
 // AI agents (AgentPey, MCP clients): manifest at /.well-known/run-or-pay.json and /api/agent, MCP at /api/mcp;
 // read-only tools plus prepare_sponsor, which returns an unsigned transaction (server/agent.mjs)
 const agent = agentRoutes({ api, publicUrl: PUBLIC_URL, registry: REGISTRY, registries: REGISTRIES, usdcIssuer: USDC.getIssuer(), judge: () => judgeKey().publicKey(), stamps: stampsContract, Bad, explain });

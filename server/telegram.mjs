@@ -401,7 +401,13 @@ export function createBot({ tg, file = null, url, botName = "RunOrPayChileBot", 
   }
   const stop = () => { running = false; };
 
-  return { store, link, status, unlink, handleUpdate, tick, setup, poll, stop, send };
+  /** A message to every chat linked to this address (the training lab's morning session). */
+  async function sendTo(address, text) {
+    let ok = false;
+    for (const [chatId] of chatsOf(address)) ok = (await send(chatId, text)) || ok;
+    return ok;
+  }
+  return { store, link, status, unlink, handleUpdate, tick, setup, poll, stop, send, sendTo };
 }
 
 /** A Bot API client. The token never appears in errors or logs. */
