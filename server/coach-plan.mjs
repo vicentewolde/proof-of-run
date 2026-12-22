@@ -29,7 +29,22 @@ const r1 = (x) => Math.round(x * 10) / 10;
 const r05 = (x) => Math.round(x * 2) / 2;
 const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
 
-export const DEFAULT_PREFS = { longDay: 0, restDays: [1], qualityDays: [2, 4], maxKm: null };
+export const DEFAULT_PREFS = { longDay: 0, restDays: [1], qualityDays: [2, 4], maxKm: null, strength: 2, away: [] };
+const isYmd = (x) => typeof x === "string" && /^\d{4}-\d{2}-\d{2}$/.test(x) && !Number.isNaN(at(x));
+
+/** Days he cannot run (a trip, work, family): [{ from, to, why, src }] → clean, ≤ 40 ranges of ≤ 60 days. */
+export function cleanAway(list) {
+  const out = [];
+  for (const a of Array.isArray(list) ? list : []) {
+    if (!a || !isYmd(a.from)) continue;
+    const to = isYmd(a.to) && a.to >= a.from ? a.to : a.from;
+    if ((at(to) - at(a.from)) / DAY > 60) continue;
+    out.push({ from: a.from, to, why: typeof a.why === "string" ? a.why.slice(0, 80) : "", src: a.src === "calendar" ? "calendar" : "me" });
+  }
+  return out.slice(0, 40);
+}
+/** The reason a date is blocked, or null. */
+export const awayOn = (away, d) => (away ?? []).find((a) => d >= a.from && d <= a.to) ?? null;
 
 /** Validates the preferences the owner (or Claude, on his behalf) sets. */
 export function cleanPrefs(p = {}, daysPerWeek = 6) {
@@ -43,7 +58,8 @@ export function cleanPrefs(p = {}, daysPerWeek = 6) {
   // a hard day never sits right before the long run when there is a choice
   if (!q.length) q = [2, 4, 3, 5].filter((x) => x !== longDay && !rest.includes(x)).slice(0, 2);
   const maxKm = Number.isFinite(p.maxKm) && p.maxKm >= 20 && p.maxKm <= 200 ? Math.round(p.maxKm) : null;
-  return { longDay, restDays: rest.sort(), qualityDays: q.slice(0, 2).sort(), maxKm };
+  const strength = Number.isInteger(p.strength) && p.strength >= 0 && p.strength <= 3 ? p.strength : DEFAULT_PREFS.strength;
+  return { longDay, restDays: rest.sort(), qualityDays: q.slice(0, 2).sort(), maxKm, strength, away: cleanAway(p.away) };
 }
 
 /** Phase of a week that starts `w` weeks before the race week (0 = race week). */
@@ -113,8 +129,9 @@ function session(type, km, p, extra = {}) {
 }
 
 /** The days of one week. */
-function weekDays({ start, w, targetKm, prevLong, longest30, paces, prefs, raceDate, raceName, i, cut, today, done }) {
+function weekDays({ start, w, targetKm: target0, prevLong, longest30, paces, prefs, raceDate, raceName, i, cut, today, done }) {
   const phase = phaseOf(w);
+  let targetKm = target0;
   const days = Array.from({ length: 7 }, (_, k) => addDays(start, k));
   const isRest = (d) => prefs.restDays.includes(dow(d));
   const out = new Map();
@@ -126,6 +143,13 @@ function weekDays({ start, w, targetKm, prevLong, longest30, paces, prefs, raceD
     out.set(d, km > 0 ? { type: "run", km, title: "Run", steps: [], past: true } : { ...session("rest", 0, paces), past: true });
   }
   for (const d of days) if (!out.has(d) && isRest(d)) out.set(d, session("rest", 0, paces));
+  // days he cannot run: rest, and the week's volume shrinks with the running days lost (never below 30 %)
+  const awayDays = days.filter((d) => !out.has(d) && awayOn(prefs.away, d) && d !== raceDate);
+  for (const d of awayDays) out.set(d, { ...session("rest", 0, paces), away: awayOn(prefs.away, d).why || "away" });
+  if (awayDays.length) {
+    const runDays = days.filter((d) => !isRest(d) && !(today && d < today)).length || 1;
+    targetKm = r05(Math.max(targetKm * 0.3, targetKm * (1 - awayDays.length / runDays)));
+  }
 
   // race week: short sharp stuff early, the race on race day
   if (w === 0) {
@@ -139,7 +163,15 @@ function weekDays({ start, w, targetKm, prevLong, longest30, paces, prefs, raceD
   }
 
   // the long run
-  const longD = days.find((d) => dow(d) === prefs.longDay && !out.has(d));
+  let longD = days.find((d) => dow(d) === prefs.longDay && !out.has(d)), movedLong = false;
+  if (!longD && w > 0) {
+    // the long-run day is blocked: the nearest free day (a weekend day first), never a hard day
+    const home = days.find((d) => dow(d) === prefs.longDay);
+    const nextToHard = (d) => [-1, 1].some((k) => prefs.qualityDays.includes(dow(addDays(d, k))) && !out.has(addDays(d, k)));
+    longD = days.filter((d) => !out.has(d) && !prefs.qualityDays.includes(dow(d)) && !(today && d < today))
+      .sort((a, b) => nextToHard(a) - nextToHard(b) || ([0, 6].includes(dow(b)) - [0, 6].includes(dow(a))) || Math.abs(at(a) - at(home)) - Math.abs(at(b) - at(home)))[0];
+    movedLong = !!longD;
+  }
   let longKm = 0;
   if (longD && w > 0) {
     const share = { base: 0.27, build: 0.29, specific: 0.3, taper: 0.28 }[phase];
@@ -150,13 +182,21 @@ function weekDays({ start, w, targetKm, prevLong, longest30, paces, prefs, raceD
     if (phase !== "taper") longKm = Math.max(longKm, floor);
     if (i === 0 && longest30) longKm = Math.min(longKm, longest30 * 1.1);
     if (prevLong) longKm = Math.min(longKm, prevLong + 2.5);
+    if (awayDays.length) longKm = Math.min(longKm, Math.max(12, targetKm * 0.5)); // a short week keeps a shorter long run
     longKm = r05(Math.max(longKm, 10));
     const mpKm = phase === "specific" && w % 2 === 0 && w > 2 ? r05(clamp(longKm * 0.4, 6, 16)) : 0;
     out.set(longD, session("long", longKm, paces, { mpKm }));
   }
 
   // hard days
-  const qDays = days.filter((d) => prefs.qualityDays.includes(dow(d)) && !out.has(d) && (!raceDate || d < addDays(raceDate, -2)));
+  const okHard = (d) => !out.has(d) && (!raceDate || d < addDays(raceDate, -2)) && !(today && d < today);
+  // never a hard session the day before or after a long run that had to move
+  const qDays = days.filter((d) => prefs.qualityDays.includes(dow(d)) && okHard(d) && !(movedLong && Math.abs(at(d) - at(longD)) <= DAY));
+  if (awayDays.length && qDays.length < prefs.qualityDays.length) {
+    const near = (d, e) => !!e && Math.abs(at(d) - at(e)) <= DAY;
+    for (const d of days) if (qDays.length < prefs.qualityDays.length && okHard(d) && !qDays.includes(d) && !near(d, longD) && !qDays.some((q) => near(d, q))) qDays.push(d);
+    qDays.sort();
+  }
   const hard = [];
   if (phase === "base") hard.push(["threshold", { tKm: clamp(targetKm * 0.08, 4, 8) }]);
   if (phase === "build") hard.push(["intervals", { n: clamp(Math.round(targetKm * 0.07), 4, 8), distM: 1000 }], ["threshold", { tKm: clamp(targetKm * 0.1, 5, 10) }]);
@@ -178,7 +218,20 @@ function weekDays({ start, w, targetKm, prevLong, longest30, paces, prefs, raceD
   const each = easyDays.length ? clamp(left / easyDays.length, w === 0 ? 4 : 5, w === 0 ? 8 : 18) : 0;
   easyDays.forEach((d, k) => out.set(d, session("easy", r05(each), paces, { strides: (phase === "base" || phase === "build") && k === 0 })));
 
-  return { start, w, phase, targetKm, cut: !!cut, longKm, days: days.map((d) => ({ date: d, ...out.get(d) })) };
+  // strength (gym): on easy or rest days, never the day before a hard session, the long run or the race; less in the taper
+  const nGym = w === 0 ? 0 : w <= 2 ? Math.min(1, prefs.strength) : prefs.strength;
+  if (nGym) {
+    const hardAt = (d) => ["threshold", "intervals", "marathon", "long", "race"].includes(out.get(d)?.type);
+    const cands = days.filter((d) => !(today && d < today) && !out.get(d)?.away && ["easy", "rest"].includes(out.get(d)?.type) && !hardAt(addDays(d, 1)))
+      .sort((a, b) => (out.get(a).type === "easy" ? 0 : 1) - (out.get(b).type === "easy" ? 0 : 1) || a.localeCompare(b));
+    // then a hard-session day, after the run ("hard days hard, easy days easy"), never before the long run or the race
+    cands.push(...days.filter((d) => !(today && d < today) && ["threshold", "intervals"].includes(out.get(d)?.type) && !["long", "race"].includes(out.get(addDays(d, 1))?.type)));
+    const picked = [];
+    for (const d of cands) if (picked.length < nGym && !picked.some((x) => Math.abs(at(x) - at(d)) <= DAY)) picked.push(d);
+    picked.sort().forEach((d, k) => out.set(d, { ...out.get(d), gym: { min: w <= 2 ? 20 : 30, kind: k % 2 ? "B" : "A", ...(hardAt(d) ? { after: true } : {}) } }));
+  }
+
+  return { start, w, phase, targetKm, cut: !!cut, longKm, ...(awayDays.length ? { away: awayDays.length } : {}), days: days.map((d) => ({ date: d, ...out.get(d) })) };
 }
 
 /**
@@ -205,7 +258,7 @@ export function buildPlan({ state, profile, prefs, today, startKm: forcedStart, 
     const start = addDays(first, i * 7), w = n - 1 - i;
     const cut = i > 0 && w > 2 && curve[i] < curve[i - 1] * 0.9;
     const week = weekDays({ start, w, targetKm: curve[i], prevLong, longest30: state.volume?.longest30Km, paces, prefs, raceDate, raceName: profile.race.name, i, cut, today: i === 0 ? today : null, done });
-    if (week.longKm && !cut) prevLong = week.longKm;
+    if (week.longKm && !cut && !week.away) prevLong = week.longKm; // a week cut short by a trip does not set the long run back
     weeks.push(week);
   }
   return {

@@ -367,6 +367,8 @@ const DYN = {
   "Home": "Inicio",
   "Challenges": "Desafíos",
   "Passport": "Pasaporte",
+  "Active challenges": "Desafíos activos",
+  "From your Garmin: races and best efforts since 2022.": "Desde tu Garmin: carreras y mejores esfuerzos desde 2022.",
   "Activity": "Actividad",
   "More": "Más",
   "Your goal": "Tu meta",

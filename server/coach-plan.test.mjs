@@ -13,7 +13,7 @@ const acts = [["2026-12-14", 10], ["2026-12-15", 12], ["2026-12-17", 8]].map(([d
 const all = (p) => p.weeks.flatMap((w) => w.days);
 
 test("prefs: one rest day for 6 days a week, never on the long-run day", () => {
-  assert.deepEqual(cleanPrefs({}, 6), { longDay: 0, restDays: [1], qualityDays: [2, 4], maxKm: null });
+  assert.deepEqual(cleanPrefs({}, 6), { longDay: 0, restDays: [1], qualityDays: [2, 4], maxKm: null, strength: 2, away: [] });
   const p = cleanPrefs({ longDay: 6, restDays: [6, 1], qualityDays: [1, 3] }, 5);
   assert.equal(p.restDays.includes(6), false); assert.equal(p.restDays.length, 2); assert.ok(!p.qualityDays.some((d) => p.restDays.includes(d)));
 });
@@ -52,4 +52,24 @@ test("adapt: HRV red turns the next hard day easy; a short week holds the volume
   assert.ok(changes.some((c) => c.date === tue && c.to.type === "easy"));
   assert.ok(plan.updated.reasons.some((r) => r.code === "short-week"), "last week was planned well above the 30 km run");
   const v = todayView(plan, mon); assert.equal(v.today.type, "rest"); assert.equal(v.tomorrow.date, tue);
+});
+
+test("away days: rest, a smaller week, no hard session next to a moved long run, gym never before a hard day", () => {
+  const paces = { easy: [280, 320], marathon: 260, threshold: 245, interval: 225, repetition: 210 };
+  const state = { fitness: { paces, vdot: 52 }, volume: { weeklyKm: [50, 50, 50], longest30Km: 20 }, goal: null };
+  const profile = { race: { name: "M", date: "2027-04-25" }, daysPerWeek: 6 };
+  const away = [{ from: "2027-01-09", to: "2027-01-10", why: "viaje" }];
+  const plain = buildPlan({ state, profile, prefs: cleanPrefs({}, 6), today: "2027-01-04", activities: [] });
+  const p = buildPlan({ state, profile, prefs: cleanPrefs({ away }, 6), today: "2027-01-04", activities: [] });
+  const w = p.weeks[0], byDate = Object.fromEntries(w.days.map((d) => [d.date, d]));
+  assert.equal(byDate["2027-01-09"].type, "rest"); assert.equal(byDate["2027-01-09"].away, "viaje");
+  assert.ok(w.targetKm < plain.weeks[0].targetKm);
+  const longD = w.days.find((d) => d.type === "long");
+  assert.ok(longD && longD.date < "2027-01-09");
+  const hard = (d) => ["threshold", "intervals", "marathon", "long"].includes(d?.type);
+  for (const wk of [w, plain.weeks[1]]) for (const [i, d] of wk.days.entries()) if (d.gym) assert.ok(d.gym.after ? !['long', 'race'].includes(wk.days[i + 1]?.type) : !hard(wk.days[i + 1]), `gym before a hard day on ${d.date}`);
+  const gyms = w.days.filter((d) => d.gym).length;
+  assert.ok(gyms >= 1 && gyms <= 2);
+  assert.equal(plain.weeks[1].days.filter((d) => d.gym).length, 2);
+  assert.ok(p.weeks[1].longKm >= plain.weeks[1].longKm - 0.01, "the trip does not set the next long run back");
 });

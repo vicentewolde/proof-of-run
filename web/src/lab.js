@@ -111,6 +111,36 @@ const ES = {
   "The plan changed: see the Plan tab.": "El plan cambió: míralo en la pestaña Plan.",
   "Save your race and goal to get a plan.": "Guarda tu carrera y meta para tener un plan.",
   "The plan needs your fitness: sync Garmin or add a race time.": "El plan necesita tu nivel: sincroniza Garmin o agrega un tiempo de carrera.",
+  // where paces come from, strides, gym
+  "Where these paces come from": "De dónde salen estos ritmos",
+  "From your fitness today, not from your goal: VDOT {v} is worked out from the pace and heart rate of your recent runs, calibrated with your own races. Training at goal pace before you have it is how runners get hurt. After every Garmin sync it is worked out again: if you get faster, the paces move by themselves.": "De tu forma de hoy, no de tu meta: el VDOT {v} se calcula con el ritmo y el pulso de tus corridas recientes, calibrado con tus propias carreras. Entrenar a ritmo meta antes de tenerlo es como la gente se lesiona. Tras cada sincronización con Garmin se vuelve a calcular: si vas más rápido, los ritmos se mueven solos.",
+  "Your goal marathon pace: {p} /km (shown next to marathon-pace work, so you see the gap).": "Tu ritmo meta de maratón: {p} /km (aparece junto al trabajo a ritmo maratón, para que veas la distancia).",
+  "What are strides?": "¿Qué son los strides?",
+  "Short accelerations at the end of an easy run: about 20 seconds each, building up to a fast but relaxed pace (around your 5K pace, never all-out), then walk or jog a minute. They train form and economy without tiring you.": "Aceleraciones cortas al final de un trote suave: unos 20 segundos cada una, subiendo hasta un ritmo rápido pero suelto (cerca de tu ritmo de 5K, nunca a fondo), y después caminas o trotas un minuto. Entrenan técnica y economía sin cansarte.",
+  "+ gym {m} min": "+ gimnasio {m} min", "after the run": "después de correr",
+  "Gym A · legs and core": "Gimnasio A · piernas y core", "Gym B · single leg and hops": "Gimnasio B · una pierna y saltos",
+  "Squat or leg press 3×5 heavy · Romanian deadlift 3×6 · Calf raises 3×12 (straight and bent knee) · Plank 3×40 s · Side plank 2×30 s each side": "Sentadilla o prensa 3×5 pesado · Peso muerto rumano 3×6 · Gemelos 3×12 (rodilla recta y flexionada) · Plancha 3×40 s · Plancha lateral 2×30 s por lado",
+  "Bulgarian split squat 3×6 each leg · Step-ups 3×8 · Single-leg calf raises 3×10 · Pogo hops 3×20 · Dead bug 3×10": "Sentadilla búlgara 3×6 por pierna · Subidas al cajón 3×8 · Gemelo a una pierna 3×10 · Saltitos (pogo) 3×20 · Dead bug 3×10",
+  "Heavy and few reps, stop 2 reps short of failure. Never sore before a key run: in the taper it gets shorter and in race week it stops.": "Pesado y pocas repeticiones, deja 2 en reserva. Nunca adolorido antes de una sesión clave: en el afinamiento se acorta y en la semana de la carrera se deja.",
+  "Strength sessions a week": "Sesiones de fuerza por semana", "none": "ninguna",
+  "away": "sin correr",
+  // days off, calendar
+  "Days you cannot run": "Días que no puedes correr", "From": "Desde", "To": "Hasta", "Why (optional)": "Motivo (opcional)", "trip, work…": "viaje, trabajo…",
+  "Add": "Agregar", "Remove": "Quitar", "Nothing marked.": "Nada marcado.",
+  "Those days become rest, that week gets smaller, and the long run and hard sessions move to the days you have.": "Esos días pasan a descanso, la semana se achica, y la larga y las sesiones duras se mueven a los días que tienes.",
+  "Your calendar": "Tu calendario",
+  "Paste your Google Calendar's “Secret address in iCal format” (Settings → your calendar → Integrate calendar). The plan reads only the days that block a run: travel (viaje, vuelo, trip…), “sin correr”, or events of 10 hours or more.": "Pega la «Dirección secreta en formato iCal» de tu Google Calendar (Configuración → tu calendario → Integrar el calendario). El plan lee solo los días que impiden correr: viajes (viaje, vuelo, trip…), «sin correr», o eventos de 10 horas o más.",
+  "Link calendar": "Conectar calendario", "Unlink": "Desconectar", "Linked": "Conectado", "read": "leído",
+  "Ignore": "Ignorar", "Use": "Usar", "ignored": "ignorado", "No blocking days in the next 4 months.": "Sin días bloqueados en los próximos 4 meses.",
+  // interview
+  "Adapt my plan: interview": "Adaptar mi plan: entrevista",
+  "Ten questions from your coach about what the watch cannot know. Then the plan adapts.": "Diez preguntas de tu coach sobre lo que el reloj no sabe. Después el plan se adapta.",
+  "Anything in particular? (optional)": "¿Algo en particular? (opcional)", "e.g. I have a trip in March, my knee hurts…": "ej. tengo un viaje en marzo, me molesta la rodilla…",
+  "Start": "Empezar", "Preparing your questions…": "Preparando tus preguntas…", "Question {i} of {n}": "Pregunta {i} de {n}",
+  "Your answer": "Tu respuesta", "Next": "Siguiente", "Back": "Atrás", "Skip": "Saltar", "Finish and adapt the plan": "Terminar y adaptar el plan",
+  "Reading your answers and adapting the plan…": "Leyendo tus respuestas y adaptando el plan…",
+  "What your coach understood": "Lo que entendió tu coach", "What the coach knows about you": "Lo que el coach sabe de ti", "Close": "Cerrar",
+  "Changed": "Cambió", "gym": "gim", "Nothing in the preferences changed.": "No cambió ninguna preferencia.",
 };
 const DOW = lang === "es" ? ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"] : ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const t = (k, v = {}) => { let s = lang === "es" ? ES[k] ?? k : k; for (const [a, b] of Object.entries(v)) s = s.split(`{${a}}`).join(String(b)); return s; };
@@ -121,7 +151,7 @@ const clock = (s) => { if (!s) return "–"; s = Math.round(s); const h = Math.f
 const DISTS = [["5k", "5K"], ["10k", "10K"], ["half", lang === "es" ? "Media" : "Half"], ["marathon", lang === "es" ? "Maratón" : "Marathon"]];
 const SYDNEY = "2027-08-29"; // last Sunday of August, as in past editions: check the official date when entries open
 
-let ctx = null, box = null, st = null, busy = false;
+let ctx = null, box = null, st = null, busy = false, lastPlan = null, iv = null, ivNotes = [], ivDone = null;
 
 /** ctx: { api(path, body), me(), asOwner(fn(token)) } */
 export function labEntry(c) {
@@ -133,7 +163,7 @@ export function labEntry(c) {
   box = wrap;
   if (ctx.me() && labKey()) queueMicrotask(() => wrap.querySelector("[data-lab=open]")?.click());
   wrap.addEventListener("click", click);
-  wrap.addEventListener("submit", (e) => { e.preventDefault(); const k = e.target.dataset.form; if (k === "prefs") savePrefs(e.target); else if (k === "chat") ask(e.target); else save(e.target); });
+  wrap.addEventListener("submit", (e) => { e.preventDefault(); const k = e.target.dataset.form; if (k === "prefs") savePrefs(e.target); else if (k === "chat") ask(e.target); else if (k === "away") addAway(e.target); else if (k === "cal") linkCal(e.target); else if (k === "iv") ivStart(e.target); else if (k === "iv-a") ivNext(e.target); else save(e.target); });
   wrap.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && e.target.name === "q") { e.preventDefault(); e.target.form.requestSubmit(); } });
   return wrap;
 }
@@ -158,7 +188,7 @@ async function call(path, extra = {}) {
 
 async function click(e) {
   const tb = e.target.closest("[data-labtab]");
-  if (tb) { showTab(tb.dataset.labtab === "settings" && !box.querySelector('[data-pane="settings"]').hidden ? labTab() : tb.dataset.labtab); return; }
+  if (tb) { showTab(tb.dataset.labtab === "settings" && !box.querySelector('[data-pane="settings"]').hidden ? labTab() : tb.dataset.labtab); if (tb.dataset.ivOpen) box.querySelector(".lab-iv")?.scrollIntoView({ block: "start", behavior: "smooth" }); return; }
   const b = e.target.closest("[data-lab]");
   if (!b || busy) return;
   const what = b.dataset.lab;
@@ -168,6 +198,14 @@ async function click(e) {
     if (what === "q-yes" || what === "q-no") { await call("/api/lab/race-note", { id: b.dataset.id, allOut: what === "q-yes" }); await render(); }
     if (what === "chat-reset") { await call("/api/lab/chat/reset"); showMsgs([]); }
     if (what === "sync") { b.textContent = t("Syncing…"); st.garmin = await call("/api/lab/sync", { days: 180 }); await render(); }
+    if (what === "away-del") { const pf = lastPlan?.prefs; await call("/api/lab/prefs", { prefs: { away: (pf?.away ?? []).filter((_, i) => i !== Number(b.dataset.i)) } }); await fillPanes(false); }
+    if (what === "cal-off") { await call("/api/lab/calendar", { url: null }); await fillPanes(false); }
+    if (what === "cal-ignore" || what === "cal-use") { await call("/api/lab/calendar", what === "cal-ignore" ? { ignore: b.dataset.key } : { unignore: b.dataset.key }); await fillPanes(false); }
+    if (what === "iv-back") { iv.at = Math.max(0, iv.at - 1); drawIv(); }
+    if (what === "iv-skip") { iv.at++; drawIv(); }
+    if (what === "iv-opt") { const ta = box.querySelector('[data-form="iv-a"] textarea'); if (ta) { ta.value = b.dataset.v; setTimeout(() => ta.form.requestSubmit()); } }
+    if (what === "iv-finish") await ivFinish();
+    if (what === "iv-close") { iv = null; drawIv(); }
   } catch (err) {
     note(t("Could not open the lab: ") + (err.message ?? err));
   } finally { busy = false; b.disabled = false; }
@@ -211,9 +249,70 @@ async function ask(form) {
   } finally { busy = false; btn.disabled = false; ol.scrollTop = ol.scrollHeight; }
 }
 
+async function addAway(form) {
+  const f = new FormData(form), from = String(f.get("from") ?? ""), to = String(f.get("to") ?? "") || from;
+  if (!from) return;
+  const away = [...(lastPlan?.prefs?.away ?? []), { from, to: to < from ? from : to, why: String(f.get("why") ?? "").trim() }];
+  try { await call("/api/lab/prefs", { prefs: { away } }); await fillPanes(false); note(t("Saved.")); } catch (err) { note(err.message); }
+}
+async function linkCal(form) {
+  try { await call("/api/lab/calendar", { url: form.url.value.trim() }); form.url.value = ""; await fillPanes(false); } catch (err) { note(err.message); }
+}
+
+// ---------- the interview (server/coach-chat.mjs): ~10 questions, then the plan adapts ----------
+function ivCard() {
+  if (ivDone) return `<div class="lab-card lab-iv"><span class="label">${t("What your coach understood")}</span>${md(ivDone.summary)}
+    ${ivDone.notes?.length ? `<details class="lab-what"><summary>${t("What the coach knows about you")}</summary><ul>${ivDone.notes.map((n) => `<li>${esc(n)}</li>`).join("")}</ul></details>` : ""}
+    <button type="button" class="btn link" data-lab="iv-close">${t("Close")}</button></div>`;
+  if (!iv) return `<div class="lab-card lab-iv"><span class="label">${t("Adapt my plan: interview")}</span><p class="hint">${t("Ten questions from your coach about what the watch cannot know. Then the plan adapts.")}</p>
+    <form class="lab-form" data-form="iv"><label>${t("Anything in particular? (optional)")}<input name="focus" maxlength="300" placeholder="${t("e.g. I have a trip in March, my knee hurts…")}"></label><button class="btn primary">${t("Start")}</button></form>
+    ${ivNotes.length ? `<details class="lab-what"><summary>${t("What the coach knows about you")}</summary><ul>${ivNotes.map((n) => `<li>${esc(n)}</li>`).join("")}</ul></details>` : ""}</div>`;
+  const n = iv.questions.length;
+  if (iv.at >= n) return `<div class="lab-card lab-iv"><span class="label">${t("Adapt my plan: interview")}</span>
+    <ol class="lab-iv-sum">${iv.questions.map((q) => `<li><b>${esc(q.q)}</b><span>${esc(iv.answers[q.id] || "–")}</span></li>`).join("")}</ol>
+    <div class="lab-ask-row"><button type="button" class="btn" data-lab="iv-back">${t("Back")}</button><button type="button" class="btn primary" data-lab="iv-finish">${t("Finish and adapt the plan")}</button></div></div>`;
+  const q = iv.questions[iv.at];
+  return `<div class="lab-card lab-iv"><span class="label">${t("Question {i} of {n}", { i: iv.at + 1, n })}</span>
+    <div class="lab-iv-bar"><i style="width:${Math.round((100 * iv.at) / n)}%"></i></div>
+    ${iv.at === 0 && iv.intro ? `<p class="hint">${esc(iv.intro)}</p>` : ""}
+    <b class="lab-iv-q">${esc(q.q)}</b><small class="hint">${esc(q.why)}</small>
+    ${q.options?.length ? `<div class="lab-iv-opts">${q.options.map((o) => `<button type="button" class="btn sm" data-lab="iv-opt" data-v="${esc(o)}">${esc(o)}</button>`).join("")}</div>` : ""}
+    <form class="lab-form" data-form="iv-a"><textarea name="a" rows="3" maxlength="1000" placeholder="${t("Your answer")}">${esc(iv.answers[q.id] ?? "")}</textarea>
+      <div class="lab-ask-row">${iv.at ? `<button type="button" class="btn link" data-lab="iv-back">${t("Back")}</button>` : ""}<button type="button" class="btn link" data-lab="iv-skip">${t("Skip")}</button><button class="btn primary">${t("Next")}</button></div></form></div>`;
+}
+function drawIv() {
+  const el = box.querySelector(".lab-iv");
+  if (!el) return;
+  el.outerHTML = ivCard();
+  box.querySelector('[data-form="iv-a"] textarea')?.focus({ preventScroll: true });
+}
+async function ivStart(form) {
+  if (busy) return;
+  busy = true;
+  const el = box.querySelector(".lab-iv");
+  el.innerHTML = `<p class="hint">${t("Preparing your questions…")}</p>`;
+  try { const r = await call("/api/lab/interview/start", { focus: form.focus?.value ?? "" }); iv = { ...r.interview, at: 0 }; ivDone = null; }
+  catch (err) { note(err.message); }
+  finally { busy = false; drawIv(); }
+}
+async function ivNext(form) {
+  if (busy || !iv) return;
+  const q = iv.questions[iv.at], a = form.a.value.trim();
+  busy = true;
+  try { if (a) iv = { ...(await call("/api/lab/interview/answer", { id: q.id, answer: a })).interview, at: iv.at + 1 }; else iv.at++; }
+  catch (err) { note(err.message); }
+  finally { busy = false; drawIv(); }
+}
+async function ivFinish() {
+  const el = box.querySelector(".lab-iv");
+  el.innerHTML = `<p class="hint">${t("Reading your answers and adapting the plan…")}</p>`;
+  try { const r = await call("/api/lab/interview/finish"); ivDone = r; iv = null; ivNotes = r.notes ?? []; await fillPanes(false); }
+  catch (err) { note(err.message); drawIv(); }
+}
+
 async function savePrefs(form) {
   const f = new FormData(form), nums = (k) => f.getAll(k).map(Number);
-  const prefs = { longDay: Number(f.get("longDay")), restDays: nums("rest"), qualityDays: nums("hard"), maxKm: Number(f.get("maxKm")) || null };
+  const prefs = { longDay: Number(f.get("longDay")), restDays: nums("rest"), qualityDays: nums("hard"), maxKm: Number(f.get("maxKm")) || null, strength: Number(f.get("strength")) };
   try { await call("/api/lab/prefs", { prefs }); await render(); note(t("Saved.")); } catch (err) { note(err.message); }
 }
 
@@ -268,8 +367,10 @@ async function fillPanes(withChat) {
   const warn = (r) => `<p class="lab-warn">${esc(r.reason?.message)}</p>`;
   const s = stR.status === "fulfilled" ? stR.value : null, o = plR.status === "fulfilled" ? plR.value : null;
   const parts = o ? planParts(o) : null;
+  lastPlan = o;
+  if (!iv) { const r = await call("/api/lab/interview").catch(() => null); ivNotes = r?.notes ?? []; if (r?.interview && !r.interview.done) iv = { ...r.interview, at: Math.min(Object.keys(r.interview.answers ?? {}).length, r.interview.questions.length) }; }
   pane("today").innerHTML = s && parts ? todayView(s, parts) : warn(s ? plR : stR);
-  pane("plan").innerHTML = parts ? (parts.empty ?? `${parts.week}${s ? pacesCard(s) : ""}${parts.season}${parts.log}${parts.prefs}`) : warn(plR);
+  pane("plan").innerHTML = parts ? (parts.empty ?? `${ivCard()}${parts.week}${s ? pacesCard(s, o.plan) : ""}${parts.season}${parts.log}${parts.away}${parts.prefs}`) : warn(plR);
   pane("progress").innerHTML = s ? progressView(s) : warn(stR);
 }
 
@@ -317,7 +418,16 @@ function sessionCard(pl, d, label) {
     ${d.pace ? `<span class="lab-pace">${pace(d.pace[0])}–${pace(d.pace[1])} /km</span>` : ""}
     ${st.length > 1 || d.type !== "easy" ? `<ul class="lab-steps">${st.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
     ${d.adapted ? `<small class="lab-adapted">${esc(t(ADAPT[d.adapted] ?? d.adapted))}</small>` : ""}
+    ${d.away ? `<small class="lab-adapted">${t("away")}: ${esc(d.away)}</small>` : ""}
+    ${d.steps?.some((x) => x.kind === "strides") ? `<details class="lab-what"><summary>${t("What are strides?")}</summary><p>${t("Short accelerations at the end of an easy run: about 20 seconds each, building up to a fast but relaxed pace (around your 5K pace, never all-out), then walk or jog a minute. They train form and economy without tiring you.")}</p></details>` : ""}
+    ${d.gym ? gymCard(d.gym) : ""}
     ${d.doneKm > 0 ? `<small class="lab-done">✓ ${esc(d.doneKm)} km ${t("done")}</small>` : ""}</div>`;
+}
+function gymCard(g) {
+  const a = g.kind !== "B";
+  return `<details class="lab-what lab-gym"><summary>${esc(t("+ gym {m} min", { m: g.min }))}${g.after ? ` · ${t("after the run")}` : ""} · ${t(a ? "Gym A · legs and core" : "Gym B · single leg and hops")}</summary>
+    <p>${t(a ? "Squat or leg press 3×5 heavy · Romanian deadlift 3×6 · Calf raises 3×12 (straight and bent knee) · Plank 3×40 s · Side plank 2×30 s each side" : "Bulgarian split squat 3×6 each leg · Step-ups 3×8 · Single-leg calf raises 3×10 · Pogo hops 3×20 · Dead bug 3×10")}</p>
+    <p class="hint">${t("Heavy and few reps, stop 2 reps short of failure. Never sore before a key run: in the taper it gets shorter and in race week it stops.")}</p></details>`;
 }
 function planParts(o) {
   const pl = o.plan, v = o.view;
@@ -327,7 +437,7 @@ function planParts(o) {
   const week = `<div class="lab-card"><span class="label">${t("This week")} · ${t(wk.phase)}</span>
     <b>${esc(wk.doneKm)} <small>${t("of")} ${esc(wk.plannedKm)} ${t("km this week")}</small></b>
     <ul class="lab-week">${wk.days.map((d) => `<li class="${d.date === today ? "is-today" : ""}${d.doneKm > 0 ? " is-done" : ""}${d.adapted ? " is-adapted" : ""}">
-      <span>${esc(dm(d.date))}</span><span>${esc(t(d.title ?? TYPE[d.type] ?? d.type))}</span><span>${d.km ? `${esc(d.km)} km` : "–"}</span><span>${d.doneKm > 0 ? `✓ ${esc(d.doneKm)}` : d.past ? "" : ""}</span></li>`).join("")}</ul></div>`;
+      <span>${esc(dm(d.date))}</span><span>${esc(d.away ? t("away") : t(d.title ?? TYPE[d.type] ?? d.type))}${d.gym ? ` <em class="lab-gymtag">+${t("gym")}</em>` : ""}</span><span>${d.km ? `${esc(d.km)} km` : "–"}</span><span>${d.doneKm > 0 ? `✓ ${esc(d.doneKm)}` : d.past ? "" : ""}</span></li>`).join("")}</ul></div>`;
   const max = Math.max(...pl.weeks.map((w) => w.targetKm));
   const season = `<div class="lab-card"><span class="label">${t("Season")} · ${t("peak {k} km/week", { k: pl.peakKm })} · ${esc(pl.weeks.length)} ${t("weeks")}</span>
     <div class="lab-season" role="img" aria-label="${pl.weeks.map((w) => w.targetKm).join(", ")} km">${pl.weeks.map((w) => `<i class="ph-${esc(w.phase)}${w.start === wk.start ? " is-now" : ""}" style="height:${Math.max(4, (w.targetKm / max) * 100)}%" title="${esc(w.start)} · ${esc(w.targetKm)} km · ${esc(t(w.phase))}"></i>`).join("")}</div>
@@ -342,11 +452,25 @@ function planParts(o) {
     <fieldset><legend>${t("Rest days")}</legend><div class="lab-chks">${checks("rest", pf.restDays)}</div></fieldset>
     <fieldset><legend>${t("Hard days")}</legend><div class="lab-chks">${checks("hard", pf.qualityDays)}</div></fieldset>
     <label>${t("Max km per week (optional)")}<input name="maxKm" type="number" min="20" max="200" value="${esc(pf.maxKm ?? "")}"></label>
+    <label>${t("Strength sessions a week")}<select name="strength">${[0, 1, 2, 3].map((n) => `<option value="${n}"${(pf.strength ?? 2) === n ? " selected" : ""}>${n || t("none")}</option>`).join("")}</select></label>
     <button class="btn primary">${t("Save and rebuild the plan")}</button></form></details>`;
+  const cal = o.calendar ?? { linked: false, blocks: [] };
+  const fmt = (a) => (a.from === a.to ? dm(a.from) : `${dm(a.from)} – ${dm(a.to)}`);
+  const away = `<div class="lab-card"><span class="label">${t("Days you cannot run")}</span>
+    ${pf.away?.length ? `<ul class="lab-away">${pf.away.map((a, i) => `<li><span>${esc(fmt(a))}</span><span>${esc(a.why)}</span><button type="button" class="btn link" data-lab="away-del" data-i="${i}">${t("Remove")}</button></li>`).join("")}</ul>` : `<p class="hint">${t("Nothing marked.")}</p>`}
+    <form class="lab-form lab-row" data-form="away"><label>${t("From")}<input name="from" type="date" required></label><label>${t("To")}<input name="to" type="date"></label>
+      <label>${t("Why (optional)")}<input name="why" maxlength="80" placeholder="${t("trip, work…")}"></label><button class="btn">${t("Add")}</button></form>
+    <small>${t("Those days become rest, that week gets smaller, and the long run and hard sessions move to the days you have.")}</small>
+    <span class="label lab-cal-h">${t("Your calendar")}</span>
+    ${cal.linked ? `<p>${t("Linked")}: <code>${esc(cal.where)}</code>${cal.at ? ` · ${t("read")} ${esc(new Date(cal.at).toLocaleString(locale, { dateStyle: "short", timeStyle: "short" }))}` : ""} <button type="button" class="btn link" data-lab="cal-off">${t("Unlink")}</button></p>
+      ${cal.error ? `<p class="lab-warn">${esc(cal.error)}</p>` : ""}
+      ${cal.blocks.length ? `<ul class="lab-away">${cal.blocks.map((b) => `<li class="${b.ignored ? "is-off" : ""}"><span>${esc(fmt(b))}</span><span>${esc(b.why)}${b.ignored ? ` · ${t("ignored")}` : ""}</span><button type="button" class="btn link" data-lab="${b.ignored ? "cal-use" : "cal-ignore"}" data-key="${esc(b.key)}">${t(b.ignored ? "Use" : "Ignore")}</button></li>`).join("")}</ul>` : `<p class="hint">${t("No blocking days in the next 4 months.")}</p>`}`
+    : `<form class="lab-form" data-form="cal"><label><input name="url" type="url" required placeholder="https://calendar.google.com/calendar/ical/…/basic.ics" autocomplete="off"></label><button class="btn">${t("Link calendar")}</button></form>`}
+    <small>${t("Paste your Google Calendar's “Secret address in iCal format” (Settings → your calendar → Integrate calendar). The plan reads only the days that block a run: travel (viaje, vuelo, trip…), “sin correr”, or events of 10 hours or more.")}</small></div>`;
   return {
     sessions: `<div class="lab-grid">${sessionCard(pl, v.today, t("Today"))}${sessionCard(pl, v.tomorrow, t("Tomorrow"))}</div>`,
     weekBar: `<div class="lab-progress"><span>${t("This week")} · <b>${esc(wk.doneKm)}</b> ${t("of")} ${esc(wk.plannedKm)} km</span><i style="width:${Math.min(100, Math.round((wk.doneKm / Math.max(1, wk.plannedKm)) * 100))}%"></i></div>`,
-    week, season, prefs,
+    week, season, prefs, away,
     log: `<div class="lab-card"><span class="label">${t("Automatic adjustments")}</span>${log}</div>`,
     lastReason: o.log?.[0]?.reasons?.[0] ? reasonText(o.log[0].reasons[0]) : null,
   };
@@ -364,7 +488,8 @@ function todayView(s, p) {
     ${p.weekBar ?? ""}
     ${p.lastReason ? `<p class="hint lab-why">${t("Latest change")}: ${esc(p.lastReason)}</p>` : ""}
     ${questionsCard(s)}
-    <button type="button" class="btn lab-askbtn" data-labtab="coach">${t("Ask your coach")} →</button>`;
+    <button type="button" class="btn lab-askbtn" data-labtab="coach">${t("Ask your coach")} →</button>
+    <button type="button" class="btn link lab-askbtn" data-labtab="plan" data-iv-open="1">${t("Adapt my plan: interview")} →</button>`;
 }
 
 function questionsCard(s) {
@@ -437,11 +562,12 @@ function workoutsCard(s) {
     <small>${t("Structured workouts come from the laps your watch marks as work and rest; the rest are found in the speed trace (fartlek, tempo).")}</small></div>`;
 }
 
-function pacesCard(s) {
+function pacesCard(s, pl) {
   const f = s.fitness, pc = f?.paces;
+  const why = pc ? `<details class="lab-what"><summary>${t("Where these paces come from")}</summary><p>${t("From your fitness today, not from your goal: VDOT {v} is worked out from the pace and heart rate of your recent runs, calibrated with your own races. Training at goal pace before you have it is how runners get hurt. After every Garmin sync it is worked out again: if you get faster, the paces move by themselves.", { v: esc(f.vdot) })}</p>${pl?.goalPaceS ? `<p>${t("Your goal marathon pace: {p} /km (shown next to marathon-pace work, so you see the gap).", { p: pace(pl.goalPaceS) })}</p>` : ""}</details>` : "";
   return `<div class="lab-card"><span class="label">${t("Your paces")} · VDOT ${esc(f?.vdot ?? "–")}</span>${pc ? `<div class="lab-paces">
       <span>${t("Easy")}<b>${pace(pc.easy[0])}–${pace(pc.easy[1])}</b></span><span>${t("Marathon")}<b>${pace(pc.marathon)}</b></span>
-      <span>${t("Threshold")}<b>${pace(pc.threshold)}</b></span><span>${t("Interval")}<b>${pace(pc.interval)}</b></span><span>${t("Repetition")}<b>${pace(pc.repetition)}</b></span></div>` : `<p class="hint">${t("Add a recent race time to get your paces.")}</p>`}</div>`;
+      <span>${t("Threshold")}<b>${pace(pc.threshold)}</b></span><span>${t("Interval")}<b>${pace(pc.interval)}</b></span><span>${t("Repetition")}<b>${pace(pc.repetition)}</b></span></div>${why}` : `<p class="hint">${t("Add a recent race time to get your paces.")}</p>`}</div>`;
 }
 
 /** Progress: the prediction first, then how it was built (each in a fold). */

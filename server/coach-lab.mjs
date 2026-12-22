@@ -9,7 +9,9 @@
 //   POST /api/lab/sync    { token, address, days? (≤ 365) }   → { counts, lastSync }     (pulls Garmin into DATA_DIR/lab)
 //   POST /api/lab/state   { token, address }                  → the athlete state: paces, predictions, load, readiness
 //   POST /api/lab/plan    { token, address }                  → { plan, view, log }  the adaptive plan (server/coach-plan.mjs)
-//   POST /api/lab/prefs   { token, address, prefs }           → { prefs, plan, view, log }  long-run day, rest days, hard days, max km
+//   POST /api/lab/prefs   { token, address, prefs }           → { prefs, plan, view, log }  long-run day, rest days, hard days,
+//                                                                max km, strength sessions a week (0–3), away days [{ from, to, why }]
+//   POST /api/lab/calendar { token, address, url?, ignore?: key, unignore?: key } → { calendar } his .ics link (server/calendar.mjs)
 // auto(): what the server runs every few hours (server.mjs): a short Garmin sync, then the plan adapts to it.
 //
 // Garmin Personal API (https://developer.garmin.com/gc-developer-program/personal/personal-faq/): the key (from
@@ -22,6 +24,8 @@ import { createHash, randomBytes } from "node:crypto";
 import { join } from "node:path";
 import { adaptPlan, cleanPrefs, todayView } from "./coach-plan.mjs";
 import { FIT_V, fetchFitSummary } from "./garmin-fit.mjs";
+import { blocks, cleanCalUrl, maskUrl, parseIcs } from "./calendar.mjs";
+import { safeFetch } from "./safe-fetch.mjs";
 import { weatherAt } from "./weather.mjs";
 import { criticalSpeed, fadeModel, fitnessIndex, personalExponent, trainingBlock, hrMaxFrom, hrVo2max, hrvReadiness, longRunCheck, marathonEnsemble, pmc, raceTime, riegel, trainingPaces, trimp, vdot } from "./coach-models.mjs";
 
@@ -381,6 +385,7 @@ export function labRoutes({ dataDir, Bad, owners, owner, key, fetchImpl = fetch,
   const f = (name) => join(dir, `${name}.json`);
   const garmin = garminClient({ key, fetchImpl, now });
   let syncing = null;
+  let rowsCache = null;
 
   // FIT files: each run since FIT_FROM (and every race) once, newest first, a pause between downloads; the summary
   // (workout reps, RPE/feel, decoupling, terrain) and the weather at its start go to lab/fit.json
@@ -457,7 +462,26 @@ export function labRoutes({ dataDir, Bad, owners, owner, key, fetchImpl = fetch,
       .map((b) => ({ id: b.id, kind: "all-out", date: b.date, km: b.km, time: b.actual, predicted: b.predicted, errPct: b.errPct }));
   }
   const stateNow = () => { const acts = read(f("activities"), []); return athleteState({ profile: read(f("profile"), null), activities: acts, wellness: read(f("wellness"), {}), raceNotes: read(f("racenotes"), {}), plannedKm: plannedKm(acts), fit: Object.fromEntries(Object.entries(read(f("fit"), {})).filter(([, x]) => x.err || x.v >= FIT_V)) }, ymd(now())); };
-  const prefsNow = () => cleanPrefs(read(f("prefs"), {}), read(f("profile"), null)?.daysPerWeek ?? 6);
+  const prefsStored = () => cleanPrefs(read(f("prefs"), {}), read(f("profile"), null)?.daysPerWeek ?? 6);
+  // the plan sees his own away days plus the calendar's blocks he did not ignore
+  const calBlocks = () => { const c = read(f("calendar"), null); return c?.events ? blocks(c.events, ymd(now()), { ignore: c.ignore ?? [] }) : []; };
+  const prefsNow = () => { const p = prefsStored(); return { ...p, away: [...p.away, ...calBlocks().filter((b) => !b.ignored).map(({ from, to, why, src }) => ({ from, to, why, src }))] }; };
+  const calendarOut = () => { const c = read(f("calendar"), null); return c?.url ? { linked: true, where: maskUrl(c.url), at: c.at ?? null, error: c.error ?? null, blocks: calBlocks() } : { linked: false, blocks: [] }; };
+  async function readCalendar() {
+    const c = read(f("calendar"), null);
+    if (!c?.url) return null;
+    try {
+      const r = await safeFetch(c.url, { timeoutMs: 10_000, maxBytes: 3_000_000 });
+      if (r.status !== 200) throw new Error(`the calendar answered ${r.status}`);
+      const text = r.body.toString("utf8");
+      if (!/BEGIN:VCALENDAR/.test(text)) throw new Error("that link is not an iCal (.ics) calendar");
+      const today = ymd(now());
+      // keep only what can block a run: dates and titles of events from 7 days ago to 120 days ahead
+      const events = parseIcs(text).filter((e) => e.to >= ymd(now() - 7 * DAY) && e.from <= ymd(now() + 120 * DAY)).map(({ from, to, summary, hours }) => ({ from, to, summary, hours }));
+      write(f("calendar"), { ...c, events, at: new Date(now()).toISOString(), error: null, today });
+    } catch (e) { write(f("calendar"), { ...c, error: String(e.message).slice(0, 160), at: new Date(now()).toISOString() }); }
+    return calendarOut();
+  }
   /** Rebuilds the plan from the fresh state and keeps a log of what changed and why (last 60 entries). */
   function replan() {
     const profile = read(f("profile"), null);
@@ -476,7 +500,7 @@ export function labRoutes({ dataDir, Bad, owners, owner, key, fetchImpl = fetch,
     }
     return plan;
   }
-  const planOut = () => { const plan = read(f("plan"), null) ?? replan(); return { plan, view: todayView(plan, ymd(now())), log: read(f("planlog"), []).slice(-10).reverse(), prefs: prefsNow() }; };
+  const planOut = () => { const plan = read(f("plan"), null) ?? replan(); return { plan, view: todayView(plan, ymd(now())), log: read(f("planlog"), []).slice(-10).reverse(), prefs: prefsStored(), calendar: calendarOut() }; };
 
   async function sync(days, { wellnessDays = days, mark = {} } = {}) {
     const to = now(), from = to - days * DAY;
@@ -488,6 +512,7 @@ export function labRoutes({ dataDir, Bad, owners, owner, key, fetchImpl = fetch,
       for (const a of list) { const r = normActivity(a); if (r) byId.set(r.id, r); }
       if (list.length < 100) break;
     }
+    await readCalendar().catch(() => null);
     const wellness = read(f("wellness"), {});
     for (const [a, b] of chunks(Math.max(from, to - wellnessDays * DAY), to, 28)) {
       const [hrv, summaries, sleep] = await Promise.all([
@@ -523,9 +548,39 @@ export function labRoutes({ dataDir, Bad, owners, owner, key, fetchImpl = fetch,
     "POST /api/lab/plan": async (b) => { allow(b); return planOut(); },
     "POST /api/lab/prefs": async (b) => {
       allow(b);
-      write(f("prefs"), cleanPrefs(b.prefs ?? {}, read(f("profile"), null)?.daysPerWeek ?? 6));
+      write(f("prefs"), cleanPrefs({ ...prefsStored(), ...(b.prefs ?? {}) }, read(f("profile"), null)?.daysPerWeek ?? 6));
       replan();
       return planOut();
+    },
+    /** Home: his last run as the watch saw it, the last 6 runs, today's session and the week (owner only: heart rate is his). */
+    "POST /api/lab/home": async (b) => {
+      allow(b);
+      const acts = read(f("activities"), []), fit = read(f("fit"), {});
+      const out = (a) => {
+        const x = fit[a.id] && !fit[a.id].err ? fit[a.id] : {};
+        return { id: a.id, date: a.date, start: a.start, km: Math.round(a.distM / 10) / 100, s: Math.round(a.movingS ?? a.durS), paceS: Math.round((a.movingS ?? a.durS) / (a.distM / 1000)),
+          avgHr: a.avgHr, maxHr: a.maxHr, cadence: a.cadence ? Math.round(a.cadence) : null, elev: Math.round(a.elevGain ?? 0), te: a.te, load: a.trainingLoad ? Math.round(a.trainingLoad) : null,
+          vo2max: a.vo2max, zones: a.zones, race: !!a.race, rpe: x.rpe ?? null, feel: x.feel ?? null, kind: x.kind ?? null, workout: x.workout ?? null, weather: x.weather ?? null, profile: x.profile ?? null };
+      };
+      const recent = acts.slice(-7).reverse();
+      const { plan, view } = planOut();
+      return { last: recent[0] ? out(recent[0]) : null, recent: recent.slice(1).map((a) => ({ id: a.id, date: a.date, km: Math.round(a.distM / 100) / 10, s: Math.round(a.movingS ?? a.durS), avgHr: a.avgHr })),
+        today: view?.today ?? null, tomorrow: view?.tomorrow ?? null, week: view ? { plannedKm: view.week.plannedKm, doneKm: view.week.doneKm, phase: view.week.phase } : null,
+        weeksToRace: view?.weeksToRace ?? null, race: plan?.race ?? null, paces: plan?.paces ?? null, sync: read(f("sync"), null)?.at ?? null };
+    },
+    "POST /api/lab/calendar": async (b) => {
+      allow(b);
+      const c = read(f("calendar"), {});
+      if (b.url !== undefined) {
+        const url = cleanCalUrl(b.url);
+        if (url === undefined) throw new Bad("paste the calendar's secret iCal address (https://…ics)");
+        write(f("calendar"), url ? { url, ignore: [] } : {});
+        if (url) await readCalendar();
+      }
+      if (typeof b.ignore === "string") write(f("calendar"), { ...read(f("calendar"), c), ignore: [...new Set([...(c.ignore ?? []), b.ignore.slice(0, 120)])].slice(-60) });
+      if (typeof b.unignore === "string") write(f("calendar"), { ...read(f("calendar"), c), ignore: (c.ignore ?? []).filter((k) => k !== b.unignore) });
+      replan();
+      return { ...planOut() };
     },
     "POST /api/lab/sync": async (b) => {
       allow(b);
@@ -545,7 +600,14 @@ export function labRoutes({ dataDir, Bad, owners, owner, key, fetchImpl = fetch,
     raceNotes: () => read(f("racenotes"), {}),
     plan: planOut,
     allow,
-    setPrefs: (p) => { write(f("prefs"), cleanPrefs({ ...prefsNow(), ...p }, read(f("profile"), null)?.daysPerWeek ?? 6)); replan(); return planOut(); },
+    setPrefs: (p) => { write(f("prefs"), cleanPrefs({ ...prefsStored(), ...p }, read(f("profile"), null)?.daysPerWeek ?? 6)); replan(); return planOut(); },
+    prefsNow,
+    calendar: calendarOut,
+    /** What he told the coach in the interviews (server/coach-chat.mjs): short facts the watch cannot know. */
+    athleteNotes: () => read(f("athlete"), { notes: [] }),
+    saveAthleteNotes: (notes) => write(f("athlete"), { notes: notes.slice(0, 20), at: new Date(now()).toISOString() }),
+    interview: () => read(f("interview"), null),
+    saveInterview: (x) => write(f("interview"), x),
     /** The morning message (Telegram): today's session, tomorrow, readiness, and what the plan changed. HTML-safe. */
     morning: () => morningText(planOut(), stateNow()),
     /** The timer's job: the last 10 days from Garmin, then the plan adapts. Quietly does nothing without a key. */
@@ -558,6 +620,26 @@ export function labRoutes({ dataDir, Bad, owners, owner, key, fetchImpl = fetch,
       return syncing;
     },
     hasData: () => existsSync(f("activities")),
+    /** His Garmin runs as passport history rows (server/history.mjs), races flagged; cached until the next sync. */
+    historyRows: () => {
+      const sync = read(f("sync"), null)?.at ?? "";
+      if (rowsCache?.at === sync) return rowsCache.v;
+      const acts = read(f("activities"), []);
+      if (!acts.length) return null;
+      const races = new Set(detectRaces(acts, hrMaxFrom(acts.map((r) => r.maxHr).filter(Boolean)), read(f("racenotes"), {})).map((r) => r.id));
+      const rows = acts.map((a) => {
+        const best = {}, avg = (a.movingS ?? a.durS) / a.distM; // s per m
+        // a split faster than 70 % of the run's own pace (or than 2:36/km) is a GPS jump, not a best effort
+        const ok = (sec, m) => sec > 0 && sec / m >= Math.max(0.7 * avg, 0.156) && a.distM >= m;
+        if (ok(a.best5k, 5000)) best["5k"] = Math.round(a.best5k);
+        if (ok(a.best10k, 10000)) best["10k"] = Math.round(a.best10k);
+        const r = [Number(a.id), Math.floor(Date.parse(`${a.start}Z`) / 1000), /trail/.test(a.type) ? "TrailRun" : "Run", Math.round(a.distM), Math.round(a.movingS ?? a.durS), Math.round(a.elevGain ?? 0), races.has(a.id) ? 1 : 0];
+        if (Object.keys(best).length) r.push(best);
+        return r;
+      }).filter((r) => r[1] > 0).sort((x, y) => x[1] - y[1]);
+      rowsCache = { at: sync, v: { source: "garmin", rows, importedAt: sync ? Math.floor(Date.parse(sync) / 1000) : null } };
+      return rowsCache.v;
+    },
     fitBackfill: startFit,
     fit: () => read(f("fit"), {}),
     activities: () => read(f("activities"), []),

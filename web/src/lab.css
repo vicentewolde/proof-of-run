@@ -125,3 +125,25 @@
 .lab-fold .lab-card { border: 0; padding: 0; background: none; }
 .lab-hero .lab-fold { background: none; border: 0; padding: 0; }
 .lab-hero .lab-fold > summary { font-size: .82rem; color: var(--muted); padding: 4px 0; }
+
+/* where paces come from, strides, gym (#coach-v3) */
+.lab-what { margin-top: 6px; font-size: .88rem; }
+.lab-what summary { cursor: pointer; color: var(--accent); font-weight: 600; }
+.lab-what p, .lab-what ul { margin: 6px 0 0; color: var(--ink); line-height: 1.45; }
+.lab-gym summary { color: var(--ink); }
+.lab-gymtag { font-style: normal; font-size: .72rem; color: var(--accent); margin-left: 4px; }
+/* days off and the calendar */
+.lab-away { list-style: none; margin: 6px 0; padding: 0; display: grid; gap: 4px; }
+.lab-away li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; align-items: center; font-size: .88rem; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.lab-away li > span:nth-child(2) { color: var(--muted); overflow-wrap: anywhere; }
+.lab-away li.is-off { opacity: .55; }
+.lab-cal-h { display: block; margin-top: 14px; }
+.lab-row[data-form="away"] { align-items: end; flex-wrap: wrap; }
+/* the interview */
+.lab-iv { border-color: color-mix(in srgb, var(--accent) 40%, var(--line)); }
+.lab-iv-bar { height: 6px; border-radius: 99px; background: var(--track); overflow: hidden; }
+.lab-iv-bar i { display: block; height: 100%; background: var(--accent); }
+.lab-iv-q { font-size: 1.1rem; line-height: 1.35; }
+.lab-iv-opts { display: flex; flex-wrap: wrap; gap: 6px; }
+.lab-iv-sum { margin: 6px 0; padding-left: 20px; display: grid; gap: 8px; font-size: .88rem; }
+.lab-iv-sum span { display: block; color: var(--muted); }

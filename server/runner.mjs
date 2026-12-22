@@ -44,7 +44,7 @@ export function runnerRoutes({ dataDir, publicUrl, Bad, serverKey, db, view, cha
     },
   };
 
-  const BIG_POST = { "/api/avatar": media.setAvatar, "/api/photos": media.addPhoto, "/api/history": history.save };
+  const BIG_POST = { "/api/avatar": media.setAvatar, "/api/photos": media.addPhoto, "/api/history": history.save, "/api/history/fit": history.saveFit };
 
   async function bigBody(req) {
     const chunks = [];
@@ -71,5 +71,5 @@ export function runnerRoutes({ dataDir, publicUrl, Bad, serverKey, db, view, cha
     return true;
   }
 
-  return { api, route, settle: results.settle, owners };
+  return { api, route, settle: results.settle, owners, history };
 }

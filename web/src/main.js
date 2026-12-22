@@ -28,6 +28,7 @@ import { addTicket } from "./ticket-app.js";
 import { pickPlace } from "./place-map.js";
 import { COLORS, COLOR_NAMES, ICON_NAMES, iconSvg, medalFoot, medalFor, medalSvg } from "./medal.js";
 import "./mobile.css";
+import { renderHomeFeed, setupHomeFeed } from "./home-feed.js";
 import { drawHero, getApp, metSeen, recentlyMet, heroActions, runDemo, setupMobile, show as showTab, splash } from "./mobile.js";
 
 const $ = (id) => document.getElementById(id);
@@ -151,6 +152,7 @@ async function enter() {
   $("walletKind").textContent = W.kind === "passkey" ? "Passkey" : W.kind === "device" ? t("Linked phone") : W.kind === "walletconnect" ? "WalletConnect" : "Varial";
   $("signOut").hidden = false;
   setupMobile();
+  setupHomeFeed({ api, me: () => me, asOwner });
   if (W.kind === "device") $("signOut").textContent = t("Unlink this phone");
   document.body.classList.toggle("phone-link", W.kind === "device");
   renderPhoneBox();
@@ -176,6 +178,7 @@ function renderHome(fresh = false) {
   if (fresh) forgetActivities();
   renderProfile(homeCtx(), { fresh }).then(stampNotice).catch(() => {});
   renderActivities(homeCtx(), { force: fresh }).catch(() => {});
+  renderHomeFeed().catch(() => {});
 }
 /** The profile's totals again (a proof landed), and the new-stamp notice if one appeared. */
 function refreshProfile() { if (me && homeOn) renderProfile(homeCtx(), { fresh: true }).then(stampNotice).catch(() => {}); }

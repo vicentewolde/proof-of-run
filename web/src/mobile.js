@@ -1,5 +1,5 @@
 // The phone layout of the app (≤ 700 px, see mobile.css): a launch screen with the logo when opened from the home
-// screen, a bottom tab bar (Home, Challenges, Club, Passport, Coach, More) that shows one part of the app at a time, and
+// screen, a bottom tab bar (Home, Challenges, Club, Profile — the passport and the wallet —, Coach, More) that shows one part of the app at a time, and
 // on Home a hero card with the challenge you are on now: a progress ring, the stake and the days left, and one button
 // to prove a run. On a computer none of this shows and the page stays one long scroll.
 import { t } from "./i18n.js";
@@ -11,7 +11,7 @@ const TABS = [
   { id: "home", label: "Home", icon: '<path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/>' },
   { id: "challenges", label: "Challenges", icon: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.5"/>' },
   { id: "club", label: "Club", icon: '<circle cx="8.5" cy="8" r="3"/><circle cx="16.5" cy="9" r="2.4"/><path d="M3 19c.6-3.6 2.8-5.4 5.5-5.4s4.9 1.8 5.5 5.4M14.2 13.9c2.6-.4 5.6.6 6.3 4.6"/>' },
-  { id: "passport", label: "Passport", icon: '<rect x="5" y="3" width="14" height="18" rx="2"/><circle cx="12" cy="11" r="3.2"/><path d="M9 17h6"/>' },
+  { id: "passport", label: "Profile", icon: '<rect x="5" y="3" width="14" height="18" rx="2"/><circle cx="12" cy="11" r="3.2"/><path d="M9 17h6"/>' },
   { id: "coach", label: "Coach", icon: '<path d="M12 3l1.8 5.4L19 10l-5.2 1.6L12 17l-1.8-5.4L5 10l5.2-1.6z"/><path d="M18.5 16l.7 2 2 .7-2 .7-.7 2-.7-2-2-.7 2-.7z"/>' },
   { id: "more", label: "More", icon: '<circle cx="6" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="18" cy="12" r="1.4"/>' },
 ];
@@ -109,22 +109,23 @@ export function drawHero(rows, h) {
   const open = mine.filter((c) => !c.met && live(c) && now >= c.t_start).sort((a, b) => a.t_end - b.t_end);
   const soon = mine.filter((c) => !c.met && live(c) && now < c.t_start).sort((a, b) => a.t_start - b.t_start);
   let cards = [...fresh, ...open, ...soon];
+  const head = `<h2 class="home-h">${t("Active challenges")}</h2>`;
   if (!cards.length && done[0]) cards = [done[0]];
   if (!cards.length && h.usdc != null && h.usdc < 20) {
     // a new account with no test USDC yet (a wallet brought from elsewhere): get it first, one tap
     box.hidden = false;
-    box.innerHTML = `<div class="hc-empty"><div class="hc-kicker">${t("Step 1 of 2")}</div><h2>${t("Get free test USDC")}</h2><p>${t("Proof of Run runs on Stellar testnet: the money is for practice. One approval and you have 100+ USDC to stake.")}</p><button type="button" class="btn primary wide" data-hero-faucet="1">${t("Get test USDC")}</button></div>`;
+    box.innerHTML = `${head}<div class="hc-empty"><div class="hc-kicker">${t("Step 1 of 2")}</div><h2>${t("Get free test USDC")}</h2><p>${t("Proof of Run runs on Stellar testnet: the money is for practice. One approval and you have 100+ USDC to stake.")}</p><button type="button" class="btn primary wide" data-hero-faucet="1">${t("Get test USDC")}</button></div>`;
     return;
   }
   if (!cards.length) {
     box.hidden = false;
-    box.innerHTML = `<div class="hc-empty"><div class="hc-kicker">${t("Your goal")}</div><h2>${t("Put money on your next run")}</h2><p>${t("Pick a distance and a date, stake a few USDC. Hit it and the money comes back.")}</p><button type="button" class="btn primary wide" data-hero-new="1">${t("Create a challenge")}</button></div>`;
+    box.innerHTML = `${head}<div class="hc-empty"><div class="hc-kicker">${t("Your goal")}</div><h2>${t("Put money on your next run")}</h2><p>${t("Pick a distance and a date, stake a few USDC. Hit it and the money comes back.")}</p><button type="button" class="btn primary wide" data-hero-new="1">${t("Create a challenge")}</button></div>`;
     return;
   }
   const keep = box.querySelector(".hc-track")?.dataset.at; // stay on the card you swiped to when the list redraws
   const n = cards.length;
   box.hidden = false;
-  box.innerHTML = `<div class="hc-car${n > 1 ? " many" : ""}">
+  box.innerHTML = `${head}<div class="hc-car${n > 1 ? " many" : ""}">
       <div class="hc-track">${cards.map((c, i) => heroCard(c, h, now, i, n)).join("")}</div>
       ${n > 1 ? `<button type="button" class="hc-arrow prev" aria-label="${esc(t("Previous"))}">‹</button><button type="button" class="hc-arrow next" aria-label="${esc(t("Next"))}">›</button>
       <div class="hc-dots" role="tablist">${cards.map((c, i) => `<button type="button" role="tab" aria-label="${esc(h.title(c))}" data-dot="${i}"></button>`).join("")}</div>` : ""}

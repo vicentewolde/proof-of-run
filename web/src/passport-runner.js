@@ -56,6 +56,11 @@ const T = {
     hRuns: "carreras", hHours: "horas", hElev: "m de desnivel", hFrom: (a, b) => `${a} – ${b}`, hYears: "Km corridos por año", hRaces: "Carreras marcadas en Strava",
     hOther: { walk: "caminata", bike: "bici", swim: "natación", other: "otros" }, hImported: (d) => `Importado el ${d}`, hLongest: "Más larga", hLast12: "últimos 12 meses",
     hExpired: "Strava pidió conectarse de nuevo.", hEmpty: "Aún no hay historial importado.",
+    gTitle: "Historial de Garmin", gBadge: "Desde el reloj (no probado con ZK)", gKm: "km registrados en Garmin", prGarmin: "Garmin",
+    gWhat: "¿Qué es esto? Las carreras que registró su reloj Garmin, leídas directo de Garmin Connect (API oficial): solo un resumen, sin rutas ni GPS. Se actualiza sola cada 3 horas. No están probadas con conocimiento cero: los km probados son los de los desafíos.",
+    gSynced: (d) => `Sincronizado desde Garmin · ${d}`, gAuto: "Se actualiza sola desde tu Garmin. Strava ya no hace falta.",
+    fUp: "Subir archivos .FIT", fHint: "¿Polar, COROS, Suunto, Wahoo u otro reloj? Exporta la actividad como .FIT desde su app y súbela aquí (hasta 20 a la vez).",
+    fReading: (i, n) => `Leyendo archivos: ${i} de ${n}…`, fDone: (a, d) => `Listo: ${a} actividad${a === 1 ? "" : "es"} nueva${a === 1 ? "" : "s"}${d ? `, ${d} ya estaba${d === 1 ? "" : "n"}` : ""}.`,
     // photos
     phTitle: "Fotos de las carreras", phWhat: "¿Qué es esto? Fotos del día de una carrera probada, como evidencia extra. La hora de la foto (EXIF) se compara con la ventana del desafío; la ubicación GPS se borra antes de subirla y nunca se publica.",
     phAdd: "Agregar fotos", phPick: "Desafío", phNone: "Las fotos van en un desafío con al menos una carrera probada.", phIn: "Dentro de la ventana", phOut: "Fuera de la ventana", phNoTime: "Sin hora en la foto",
@@ -101,6 +106,11 @@ const T = {
     hRuns: "runs", hHours: "hours", hElev: "m climbed", hFrom: (a, b) => `${a} – ${b}`, hYears: "Km run per year", hRaces: "Races marked on Strava",
     hOther: { walk: "walk", bike: "bike", swim: "swim", other: "other" }, hImported: (d) => `Imported on ${d}`, hLongest: "Longest", hLast12: "last 12 months",
     hExpired: "Strava asked to connect again.", hEmpty: "No imported history yet.",
+    gTitle: "Garmin history", gBadge: "From the watch (not proven with ZK)", gKm: "km recorded on Garmin", prGarmin: "Garmin",
+    gWhat: "What is this? The runs this person's Garmin watch recorded, read straight from Garmin Connect (official API): a summary only, no routes, no GPS. It updates by itself every 3 hours. They are not proven with zero knowledge: the proven km are the challenges'.",
+    gSynced: (d) => `Synced from Garmin · ${d}`, gAuto: "It updates by itself from your Garmin. Strava is no longer needed.",
+    fUp: "Upload .FIT files", fHint: "Polar, COROS, Suunto, Wahoo or another watch? Export the activity as .FIT from its app and upload it here (up to 20 at a time).",
+    fReading: (i, n) => `Reading files: ${i} of ${n}…`, fDone: (a, d) => `Done: ${a} new activit${a === 1 ? "y" : "ies"}${d ? `, ${d} already there` : ""}.`,
     phTitle: "Race photos", phWhat: "What is this? Photos from the day of a proven run, as extra evidence. The photo's time (EXIF) is compared with the challenge window; the GPS location is removed before upload and never published.",
     phAdd: "Add photos", phPick: "Challenge", phNone: "Photos go on a challenge with at least one proven run.", phIn: "Inside the window", phOut: "Outside the window", phNoTime: "No time in the photo",
     phGps: "GPS removed", phTzGuess: "phone's local time", phUp: (i, n) => `Uploading ${i} of ${n}…`, phDone: (n) => `${n} photo${n === 1 ? "" : "s"} added.`, phDel: "Remove", phOf: "Challenge",
@@ -184,7 +194,7 @@ export function createRunner({ address, lang }) {
     const verified = (d?.results ?? []).filter((r) => r.status === "auto" || r.status === "organizer").length;
     const chips = [
       `<span class="rp-chip zk"><b>${km(p?.totals?.proven_m ?? 0)}</b> ${esc(t.zkKm)}</span>`,
-      h?.imported && h.sports?.run ? `<span class="rp-chip strava"><b>${num(Math.round(h.sports.run.km))}</b> ${esc(t.stravaKm)}</span>` : "",
+      h?.imported && h.sports?.run ? `<span class="rp-chip strava"><b>${num(Math.round(h.sports.run.km))}</b> ${esc(h.source === "garmin" ? t.gKm : t.stravaKm)}</span>` : "",
       verified ? `<a class="rp-chip official" href="#resultados"><b>${verified}</b> ${esc(t.official(verified).replace(/^\d+ /, ""))}</a>` : "",
     ].join("");
     const av = d?.avatar;
@@ -193,7 +203,7 @@ export function createRunner({ address, lang }) {
         ${owner() ? `<button class="rp-avatar-btn" id="rpPhotoBtn" type="button">${esc(av ? t.changePhoto : t.addPhoto)}</button>` : ""}</div>
       <div class="rp-id">
         <h2 class="rp-name">${who(address, { link: `${EXPERT}/account/${address}`, external: true, cls: "rp-who" })}</h2>
-        <p class="hint">${p?.memberSince ? esc(t.since(day(p.memberSince))) : ""}${h?.imported && h.first ? `${p?.memberSince ? " · " : ""}Strava ${esc(new Date(h.first * 1000).getFullYear())}–${esc(new Date(h.last * 1000).getFullYear())}` : ""}</p>
+        <p class="hint">${p?.memberSince ? esc(t.since(day(p.memberSince))) : ""}${h?.imported && h.first ? `${p?.memberSince ? " · " : ""}${h.source === "garmin" ? "Garmin" : "Strava"} ${esc(new Date(h.first * 1000).getFullYear())}–${esc(new Date(h.last * 1000).getFullYear())}` : ""}</p>
         <div class="rp-chips">${chips}</div>
         ${owner() && av ? `<button class="btn link rp-rm" id="rpPhotoRm" type="button">${esc(t.removePhoto)}</button>` : ""}
         ${S.msg.photo ? `<div class="note ok">${esc(S.msg.photo)}</div>` : ""}${S.err.photo ? `<div class="errbox">${esc(S.err.photo)}</div>` : ""}
@@ -360,18 +370,18 @@ export function createRunner({ address, lang }) {
       if (!off && !st) return null;
       return `<div class="rp-pr">
         <span class="label">${esc(label)}</span>
-        ${off ? `<b>${esc(dur(off.time_s))}</b><a class="rp-pr-src official" href="#r-${esc(off.id)}">✓ ${esc(t.prOfficial)} · ${esc(off.race)}</a>` : `<b>${esc(dur(st.s))}</b><span class="rp-pr-src strava">${esc(t.prStrava)} · ${esc(day(st.date))}</span>`}
-        ${off && st && st.s < off.time_s ? `<span class="hint">${esc(t.prStrava)}: ${esc(dur(st.s))}</span>` : ""}
+        ${off ? `<b>${esc(dur(off.time_s))}</b><a class="rp-pr-src official" href="#r-${esc(off.id)}">✓ ${esc(t.prOfficial)} · ${esc(off.race)}</a>` : `<b>${esc(dur(st.s))}</b><span class="rp-pr-src strava">${esc(S.data?.history?.source === "garmin" ? t.prGarmin : t.prStrava)} · ${esc(day(st.date))}</span>`}
+        ${off && st && st.s < off.time_s ? `<span class="hint">${esc(S.data?.history?.source === "garmin" ? t.prGarmin : t.prStrava)}: ${esc(dur(st.s))}</span>` : ""}
       </div>`;
     }).filter(Boolean);
     if (!cells.length) return "";
-    return `<section class="rp-sec"><div class="pp-head"><h2>${esc(t.prTitle)}</h2><p class="hint">${esc(t.prWhat)}</p></div><div class="rp-prs">${cells.join("")}</div></section>`;
+    return `<section class="rp-sec"><div class="pp-head"><h2>${esc(t.prTitle)}</h2><p class="hint">${esc(S.data?.history?.source === "garmin" ? t.prWhat.replace(/Strava\.?$/, "Garmin.") : t.prWhat)}</p></div><div class="rp-prs">${cells.join("")}</div></section>`;
   }
 
   // ---------- Strava history ----------
   function history() {
     const h = S.data?.history;
-    const has = h?.imported;
+    const has = h?.imported, g = h?.source === "garmin";
     if (!has && !owner()) return "";
     let body = "";
     if (has) {
@@ -389,18 +399,20 @@ export function createRunner({ address, lang }) {
         ${years.length ? `<h3 class="pp-sub">${esc(t.hYears)}</h3><div class="rp-years">${years.map((y) => `<div class="rp-year"><span>${y.year}</span><span class="rp-bar"><i style="width:${Math.max(1.5, (100 * y.run_km) / max)}%"></i></span><b>${num(Math.round(y.run_km))}</b></div>`).join("")}</div>` : ""}
         ${h.longest ? `<p class="hint">${esc(t.hLongest)}: ${esc(km(h.longest.m))} km · ${esc(dur(h.longest.s))} · ${esc(day(h.longest.date))}</p>` : ""}
         ${h.races?.length ? `<h3 class="pp-sub">${esc(t.hRaces)}</h3><div class="rp-races">${h.races.slice(0, 24).map((r) => `<div class="rp-race"><span class="hint">${esc(day(r.date))}</span><b>${esc(distLabel(r.m))}</b><span>${esc(dur(r.s))}</span></div>`).join("")}</div>` : ""}
-        <p class="hint">${esc(t.hImported(day(h.importedAt)))}${h.athlete ? ` · Strava: ${esc(h.athlete)}` : ""}</p>`;
+        <p class="hint">${esc(g ? t.gSynced(day(h.importedAt)) : t.hImported(day(h.importedAt)))}${h.athlete ? ` · Strava: ${esc(h.athlete)}` : ""}</p>`;
     } else body = `<p class="hint">${esc(t.hEmpty)}</p>`;
     let tools = "";
     if (owner()) {
       const imp = S.importing;
-      if (imp) tools = `<div class="note">${esc(imp.text)}</div><button class="btn link" type="button" id="hStop">${esc(t.hStop)}</button>`;
+      if (g) tools = `<p class="hint">${esc(t.gAuto)}</p>`;
+      else if (imp) tools = `<div class="note">${esc(imp.text)}</div><button class="btn link" type="button" id="hStop">${esc(t.hStop)}</button>`;
       else if (!stravaConnected()) tools = `<p class="hint">${esc(t.hConnectHint)}</p><a class="btn sm strava" href="/api/strava/login?back=${encodeURIComponent(`/p/${address}`)}">${esc(t.hConnect)}</a>`;
       else tools = `${savedProgress() && !savedProgress().done ? `<p class="hint">${esc(t.hResume)}</p>` : ""}<div class="row"><button class="btn dark" type="button" id="hImport">${esc(has ? t.hReimport : t.hImport)}</button>${has ? `<button class="btn link" type="button" id="hDelete">${esc(t.hDelete)}</button>` : ""}</div>`;
+      if (!g && !imp) tools += `<p class="hint">${esc(t.fHint)}</p><label class="btn sm rp-file">${esc(t.fUp)}<input type="file" accept=".fit,.FIT,.zip" multiple id="fitFiles" hidden></label>`;
       tools += `${S.msg.hist ? `<div class="note ok">${esc(S.msg.hist)}</div>` : ""}${S.err.hist ? `<div class="errbox">${esc(S.err.hist)}</div>` : ""}`;
     }
     return `<section class="pp-log rp-sec rp-hist" id="historial-strava">
-      <div class="pp-head"><h2>${esc(t.hTitle)}</h2><span class="tag warn rp-badge">${esc(t.hBadge)}</span><p class="hint">${esc(t.hWhat)}</p></div>
+      <div class="pp-head"><h2>${esc(g ? t.gTitle : t.hTitle)}</h2><span class="tag warn rp-badge">${esc(g ? t.gBadge : t.hBadge)}</span><p class="hint">${esc(g ? t.gWhat : t.hWhat)}</p></div>
       ${body}${tools}
     </section>`;
   }
@@ -427,6 +439,29 @@ export function createRunner({ address, lang }) {
       if (e.name !== "AbortError") S.err.hist = e.code === "expired" || e.code === "not-connected" ? t.hExpired : t.err + e.message;
     }
     S.importing = null; S.abort = null;
+    draw();
+  }
+
+  /** .fit files from any watch → /api/history/fit, in batches that stay under the server's 4 MB body limit. */
+  async function uploadFit(files) {
+    S.err.hist = S.msg.hist = "";
+    let added = 0, dup = 0, batch = [], size = 0, i = 0;
+    const send = async () => {
+      if (!batch.length) return;
+      const r = await asOwner((m) => { S.msg.hist = m; draw(); }, (token) => getJson("/api/history/fit", { token, address, files: batch }));
+      added += r.added; dup += r.duplicates; batch = []; size = 0;
+    };
+    try {
+      for (const f of files) {
+        S.msg.hist = t.fReading(++i, files.length); draw();
+        const b64 = await toBase64(f);
+        if (size + b64.length > 3_000_000 || batch.length >= 20) await send();
+        batch.push(b64); size += b64.length;
+      }
+      await send();
+      S.msg.hist = t.fDone(added, dup);
+      S.data.history = await getJson(`/api/history?address=${address}`);
+    } catch (e) { S.msg.hist = ""; S.err.hist = t.err + e.message; }
     draw();
   }
 
@@ -501,6 +536,7 @@ export function createRunner({ address, lang }) {
     for (const b of document.querySelectorAll("[data-del]")) b.addEventListener("click", () => resultAction("del", b.dataset.del));
     for (const b of document.querySelectorAll("[data-att]")) b.addEventListener("click", () => resultAction("att", b.dataset.id, { decision: b.dataset.att, owner: b.dataset.owner }));
     $("hImport")?.addEventListener("click", runImport);
+    $("fitFiles")?.addEventListener("change", (e) => { const fs = [...(e.target.files ?? [])]; if (fs.length) uploadFit(fs); });
     $("hStop")?.addEventListener("click", () => S.abort?.abort());
     $("hDelete")?.addEventListener("click", async () => {
       try { await asOwner(null, (token) => getJson("/api/history/delete", { token, address })); S.data.history = { imported: false }; } catch (e) { S.err.hist = t.err + e.message; }

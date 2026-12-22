@@ -8,11 +8,19 @@
 //        (owner session; replaces the previous import; ≤ 20,000 activities)
 //   GET  /api/history?address=G…   → the public summary: totals per sport, km per year, PRs, race-like efforts
 //   POST /api/history/delete { token, address }
+//   GET  /api/feed?a=G1,G2,…   (≤ 40 runners) → { items: [{ address, id, start, sport, m, s, elev, race, kudos: [G…] }] }
+//        the latest activities of these runners (last 21 days, newest first, ≤ 40): the app's friends-and-club feed
+//   POST /api/feed/kudos { token, address, owner, id, on? }  → { kudos }  a "bien ahí" on someone's run (owner session)
 //
-// Stored in DATA_DIR/history/<G…>.json.
+//   POST /api/history/fit { token, address, files: [base64 .fit or .zip, …] }  (≤ 20 files a call) any watch's own file,
+//        read here with Garmin's FIT SDK; only the summary row is kept, added to the runner's history (source "fit")
+//
+// Stored in DATA_DIR/history/<G…>.json. A runner whose watch the server reads directly (the owner's Garmin, through the
+// training lab: setLive) gets that instead: Garmin first, it is the watch's own record.
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { StrKey } from "@stellar/stellar-sdk";
+import { decodeFit, unzipFirst } from "./garmin-fit.mjs";
 
 export const MAX_ACTIVITIES = 20_000;
 const isG = (a) => typeof a === "string" && StrKey.isValidEd25519PublicKey(a);
@@ -89,7 +97,12 @@ export function historyRoutes({ dataDir, Bad, owners }) {
   const fail = (msg, status = 400) => Object.assign(new Bad(msg), { status });
   const file = (a) => join(DIR, `${a}.json`);
   const cache = new Map();
+  const KUDOS = join(DIR, "_kudos.json");
+  let kudos = existsSync(KUDOS) ? JSON.parse(readFileSync(KUDOS, "utf8")) : {};
+  let live = () => null; // address → { source, rows, importedAt } from a watch the server reads itself (Garmin)
   function read(address) {
+    const l = live(address);
+    if (l?.rows?.length) return { address, complete: true, athlete: null, ...l };
     if (cache.has(address)) return cache.get(address);
     const f = file(address);
     const v = existsSync(f) ? JSON.parse(readFileSync(f, "utf8")) : null;
@@ -100,6 +113,29 @@ export function historyRoutes({ dataDir, Bad, owners }) {
 
   return {
     read,
+    setLive: (fn) => { live = fn; },
+    /** .fit files from any watch (Polar, COROS, Suunto, Wahoo, Garmin…): a summary row each, merged into the history. */
+    async saveFit(b) {
+      if (!isG(b.address)) throw fail("address must be a Stellar account (G...)");
+      owners.check(b.token, b.address);
+      const files = Array.isArray(b.files) ? b.files : [];
+      if (!files.length || files.length > 20) throw fail("send 1 to 20 .fit files");
+      const added = [], bad = [];
+      for (const [i, f] of files.entries()) {
+        try { added.push(fitRow(Buffer.from(String(f), "base64"))); } catch (e) { bad.push({ i, error: String(e.message).slice(0, 120) }); }
+      }
+      const f0 = file(b.address);
+      const doc = existsSync(f0) ? JSON.parse(readFileSync(f0, "utf8")) : { address: b.address, source: "fit", complete: true, athlete: null, rows: [] };
+      const near = (r) => doc.rows.some((x) => Math.abs(x[1] - r[1]) < 120 && Math.abs(x[3] - r[3]) < 300); // already there (same start ± 2 min)
+      const fresh = added.filter((r) => r && !near(r));
+      doc.rows.push(...fresh);
+      doc.rows.sort((x, y) => x[1] - y[1]);
+      doc.sources = [...new Set([...(doc.sources ?? [doc.source]), "fit"])];
+      doc.importedAt = Math.floor(Date.now() / 1000);
+      writeFileSync(f0, JSON.stringify(doc));
+      cache.delete(b.address);
+      return { ok: true, added: fresh.length, duplicates: added.length - fresh.length, bad, summary: summarize(doc.rows) };
+    },
     /** Called with the parsed body (it may be big: server/runner.mjs reads it, ≤ 4 MB). */
     async save(b) {
       if (!isG(b.address)) throw fail("address must be a Stellar account (G...)");
@@ -125,7 +161,38 @@ export function historyRoutes({ dataDir, Bad, owners }) {
         if (!isG(address)) throw fail("address must be a Stellar account (G...)");
         const d = read(address);
         if (!d) return { address, imported: false };
-        return { address, imported: true, source: d.source, importedAt: d.importedAt, complete: d.complete, athlete: d.athlete, proven: false, ...summarize(d.rows) };
+        return { address, imported: true, source: d.source, sources: d.sources ?? [d.source], importedAt: d.importedAt, complete: d.complete, athlete: d.athlete, proven: false, ...summarize(d.rows) };
+      },
+      /** The latest activities, newest first: date, sport, km, time, climb (public, like the summary). */
+      "GET /api/activities": async (_b, q) => {
+        const address = q.get("address");
+        if (!isG(address)) throw fail("address must be a Stellar account (G...)");
+        const n = Math.min(Math.max(Number(q.get("limit")) || 10, 1), 50);
+        const d = read(address);
+        return { address, source: d?.source ?? null, activities: (d?.rows ?? []).slice(-n).reverse().map(([id, start, sport, m, s, elev, race]) => ({ id, start, sport: groupOf(sport), m, s, elev, race: !!race })) };
+      },
+      "GET /api/feed": async (_b, q) => {
+        const list = [...new Set(String(q.get("a") ?? "").split(",").map((x) => x.trim()).filter(isG))].slice(0, 40);
+        const since = Date.now() / 1000 - 21 * 86400, items = [];
+        for (const address of list) {
+          const d = read(address);
+          for (const [id, start, sport, m, s, elev, race] of (d?.rows ?? []).slice(-15)) {
+            if (start < since || m < 1000) continue;
+            items.push({ address, id, start, sport: groupOf(sport), m, s, elev, race: !!race, kudos: kudos[`${address}:${id ?? start}`] ?? [] });
+          }
+        }
+        return { items: items.sort((a, b) => b.start - a.start).slice(0, 40) };
+      },
+      "POST /api/feed/kudos": async (b) => {
+        if (!isG(b.address) || !isG(b.owner)) throw fail("address and owner must be Stellar accounts");
+        owners.check(b.token, b.address);
+        const k = `${b.owner}:${String(b.id ?? "").replace(/[^0-9]/g, "").slice(0, 24)}`;
+        const now = new Set(kudos[k] ?? []);
+        if (b.on === false) now.delete(b.address); else now.add(b.address);
+        kudos = { ...kudos, [k]: [...now].slice(0, 200) };
+        if (!kudos[k].length) delete kudos[k];
+        writeFileSync(KUDOS, JSON.stringify(kudos));
+        return { kudos: kudos[k] ?? [] };
       },
       "POST /api/history/delete": async ({ token, address }) => {
         owners.check(token, address);
@@ -135,4 +202,16 @@ export function historyRoutes({ dataDir, Bad, owners }) {
       },
     },
   };
+}
+
+const FIT_SPORT = { running: "Run", trail_running: "TrailRun", cycling: "Ride", walking: "Walk", hiking: "Hike", swimming: "Swim" };
+/** One .fit (or a zip holding one) → a history row: [id, start, sport, m, moving s, climb m, race 0]. */
+export function fitRow(buf) {
+  const msgs = decodeFit(buf[0] === 0x50 ? unzipFirst(buf) : buf);
+  const s = msgs.sessionMesgs?.[0];
+  if (!s?.startTime) throw new Error("no session in this file");
+  const sport = FIT_SPORT[String(s.subSport === "trail" ? "trail_running" : s.sport)] ?? "Other";
+  const row = cleanActivity([null, s.startTime.getTime() / 1000, sport, s.totalDistance ?? 0, s.totalTimerTime ?? s.totalElapsedTime ?? 0, s.totalAscent ?? 0, 0]);
+  if (!row) throw new Error("the file's numbers look wrong");
+  return row;
 }

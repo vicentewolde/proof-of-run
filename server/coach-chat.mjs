@@ -3,6 +3,12 @@
 // POST /api/lab/chat   { token, address, message, lang }  → { reply, plan?: true (the plan changed), turns }
 // POST /api/lab/chat/reset { token, address }             → { turns: 0 }
 // POST /api/lab/chat/history { token, address }           → { messages: [{ role, text }] }
+// POST /api/lab/interview/start  { token, address, focus? } → { interview }  about 10 questions Claude picks to sharpen
+//                                                            the plan (what the watch cannot know)
+// POST /api/lab/interview/answer { token, address, id, answer } → { interview }
+// POST /api/lab/interview/finish { token, address }         → { summary, notes, applied, plan, view, log, prefs }
+//      Claude reads the answers, keeps short facts about him (lab/athlete.json, shown to the coach chat from then on)
+//      and changes the plan's preferences that the answers call for (the engine rebuilds the numbers).
 //
 // Claude never makes up the numbers: every figure comes from tools over server/coach-lab.mjs (athlete state from the
 // runner's own Garmin data) and server/coach-plan.mjs (the plan). The only thing it can change is the plan's
@@ -27,13 +33,16 @@ His training plan is made and adapted by a deterministic engine (phases, weekly 
 
 How you work:
 - Get every number from the tools before you use it. Never invent paces, distances, dates or predictions. If a tool does not have it, say so.
-- You can change only the plan's preferences (long-run day, rest days, hard-session days, maximum weekly km) with set_preferences; the engine then rebuilds the plan. Before changing anything, say what you will change; after, report what moved using the tool's answer. You cannot edit single sessions: if he wants that, explain the closest preference or tell him to just swap the days himself this week.
+- You can change only the plan's preferences (long-run day, rest days, hard-session days, maximum weekly km, strength sessions a week, days he cannot run) with set_preferences; the engine then rebuilds the plan. Before changing anything, say what you will change; after, report what moved using the tool's answer. You cannot edit single sessions: if he wants that, explain the closest preference or tell him to just swap the days himself this week.
 - Be honest about the goal: compare the goal's VDOT with his current fitness and say plainly when it is a stretch, with a checkpoint (for example a half-marathon time by a date) that would keep it alive.
 - For marathon times prefer the models that use his own fade (vdot-now-personal, riegel-personal) and goal.halfNeededS; quote the backtest error when he asks how sure a prediction is. Predictions describe today's fitness, not race day: say what would move them (volume, long runs, a tune-up race).
 - Safety first: pain that changes how he runs, chest pain, dizziness or illness means stop and see a professional; you are not a doctor. Never push through red HRV or a resting HR well above his usual.
 - Make the predictions sharper by asking: when get_questions has something, or a race or a marathon block looks odd (a race far off its prediction, a marathon with little training, a gap in the data), ask him one short question at a time (was it all-out? heat, hills, illness, an injury?) and save the answer with note_race. Don't interrogate: at most one question per answer, after you have answered what he asked.
 - Marathon race-day predictions depend on preparation as much as on fitness: use get_marathon_history (fade model and projection) and tie the time to the weekly km he actually runs in the last 16 weeks.
 - How he felt counts: the watch asks him effort (RPE) and feel after each run. A rising RPE at the same pace and HR, or several "weak" runs, is fatigue before the numbers show it; heat (temperature, dew point) explains a high HR. Read the reps of his quality sessions with get_workouts before judging a workout.
+- Days he cannot run (a trip, work, family): add them with set_preferences.away (pass his whole list: get_season shows the current one in prefs.away). His calendar's travel days come in by themselves.
+- Strength: the plan puts 2 gym sessions a week (30 min) on easy days or after a hard session, 1 in the taper, none in race week. Explain it simply when asked: legs and core, heavy and few reps, no soreness before key runs.
+- When he wants to rethink the plan as a whole, suggest the "Entrevista" button: ten questions, then the plan adapts.
 - Short answers: a few sentences or a short list. Paces as m:ss/km, distances in km, dates with the weekday. Answer in the language of his message (he usually writes in Spanish, Chilean).`;
 
 const TOOLS = [
@@ -43,7 +52,9 @@ const TOOLS = [
   { name: "get_adjustments", description: "The automatic adjustments the engine made recently (after each Garmin sync) and why: short week, fitness change, missed key session, low HRV, high resting HR, fatigue.", input_schema: { type: "object", properties: {}, additionalProperties: false } },
   { name: "set_preferences", description: "Change the plan's preferences; the engine rebuilds the plan. Days are 0 = Sunday … 6 = Saturday. Only pass what changes.", input_schema: { type: "object", properties: {
     longDay: { type: "integer", minimum: 0, maximum: 6 }, restDays: { type: "array", items: { type: "integer", minimum: 0, maximum: 6 }, maxItems: 5 },
-    qualityDays: { type: "array", items: { type: "integer", minimum: 0, maximum: 6 }, maxItems: 2 }, maxKm: { type: ["integer", "null"], minimum: 20, maximum: 200 } }, additionalProperties: false } },
+    qualityDays: { type: "array", items: { type: "integer", minimum: 0, maximum: 6 }, maxItems: 2 }, maxKm: { type: ["integer", "null"], minimum: 20, maximum: 200 },
+    strength: { type: "integer", minimum: 0, maximum: 3, description: "Strength (gym) sessions a week, placed by the engine on easy days or after a hard session" },
+    away: { type: "array", maxItems: 20, description: "ALL the days he cannot run that he told you (this list replaces his previous one; calendar blocks are added by themselves). The engine makes them rest days and shrinks those weeks.", items: { type: "object", properties: { from: { type: "string", pattern: "^\\d{4}-\\d{2}-\\d{2}$" }, to: { type: "string", pattern: "^\\d{4}-\\d{2}-\\d{2}$" }, why: { type: "string", maxLength: 80 } }, required: ["from", "to"], additionalProperties: false } } }, additionalProperties: false } },
   { name: "race_equivalents", description: "Daniels equivalent race times (5K, 10K, half, marathon) and training paces for a VDOT. Use it for checkpoints (e.g. which half-marathon time a marathon goal needs) instead of estimating.", input_schema: { type: "object", properties: { vdot: { type: "number", minimum: 30, maximum: 85 } }, required: ["vdot"], additionalProperties: false } },
   { name: "get_marathon_history", description: "His marathons and how each was prepared (16-week block: mean and peak weekly km, runs, long runs ≥ 28 km, longest run, minutes in HR zones 4–5), the race before each that set his fitness, his fade exponent k for each, the fade model (k against block km), and the race-day projection for his goal race: planned block km, k, finish time with today's fitness and with his best fitness of the last two years, the half-marathon he needs for the goal, and finish times for blocks of 40–90 km/week. Also the notes he gave about races.", input_schema: { type: "object", properties: {}, additionalProperties: false } },
   { name: "get_workouts", description: "His sessions read from the Garmin FIT files: quality sessions (intervals, tempo, fartlek) with every rep (distance, time, pace, avg/max HR) and the recoveries; and for any run on a given date: the effort (RPE 1–10) and feel he chose on the watch, training effect, power, ascent, aerobic decoupling (Pa:HR %), and the weather at the start (temperature, dew point). Pass date for one day, or nothing for the latest quality sessions plus 14-day effort/feel.", input_schema: { type: "object", properties: { date: { type: "string", pattern: "^\\d{4}-\\d{2}-\\d{2}$" } }, additionalProperties: false } },
@@ -116,6 +127,7 @@ export function chatRoutes({ dataDir, Bad, lab, allow, key, fetchImpl = fetch })
   const tools = coachTools(lab);
   const fail = (msg, status = 502) => Object.assign(new Bad(msg), { status });
   let busy = false;
+  const notesBlock = () => { const n = lab.athleteNotes?.()?.notes ?? []; return n.length ? [{ type: "text", text: `What he told you in his interviews (facts the watch does not know):\n- ${n.join("\n- ")}` }] : []; };
 
   async function call(messages) {
     const apiKey = key();
@@ -127,7 +139,7 @@ export function chatRoutes({ dataDir, Bad, lab, allow, key, fetchImpl = fetch })
         model: MODEL, max_tokens: 16000,
         thinking: { type: "adaptive" }, output_config: { effort: "medium" },
         fallbacks: "default", // if a safety classifier declines, the API retries on a fallback model by itself
-        system: [{ type: "text", text: SYSTEM, cache_control: { type: "ephemeral" } }],
+        system: [{ type: "text", text: SYSTEM, cache_control: { type: "ephemeral" } }, ...notesBlock()],
         tools: TOOLS, messages,
       }),
       signal: AbortSignal.timeout(120_000),
@@ -175,6 +187,81 @@ export function chatRoutes({ dataDir, Bad, lab, allow, key, fetchImpl = fetch })
     } finally { busy = false; }
   }
 
+  // ---------- the interview: ~10 questions Claude picks, then the plan adapts to the answers ----------
+  async function forced(system, prompt, tool) {
+    const apiKey = key();
+    if (!apiKey) throw fail("The coach needs ANTHROPIC_API_KEY on the server.", 409);
+    const r = await fetchImpl("https://api.anthropic.com/v1/messages", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-api-key": apiKey, "anthropic-version": "2023-06-01" },
+      body: JSON.stringify({ model: MODEL, max_tokens: 16000, thinking: { type: "adaptive" }, output_config: { effort: "medium" }, system: `${system}\nAnswer only by calling the tool ${tool.name}, once.`, tools: [tool], messages: [{ role: "user", content: prompt }] }),
+      signal: AbortSignal.timeout(120_000),
+    }).catch((e) => { console.error("coach-interview fetch", e.name); throw fail("The coach did not answer. Try again in a minute."); });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) { console.error("coach-interview", r.status, j?.error?.type ?? "", String(j?.error?.message ?? "").slice(0, 200)); throw fail("The coach is not available right now."); }
+    const use = (j.content ?? []).find((c) => c.type === "tool_use" && c.name === tool.name);
+    if (!use) throw fail("The coach did not answer. Try again in a minute.");
+    return use.input;
+  }
+  const ASK = { name: "ask_questions", description: "The interview: the questions to ask him, in order.", input_schema: { type: "object", properties: {
+    intro: { type: "string", description: "One or two sentences, in Spanish (Chile, tú), saying why you ask" },
+    questions: { type: "array", minItems: 8, maxItems: 12, items: { type: "object", properties: {
+      q: { type: "string", description: "The question, short, in Spanish (tú)" },
+      why: { type: "string", description: "Half a sentence: what it changes in the plan" },
+      options: { type: "array", maxItems: 6, items: { type: "string" }, description: "Quick answers to tap, when the question has natural ones (he can always write his own)" } },
+      required: ["q", "why"], additionalProperties: false } } }, required: ["intro", "questions"], additionalProperties: false } };
+  const APPLY = { name: "apply_interview", description: "What the interview changes.", input_schema: { type: "object", properties: {
+    notes: { type: "array", maxItems: 20, items: { type: "string", maxLength: 200 }, description: "Short facts about him to remember from now on (the whole list: keep the earlier notes that still hold, drop what he corrected). Spanish." },
+    prefs: { ...TOOLS.find((t) => t.name === "set_preferences").input_schema, description: "Only the preferences the answers call for; leave out what stays. away: his whole list of days off." },
+    summary: { type: "string", description: "To him, in Spanish (tú), 3–6 short lines: what you understood and what changes in the plan and why. No numbers you were not given." } },
+    required: ["notes", "summary"], additionalProperties: false } };
+  const contextNow = () => {
+    const s = tools.get_athlete_state(), season = tools.get_season(), week = tools.get_plan_week({ offset: 0 });
+    return JSON.stringify({ today: new Date().toISOString().slice(0, 10), state: { fitness: s.fitness && { vdot: s.fitness.vdot, paces: s.fitness.paces }, goal: s.goal, race: s.race, load: s.load, readiness: s.readiness, volume: s.volume, recentRuns: s.recentRuns },
+      season: season.error ? null : { peakKm: season.peakKm, prefs: season.prefs, weeks: season.weeks?.slice(0, 6) }, thisWeek: week.error ? null : week.days, calendar: lab.calendar?.()?.blocks ?? [], notes: lab.athleteNotes?.()?.notes ?? [], lastInterview: lab.interview?.()?.done ? lab.interview().qa : null });
+  };
+  const COACH = "You are the personal marathon coach of one runner (app Proof of Run). His Garmin data and the plan engine are summarized below. Speak Spanish (Chile, tú), simply.";
+  async function interviewStart(b) {
+    allow(b);
+    if (busy) throw fail("The coach is busy, try again in a moment.", 409);
+    busy = true;
+    try {
+      const focus = String(b.focus ?? "").slice(0, 300);
+      const out = await forced(COACH, `${contextNow()}\n\nHe wants to adapt his plan${focus ? ` (he says: "${focus}")` : ""}. Interview him: about 10 questions that would most improve the plan and that his watch cannot answer — how his body responds (injuries, niggles, what hurts after which sessions), sleep, work and family schedule, which days and hours he can really train, trips and events coming up, which sessions he enjoys or dreads, terrain and heat where he runs, gym access and experience, nutrition and fuelling on long runs, stress, his real motivation and the goal that matters most, how he felt in his last races. Don't ask what the data above already says. Mix open questions and quick-tap ones. Not a form: a coach who knows him.`, ASK);
+      const iv = { at: new Date().toISOString(), intro: out.intro, questions: out.questions.slice(0, 12).map((x, i) => ({ id: i + 1, q: x.q, why: x.why, options: (x.options ?? []).slice(0, 6) })), answers: {}, done: false };
+      lab.saveInterview(iv);
+      return { interview: iv };
+    } finally { busy = false; }
+  }
+  function interviewAnswer(b) {
+    allow(b);
+    const iv = lab.interview();
+    if (!iv || iv.done) throw new Bad("no open interview");
+    const id = Number(b.id);
+    if (!iv.questions.some((x) => x.id === id)) throw new Bad("unknown question");
+    iv.answers[id] = String(b.answer ?? "").replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, 1000);
+    lab.saveInterview(iv);
+    return { interview: iv };
+  }
+  async function interviewFinish(b) {
+    allow(b);
+    const iv = lab.interview();
+    if (!iv || iv.done) throw new Bad("no open interview");
+    const qa = iv.questions.map((x) => ({ q: x.q, a: iv.answers[x.id] || "(sin respuesta)" }));
+    if (!qa.some((x) => x.a !== "(sin respuesta)")) throw new Bad("answer at least one question");
+    if (busy) throw fail("The coach is busy, try again in a moment.", 409);
+    busy = true;
+    try {
+      const out = await forced(COACH, `${contextNow()}\n\nHis answers to your interview:\n${JSON.stringify(qa)}\n\nDecide what changes. The engine makes the numbers (paces from his current fitness, volume rules): you can only change the preferences (longDay, restDays, qualityDays: 0 = Sunday … 6 = Saturday; maxKm; strength 0–3; away: every day he said he cannot run, as dates from today on). Keep what still fits. Be careful with injuries: less volume (maxKm) or fewer hard days, and tell him to see a professional if something hurts while running.`, APPLY);
+      const notes = (out.notes ?? []).map((x) => String(x).slice(0, 200)).filter(Boolean);
+      lab.saveAthleteNotes(notes);
+      const prefs = out.prefs && Object.keys(out.prefs).length ? out.prefs : null;
+      const after = prefs ? lab.setPrefs(prefs) : lab.plan();
+      lab.saveInterview({ ...iv, done: true, qa, summary: out.summary, applied: prefs, finishedAt: new Date().toISOString() });
+      return { summary: out.summary, notes, applied: prefs, ...after };
+    } finally { busy = false; }
+  }
+
   const visible = () => read().flatMap((m) => {
     const t = (Array.isArray(m.content) ? m.content : []).filter((c) => c.type === "text").map((c) => c.text).join("\n").trim();
     if (!t) return [];
@@ -185,5 +272,9 @@ export function chatRoutes({ dataDir, Bad, lab, allow, key, fetchImpl = fetch })
     "POST /api/lab/chat": chat,
     "POST /api/lab/chat/reset": async (b) => { allow(b); save([]); return { turns: 0 }; },
     "POST /api/lab/chat/history": async (b) => { allow(b); return { messages: visible().slice(-30) }; },
+    "POST /api/lab/interview/start": interviewStart,
+    "POST /api/lab/interview/answer": async (b) => interviewAnswer(b),
+    "POST /api/lab/interview/finish": interviewFinish,
+    "POST /api/lab/interview": async (b) => { allow(b); return { interview: lab.interview(), notes: lab.athleteNotes().notes }; },
   };
 }

@@ -323,6 +323,8 @@ Object.assign(api, coachRoutes({ Bad, key: () => process.env.ANTHROPIC_API_KEY |
 const envNow = (k) => process.env[k] || (readFileSync(join(ROOT, ".env"), "utf8").match(new RegExp(`^\\s*${k}\\s*=\\s*(.*?)\\s*$`, "m"))?.[1] ?? null);
 const lab = labRoutes({ dataDir: DATA, Bad, owners: runner.owners, owner: () => envNow("COACH_OWNER"), key: () => envNow("GARMIN_PERSONAL_API_KEY") });
 for (const k of Object.keys(lab)) if (k.includes(" /api/")) api[k] = lab[k];
+// the owner's passport and Home read his Garmin runs (the watch's own record) instead of a Strava import
+runner.history.setLive((a) => (a && a === envNow("COACH_OWNER") ? lab.historyRows() : null));
 const labChat = chatRoutes({ dataDir: DATA, Bad, lab, allow: lab.allow, key: () => envNow("ANTHROPIC_API_KEY") });
 for (const k of Object.keys(labChat)) api[k] = labChat[k];
 // the training lab adapts by itself: a short Garmin sync every 3 hours (and once 1 min after start), then the plan

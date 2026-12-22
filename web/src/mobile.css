@@ -121,12 +121,13 @@ body:has(#app:not([hidden])) .tabbar { display: grid; }
 .btn.sm { border-radius: 10px; }
 
 /* one tab at a time */
-body[data-tab="home"] #app > :is(section, .next-strip):not(#hero, .account) { display: none; } /* the hero already swipes through every live challenge */
+body[data-tab="home"] #app > :is(section, .next-strip):not(#hero, #homeRun, #homeFeed) { display: none; } /* last run, today, live challenges, friends */ /* the hero already swipes through every live challenge */
 body[data-tab="challenges"] #app > :is(section, .next-strip):not(#mine, #create, #coachSec) { display: none; }
 body[data-tab="coach"] #app > :is(section, .next-strip):not(#coachSec) { display: none; }
 body[data-tab="coach"] #coachSec .sec-head { display: none; }
 body:not([data-tab="coach"]):not([data-tab="challenges"]) #coachSec { display: none; }
-body[data-tab="passport"] #app > :is(section, .next-strip):not(#profile) { display: none; }
+body[data-tab="passport"] #app > :is(section, .next-strip):not(#profile, .account) { display: none; } /* Profile: passport + wallet */
+body:not([data-tab="home"]) :is(#homeRun, #homeFeed) { display: none; }
 body[data-tab="club"] #app > :is(section, .next-strip):not(#clubSec) { display: none; }
 body[data-tab="activity"] #app > :is(section, .next-strip):not(#activities) { display: none; }
 body[data-tab="more"] #app > :is(section, .next-strip):not(#agenda, #activities, #events, #bounties, .explain) { display: none; }
@@ -242,9 +243,10 @@ body:not([data-tab="home"]):not([data-tab="challenges"]) .auto-bar { display: no
   .tabbar svg { width: 20px; height: 20px; }
   body[data-tab="home"] #app { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; grid-auto-flow: row dense; column-gap: 22px; }
   body[data-tab="home"] #app > * { grid-column: 1 / -1; }
-  body[data-tab="home"] #app > #hero { grid-column: 1; grid-row: 1 / span 3; margin: 0; }
-  body[data-tab="home"] #app > .account { grid-column: 2; grid-row: 1; margin: 0; }
+  body[data-tab="home"] #app > #homeRun { grid-column: 1; grid-row: 1 / span 3; margin: 0; }
+  body[data-tab="home"] #app > #hero { grid-column: 2; grid-row: 1; margin: 0; }
   body[data-tab="home"] #app > .next-strip { grid-column: 2; grid-row: 2; margin: 0; }
+  body[data-tab="home"] #app > #homeFeed { grid-column: 2; grid-row: 3; margin: 0; }
   body[data-tab="home"] #app { padding-top: 22px; row-gap: 16px; }
   body[data-tab="home"] .next-strip { flex-wrap: wrap; }
   .hc, .hc-empty { padding: 22px 26px 22px; gap: 12px; }

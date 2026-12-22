@@ -137,6 +137,10 @@ async function renderBest(ctx, p) {
   const box = $("pfBest"), note = $("pfBestNote");
   const strava = ctx.cfg?.strava && ctx.stravaGet()?.access_token;
   const best = {}; // key -> { s, at, id, src }
+  // the history the server keeps (the owner's Garmin, a Strava import or uploaded .FIT files): its best marks first
+  const hist = await ctx.api(`/api/history?address=${ctx.me}`).catch(() => null);
+  for (const [key, v] of Object.entries(hist?.prs ?? {})) if (BEST_M[key] && v.s > 0) best[key] = { s: v.s, at: v.date, id: v.id, src: hist.source === "garmin" ? "garmin" : "history" };
+  if (hist?.source === "garmin") { note.textContent = t("From your Garmin: races and best efforts since 2022."); draw(); return; }
   if (strava) {
     let all = detailGet();
     const scan = () => {
@@ -163,7 +167,7 @@ async function renderBest(ctx, p) {
     box.innerHTML = BEST.map(([, key]) => {
       const b = best[key];
       const label = { "5k": "5K", "10k": "10K", half: t("Half"), marathon: t("Marathon") }[key];
-      return `<div class="best${b ? "" : " none"}"><span class="label">${label}</span><b>${b ? `${b.src === "proof" ? "≤ " : ""}${dur(b.s)}` : "–"}</b><small>${b ? (b.src === "proof" ? t("proven time trial") : `<a href="https://www.strava.com/activities/${esc(b.id)}" target="_blank" rel="noopener">${new Date(b.at * 1000).toLocaleDateString(locale, { day: "numeric", month: "short", year: "2-digit" })} ↗</a>`) : ""}</small></div>`;
+      return `<div class="best${b ? "" : " none"}"><span class="label">${label}</span><b>${b ? `${b.src === "proof" ? "≤ " : ""}${dur(b.s)}` : "–"}</b><small>${b ? (b.src === "proof" ? t("proven time trial") : b.src === "garmin" ? `<a href="https://connect.garmin.com/modern/activity/${esc(b.id)}" target="_blank" rel="noopener">Garmin · ${new Date(b.at * 1000).toLocaleDateString(locale, { day: "numeric", month: "short", year: "2-digit" })} ↗</a>` : b.src === "history" ? new Date(b.at * 1000).toLocaleDateString(locale, { day: "numeric", month: "short", year: "2-digit" }) : `<a href="https://www.strava.com/activities/${esc(b.id)}" target="_blank" rel="noopener">${new Date(b.at * 1000).toLocaleDateString(locale, { day: "numeric", month: "short", year: "2-digit" })} ↗</a>`) : ""}</small></div>`;
     }).join("");
   }
 }
