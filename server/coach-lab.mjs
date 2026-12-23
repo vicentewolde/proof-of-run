@@ -379,6 +379,31 @@ export function morningText(o, s) {
 }
 
 /** @param {{ dataDir: string, Bad: typeof Error, owners: { check(token: string, address: string): true }, owner: () => string | null, key: () => string | null, fetchImpl?: typeof fetch, now?: () => number }} o */
+/**
+ * What each day of a week was, for the coach report: the day's longest run decides ("series 5 × 1200 m", "fondo",
+ * "carrera", "rodaje"). From the .FIT reading (server/garmin-fit.mjs workoutKind) and the race detection.
+ * → { "YYYY-MM-DD": { kind: race|intervals|tempo|fartlek|strides|long|easy, reps?: n, repM?: m } }
+ */
+export function sessionKinds(acts, fit = {}, races = new Set()) {
+  const byDay = {};
+  for (const a of acts) if (a.distM >= 1000 && (!byDay[a.date] || a.distM > byDay[a.date].distM)) byDay[a.date] = a;
+  const out = {};
+  for (const [date, a] of Object.entries(byDay)) {
+    const x = fit[a.id] && !fit[a.id].err ? fit[a.id] : {}, reps = x.workout?.reps ?? [];
+    const k = x.kind ?? "steady";
+    let kind = races.has(a.id) || a.race ? "race" : /intervals/.test(k) ? "intervals" : k === "tempo" || k === "fartlek" || k === "strides" ? k : a.distM >= 16000 ? "long" : "easy";
+    const o = { kind };
+    if (reps.length >= 2 && kind !== "race") {
+      const m = reps.map((r) => r.distM).sort((p, q) => p - q)[Math.floor(reps.length / 2)];
+      o.reps = reps.length; o.repM = m >= 1000 ? Math.round(m / 100) * 100 : Math.round(m / 50) * 50;
+      const ps = reps.map((r) => r.paceS ?? (r.timeS && r.distM ? r.timeS / (r.distM / 1000) : 0)).filter((x) => x > 0);
+      if (ps.length) o.repPaceS = Math.round(ps.reduce((a, x) => a + x, 0) / ps.length);
+    }
+    out[date] = o;
+  }
+  return out;
+}
+
 export function labRoutes({ dataDir, Bad, owners, owner, key, fetchImpl = fetch, now = () => Date.now() }) {
   const dir = join(dataDir, "lab");
   mkdirSync(dir, { recursive: true });
@@ -571,8 +596,14 @@ export function labRoutes({ dataDir, Bad, owners, owner, key, fetchImpl = fetch,
     /** The plan's days for one week (its Monday), for the coach report: what was planned next to what he ran. */
     "POST /api/lab/week": async (b) => {
       allow(b);
-      const w = (read(f("plan"), null)?.weeks ?? []).find((x) => x.start === b.from);
-      return w ? { from: w.start, phase: w.phase, days: w.days.map((d) => ({ date: d.date, type: d.type, title: d.title, km: d.km ?? 0 })), km: Math.round(w.days.reduce((a, d) => a + (d.km ?? 0), 0) * 10) / 10 } : { from: b.from ?? null, days: null };
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(b.from ?? "")) throw new Bad("from must be YYYY-MM-DD");
+      const plan = read(f("plan"), null), w = (plan?.weeks ?? []).find((x) => x.start === b.from);
+      const pc = plan?.paces, paces = pc?.threshold && pc?.marathon ? { threshold: Math.round(pc.threshold), marathon: Math.round(pc.marathon) } : null;
+      const to = ymd(Date.parse(`${b.from}T00:00:00Z`) + 6 * DAY);
+      const all = read(f("activities"), []), acts = all.filter((a) => a.date >= b.from && a.date <= to);
+      const races = new Set(detectRaces(all, hrMaxFrom(all.map((r) => r.maxHr).filter(Boolean)), read(f("racenotes"), {})).map((r) => r.id));
+      return { from: b.from, done: sessionKinds(acts, read(f("fit"), {}), races), paces,
+        ...(w ? { phase: w.phase, days: w.days.map((d) => ({ date: d.date, type: d.type, title: d.title, km: d.km ?? 0 })), km: Math.round(w.days.reduce((a, d) => a + (d.km ?? 0), 0) * 10) / 10 } : { days: null }) };
     },
     "POST /api/lab/calendar": async (b) => {
       allow(b);

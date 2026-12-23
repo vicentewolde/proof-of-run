@@ -28,3 +28,18 @@ test("weekReport: real UTC starts are read in Santiago time", () => {
   assert.equal(g.m, 0);
   assert.equal(weekReport([], "2026-12-14").paceS, null);
 });
+
+test("sessionKinds: the day's longest run says what the day was", async () => {
+  const { sessionKinds } = await import("./coach-lab.mjs");
+  const acts = [
+    { id: "1", date: "2026-12-14", distM: 300 }, { id: "2", date: "2026-12-14", distM: 10300 },
+    { id: "3", date: "2026-12-15", distM: 12000 }, { id: "4", date: "2026-12-17", distM: 22000 }, { id: "5", date: "2026-12-19", distM: 10000 },
+  ];
+  const fit = { 3: { kind: "intervals", workout: { reps: [1190, 1210, 1200, 1205, 1195].map((distM) => ({ distM })) } } };
+  const k = sessionKinds(acts, fit, new Set(["5"]));
+  assert.deepEqual(k["2026-12-14"], { kind: "easy" });
+  assert.deepEqual(k["2026-12-15"], { kind: "intervals", reps: 5, repM: 1200 });
+  assert.equal(sessionKinds([acts[2]], { 3: { kind: "intervals", workout: { reps: [{ distM: 1000, timeS: 220 }, { distM: 1000, timeS: 230 }] } } })["2026-12-15"].repPaceS, 225);
+  assert.equal(k["2026-12-17"].kind, "long");
+  assert.equal(k["2026-12-19"].kind, "race");
+});

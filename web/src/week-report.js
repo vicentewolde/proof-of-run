@@ -1,23 +1,30 @@
 // The weekly report a runner sends his coach on WhatsApp: one picture, nothing to explain.
-// Km per day Monday→Sunday as bars (the plan's km as a dashed outline when the training lab has a plan for that week),
-// then the week's total, time and average pace. Drawn on a canvas as a 1080×1350 PNG (WhatsApp shows it inline,
-// unlike a PDF), shared through the phone's share sheet, or saved when the browser cannot share files.
+// One row per day, Monday → Sunday: the day, what it was (series 5 × 1200 m, fondo, rodaje, carrera, descanso),
+// a bar for its km, the km and the pace. Then the week's total km, total time and average pace.
+// Drawn on a canvas as a 1080×1350 PNG (WhatsApp shows it inline, unlike a PDF), shared through the phone's share
+// sheet, or saved when the browser cannot share files. Spanish by default for a Spanish speaker (the coach reads it),
+// with an ES/EN switch on the sheet.
 //
-// Data: GET /api/week?address=&from=<Monday> (the history: Garmin, Strava import or .FIT files) and, for the owner of
-// the training lab with a lab key on this device, POST /api/lab/week { from } for the planned km.
-import { lang, locale } from "./i18n.js";
+// Data: GET /api/week?address=&from=<Monday> (the history: Garmin, Strava import or .FIT files: km, time per day) and,
+// for the owner of the training lab with a lab key on this device, POST /api/lab/week { from }: what each day was
+// (server/coach-lab.mjs sessionKinds) and the plan's km.
+import { lang } from "./i18n.js";
 import { lookupName } from "./contacts.js";
 
 const ES = {
-  "Weekly report": "Informe semanal", "For my coach": "Para mi coach", "Training week": "Semana de entrenamiento",
-  "Total": "Total", "Time": "Tiempo", "Avg pace": "Ritmo medio", "{n} runs": "{n} salidas", "1 run": "1 salida",
-  "plan {km} km": "plan {km} km", "Share": "Compartir", "Save image": "Guardar imagen", "Close": "Cerrar",
+  "Weekly report": "Informe semanal", "Training week": "Semana de entrenamiento",
+  "Total": "Total", "Total time": "Tiempo total", "Avg pace": "Ritmo medio", "{n} runs": "{n} salidas", "1 run": "1 salida",
+  "planned {km} km": "planificado {km} km", "Share": "Compartir", "Save image": "Guardar imagen", "Close": "Cerrar",
   "Previous week": "Semana anterior", "Next week": "Semana siguiente", "Loading…": "Cargando…",
   "Could not load the week.": "No se pudo cargar la semana.", "No runs this week.": "Sin corridas esta semana.",
-  "dashed: the plan": "punteado: el plan",
+  "Day": "Día", "Threshold pace": "Ritmo umbral", "Marathon pace": "Ritmo maratón", "Session": "Entrenamiento", "Pace": "Ritmo",
+  "Rest": "Descanso", "Run": "Corrida", "Easy run": "Rodaje", "Long run": "Fondo", "Race": "Carrera", "Intervals": "Series",
+  "Tempo": "Tempo", "Fartlek": "Fartlek", "Strides": "Rodaje + rectas", "{n} runs today": "{n} salidas",
 };
-const t = (s, v = {}) => (lang === "es" ? ES[s] ?? s : s).replace(/\{(\w+)\}/g, (_, k) => v[k] ?? "");
-const num = (x, d = 1) => Number(x).toLocaleString(locale, { minimumFractionDigits: d, maximumFractionDigits: d });
+let rl = lang === "es" || /^es\b/i.test(globalThis.navigator?.language ?? "") ? "es" : "en"; // the report's language
+const t = (s, v = {}) => (rl === "es" ? ES[s] ?? s : s).replace(/\{(\w+)\}/g, (_, k) => v[k] ?? "");
+const loc = () => (rl === "es" ? "es-CL" : "en");
+const num = (x, d = 1) => Number(x).toLocaleString(loc(), { minimumFractionDigits: d, maximumFractionDigits: d });
 const clock = (s) => { s = Math.round(s); const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = s % 60; return h ? `${h}:${String(m).padStart(2, "0")}:${String(x).padStart(2, "0")}` : `${m}:${String(x).padStart(2, "0")}`; };
 const pace = (s) => (s > 0 ? `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}` : "–");
 const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -30,86 +37,108 @@ export function defaultWeek(now = new Date()) {
   const m = mondayOf(now);
   return now.getDay() === 0 ? m : addDays(m, -7);
 }
-/** "15–21 dic 2026" / "29 dic – 4 ene 2027" */
+/** "14–20 dic 2026" / "29 dic – 4 ene 2027" */
 export function rangeLabel(from) {
   const a = atNoon(from), b = atNoon(addDays(from, 6));
-  const mon = (d) => d.toLocaleDateString(locale, { month: "short" }).replace(".", "");
+  const mon = (d) => d.toLocaleDateString(loc(), { month: "short" }).replace(".", "");
   return a.getMonth() === b.getMonth() ? `${a.getDate()}–${b.getDate()} ${mon(b)} ${b.getFullYear()}` : `${a.getDate()} ${mon(a)} – ${b.getDate()} ${mon(b)} ${b.getFullYear()}`;
+}
+/** What the day was, in words: ["Series", "5 × 1200 m"] */
+export function sessionLabel(k, runs) {
+  if (!k) return [runs ? t("Run") : t("Rest"), runs > 1 ? t("{n} runs today", { n: runs }) : ""];
+  const reps = k.reps && k.repM ? `${k.reps} × ${k.repM >= 1000 && k.repM % 1000 === 0 ? `${k.repM / 1000} km` : `${k.repM} m`}${k.repPaceS ? ` ${rl === "es" ? "a" : "at"} ${pace(k.repPaceS)}` : ""}` : "";
+  const name = { race: "Race", intervals: "Intervals", tempo: "Tempo", fartlek: "Fartlek", strides: "Strides", long: "Long run", easy: "Easy run" }[k.kind] ?? "Run";
+  const extra = runs > 1 ? t("{n} runs today", { n: runs }) : "";
+  return [t(name), [["intervals", "tempo", "fartlek"].includes(k.kind) ? reps : "", extra].filter(Boolean).join(" · ")];
 }
 
 // ---------- drawing ----------
-const W = 1080, H = 1350, PAD = 80;
-const C = { bg: "#050810", ink: "#f0f4f8", muted: "#8892a6", line: "#1c2636", accent: "#39ff14", plan: "rgba(57,255,20,.45)" };
+const W = 1080, H = 1350, PAD = 72;
+const C = { bg: "#050810", ink: "#f0f4f8", muted: "#8892a6", faint: "#4a5568", line: "#1c2636", track: "#111a27", accent: "#39ff14", hard: "#bfff00" };
 const DISPLAY = '"Bebas Neue", "Oswald", "Arial Narrow", sans-serif', BODY = '"Barlow", system-ui, sans-serif', MONO = '"Space Mono", ui-monospace, monospace';
+const LOGO = new Path2D("M9 22l5-12 4 7 2-3 3 8"); // the app's mark (index.html .brand), on a 32 × 32 grid
 
 async function fontsReady() {
-  try { await Promise.all([`400 100px "Bebas Neue"`, `600 30px "Barlow"`, `700 26px "Space Mono"`].map((f) => document.fonts.load(f))); } catch { /* fallbacks draw fine */ }
+  try { await Promise.all([`italic 400 100px "Bebas Neue"`, `600 30px "Barlow"`, `700 26px "Space Mono"`].map((f) => document.fonts.load(f))); } catch { /* fallbacks draw fine */ }
 }
 
-/** Draws the week on a canvas. wk = /api/week answer; plan = /api/lab/week answer or null; name = the runner's name or "". */
-export function drawWeek(canvas, wk, plan, name) {
+/** Draws the week. wk = /api/week answer; lab = /api/lab/week answer or null; name = the runner's name or "". */
+export function drawWeek(canvas, wk, lab, name) {
   canvas.width = W; canvas.height = H;
   const g = canvas.getContext("2d");
   const text = (s, x, y, font, color, align = "left", spacing = 0) => {
     g.font = font; g.fillStyle = color; g.textAlign = align; g.textBaseline = "alphabetic";
     if ("letterSpacing" in g) g.letterSpacing = `${spacing}px`;
     g.fillText(s, x, y);
+    const w = g.measureText(s).width;
     if ("letterSpacing" in g) g.letterSpacing = "0px";
+    return w;
   };
+  const rule = (y) => { g.strokeStyle = C.line; g.lineWidth = 2; g.beginPath(); g.moveTo(PAD, y); g.lineTo(W - PAD, y); g.stroke(); };
   g.fillStyle = C.bg; g.fillRect(0, 0, W, H);
-  const glow = g.createRadialGradient(150, 120, 0, 150, 120, 900);
+  const glow = g.createRadialGradient(140, 90, 0, 140, 90, 850);
   glow.addColorStop(0, "rgba(57,255,20,.13)"); glow.addColorStop(1, "rgba(57,255,20,0)");
   g.fillStyle = glow; g.fillRect(0, 0, W, H);
 
-  // header
-  text("PROOF OF RUN", PAD, 118, `700 26px ${MONO}`, C.accent, "left", 4);
-  if (name) text(name, W - PAD, 118, `600 32px ${BODY}`, C.muted, "right");
-  text(t("Training week").toUpperCase(), PAD, 215, `700 26px ${MONO}`, C.muted, "left", 3);
-  text(rangeLabel(wk.from).toUpperCase(), PAD - 4, 340, `italic 400 140px ${DISPLAY}`, C.ink, "left", 1);
+  // header: the mark and the name of the app, the runner on the right
+  const LS = 60, ly = 62;
+  g.save(); g.translate(PAD, ly); g.scale(LS / 32, LS / 32);
+  g.fillStyle = C.accent; g.beginPath(); g.roundRect(0, 0, 32, 32, 7); g.fill();
+  g.strokeStyle = C.bg; g.lineWidth = 3; g.lineCap = "round"; g.lineJoin = "round"; g.stroke(LOGO);
+  g.restore();
+  text("PROOF OF RUN", PAD + LS + 16, ly + 50, `italic 400 58px ${DISPLAY}`, C.ink, "left", 1);
+  if (name) text(name, W - PAD, ly + 46, `600 40px ${BODY}`, C.ink, "right");
 
-  // bars, Monday → Sunday
-  const planKm = plan?.days ? Object.fromEntries(plan.days.map((d) => [d.date, d.km])) : {};
-  const kms = wk.days.map((d) => d.m / 1000);
-  const top = Math.max(5, ...kms, ...Object.values(planKm));
-  const base = 905, maxH = 420, colW = (W - 2 * PAD) / 7, barW = 86;
-  g.strokeStyle = C.line; g.lineWidth = 2; g.beginPath(); g.moveTo(PAD, base + 1); g.lineTo(W - PAD, base + 1); g.stroke();
+  // the week
+  text(t("Training week").toUpperCase(), PAD, 212, `700 24px ${MONO}`, C.accent, "left", 3);
+  text(rangeLabel(wk.from).toUpperCase(), PAD - 2, 290, `italic 400 80px ${DISPLAY}`, C.ink, "left", 1);
+
+  // one row per day
+  const kinds = lab?.done ?? {}, planKm = lab?.days ? Object.fromEntries(lab.days.map((d) => [d.date, d.km])) : {};
+  const X = { day: PAD, what: PAD + 150, km: 840, pace: W - PAD };
+  const top = 350, rowH = 96;
+  text(t("Day").toUpperCase(), X.day, top - 14, `700 20px ${MONO}`, C.muted, "left", 2);
+  text(t("Session").toUpperCase(), X.what, top - 14, `700 20px ${MONO}`, C.muted, "left", 2);
+  text("KM", X.km, top - 14, `700 20px ${MONO}`, C.muted, "right", 2);
+  text(t("Pace").toUpperCase() + " /KM", X.pace, top - 14, `700 20px ${MONO}`, C.muted, "right", 2);
+  const maxKm = Math.max(10, ...wk.days.map((d) => d.m / 1000)), barMax = X.km - 130 - X.what;
   wk.days.forEach((d, i) => {
-    const cx = PAD + colW * i + colW / 2, x = cx - barW / 2, km = kms[i];
-    const pk = planKm[d.date];
-    if (pk > 0) {
-      const ph = (pk / top) * maxH;
-      g.save(); g.setLineDash([10, 8]); g.strokeStyle = C.plan; g.lineWidth = 3;
-      g.strokeRect(x + 1.5, base - ph, barW - 3, ph); g.restore();
-    }
-    if (km > 0) {
-      const h = Math.max(8, (km / top) * maxH);
-      const grad = g.createLinearGradient(0, base - h, 0, base);
-      grad.addColorStop(0, C.accent); grad.addColorStop(1, "rgba(57,255,20,.55)");
-      g.fillStyle = grad; g.fillRect(x, base - h, barW, h);
-      const labelY = base - Math.max(h, pk > 0 ? (pk / top) * maxH : 0) - 18;
-      text(num(km), cx, labelY, `italic 400 56px ${DISPLAY}`, C.ink, "center");
-    } else {
-      text("–", cx, base - 18, `italic 400 56px ${DISPLAY}`, C.muted, "center");
-    }
+    const y = top + i * rowH, mid = y + rowH / 2, km = d.m / 1000, ran = km > 0;
+    rule(y);
     const dt = atNoon(d.date);
-    text(dt.toLocaleDateString(locale, { weekday: "short" }).replace(".", "").slice(0, 3).toUpperCase(), cx, base + 52, `700 26px ${MONO}`, C.muted, "center", 2);
-    text(String(dt.getDate()), cx, base + 88, `500 26px ${BODY}`, C.muted, "center");
+    text(dt.toLocaleDateString(loc(), { weekday: "short" }).replace(".", "").slice(0, 3).toUpperCase(), X.day, mid + 6, `italic 400 50px ${DISPLAY}`, ran ? C.ink : C.muted, "left", 1);
+    text(String(dt.getDate()), X.day + 88, mid + 4, `500 26px ${BODY}`, C.muted);
+    const [what, detail] = sessionLabel(kinds[d.date], d.runs);
+    const k = kinds[d.date]?.kind, hard = ["intervals", "tempo", "fartlek", "race", "long"].includes(k);
+    const w = text(what, X.what, mid - 6, `${hard ? 700 : 600} 32px ${BODY}`, ran ? (hard ? C.hard : C.ink) : C.muted);
+    if (detail) text(detail, X.what + w + 14, mid - 6, `500 28px ${BODY}`, C.muted);
+    // the km bar, with the plan's km as a faint mark when there is a plan
+    const by = mid + 14;
+    g.fillStyle = C.track; g.beginPath(); g.roundRect(X.what, by, barMax, 10, 5); g.fill();
+    if (ran) { g.fillStyle = hard ? C.hard : C.accent; g.beginPath(); g.roundRect(X.what, by, Math.max(10, (km / maxKm) * barMax), 10, 5); g.fill(); }
+    const pk = planKm[d.date];
+    if (pk > 0) { g.fillStyle = C.ink; g.fillRect(X.what + Math.min(1, pk / maxKm) * barMax - 2, by - 4, 4, 18); }
+    text(ran ? num(km) : "–", X.km, mid + 18, `italic 400 58px ${DISPLAY}`, ran ? C.ink : C.muted, "right");
+    text(ran && d.s ? pace(d.s / km) : "", X.pace, mid + 14, `500 34px ${BODY}`, C.ink, "right");
   });
+  rule(top + 7 * rowH);
 
-  // totals
-  const y0 = 1105, col = (W - 2 * PAD) / 3;
-  g.strokeStyle = C.line; g.beginPath(); g.moveTo(PAD, 1020); g.lineTo(W - PAD, 1020); g.stroke();
-  [[t("Total"), num(wk.m / 1000), "km", C.accent], [t("Time"), wk.s ? clock(wk.s) : "–", "", C.ink], [t("Avg pace"), pace(wk.paceS), wk.paceS ? "/km" : "", C.ink]].forEach(([label, v, unit, color], i) => {
+  // the week's numbers: the total km, then his two key paces today (threshold and marathon, from the plan's current
+  // fitness: Daniels VDOT); without a training lab, the week's time and average pace instead
+  const y0 = top + 7 * rowH + 64, col = (W - 2 * PAD) / 3;
+  const pc = lab?.paces;
+  const stats = [[t("Total"), num(wk.m / 1000), "km", C.accent],
+    ...(pc ? [[t("Threshold pace"), pace(pc.threshold), "/km", C.ink], [t("Marathon pace"), pace(pc.marathon), "/km", C.ink]]
+      : [[t("Total time"), wk.s ? clock(wk.s) : "–", "", C.ink], [t("Avg pace"), pace(wk.paceS), wk.paceS ? "/km" : "", C.ink]])];
+  stats.forEach(([label, v, unit, color], i) => {
     const x = PAD + col * i;
-    text(label.toUpperCase(), x, y0 - 30, `700 24px ${MONO}`, C.muted, "left", 2);
-    text(v, x - 2, y0 + 70, `italic 400 ${v.length > 6 ? 84 : 104}px ${DISPLAY}`, color);
-    if (unit) { g.font = `italic 400 ${v.length > 6 ? 84 : 104}px ${DISPLAY}`; text(unit, x + g.measureText(v).width + 8, y0 + 70, `600 30px ${BODY}`, C.muted); }
+    text(label.toUpperCase(), x, y0, `700 22px ${MONO}`, C.muted, "left", 2);
+    const w = text(v, x - 2, y0 + 92, `italic 400 ${v.length > 6 ? 86 : 100}px ${DISPLAY}`, color);
+    if (unit) text(unit, x + w + 8, y0 + 92, `600 30px ${BODY}`, C.muted);
   });
   const runs = wk.runs === 1 ? t("1 run") : t("{n} runs", { n: wk.runs });
-  const foot = [runs, plan?.km ? t("plan {km} km", { km: num(plan.km) }) : null].filter(Boolean).join("  ·  ");
-  text(foot, PAD, 1240, `500 30px ${BODY}`, C.muted);
-  if (plan?.days) text(t("dashed: the plan"), W - PAD, 1240, `500 24px ${BODY}`, C.muted, "right");
-  text("proofofrun.verning.cl", PAD, 1300, `400 22px ${MONO}`, "#4a5568", "left", 1);
+  text([runs, lab?.km ? t("planned {km} km", { km: num(lab.km) }) : null].filter(Boolean).join("  ·  "), PAD, H - 52, `500 28px ${BODY}`, C.muted);
+  text("proofofrun.verning.cl", W - PAD, H - 52, `400 22px ${MONO}`, C.faint, "right", 1);
 }
 
 // ---------- the sheet ----------
@@ -121,13 +150,12 @@ export function openWeekReport(c) {
   const dlg = document.createElement("dialog");
   dlg.id = "weekDlg"; dlg.className = "wk-dlg";
   dlg.innerHTML = `<div class="wk">
-      <div class="wk-head"><h3>${t("Weekly report")}</h3><button type="button" class="btn sm" data-wk="close" aria-label="${t("Close")}">✕</button></div>
-      <div class="wk-nav"><button type="button" class="btn sm" data-wk="prev" aria-label="${t("Previous week")}">‹</button><b class="wk-range"></b><button type="button" class="btn sm" data-wk="next" aria-label="${t("Next week")}">›</button></div>
-      <div class="wk-pic"><canvas aria-label="${t("Weekly report")}"></canvas><p class="hint wk-msg">${t("Loading…")}</p></div>
-      <div class="wk-btns"><button type="button" class="btn primary wide" data-wk="share" disabled>${t("Share")}</button></div>
+      <div class="wk-head"><h3></h3><span><button type="button" class="btn sm" data-wk="lang"></button> <button type="button" class="btn sm" data-wk="close">✕</button></span></div>
+      <div class="wk-nav"><button type="button" class="btn sm" data-wk="prev">‹</button><b class="wk-range"></b><button type="button" class="btn sm" data-wk="next">›</button></div>
+      <div class="wk-pic"><canvas></canvas><p class="hint wk-msg"></p></div>
+      <div class="wk-btns"><button type="button" class="btn primary wide" data-wk="share" disabled></button></div>
     </div>`;
   document.body.append(dlg);
-  if (!navigator.canShare) dlg.querySelector('[data-wk="share"]').textContent = t("Save image");
   const close = () => { dlg.close(); dlg.remove(); };
   dlg.addEventListener("cancel", (e) => { e.preventDefault(); close(); });
   dlg.addEventListener("click", (e) => {
@@ -138,28 +166,41 @@ export function openWeekReport(c) {
     if (k === "close") close();
     else if (k === "prev") { from = addDays(from, -7); draw(dlg); }
     else if (k === "next") { from = addDays(from, 7); draw(dlg); }
+    else if (k === "lang") { rl = rl === "es" ? "en" : "es"; draw(dlg); }
     else if (k === "share") share(dlg, b);
   });
   dlg.showModal();
   draw(dlg);
 }
 
+function labels(dlg) {
+  dlg.querySelector("h3").textContent = t("Weekly report");
+  const q = (k) => dlg.querySelector(`[data-wk="${k}"]`);
+  q("lang").textContent = rl === "es" ? "EN" : "ES";
+  q("close").setAttribute("aria-label", t("Close"));
+  q("prev").setAttribute("aria-label", t("Previous week"));
+  q("next").setAttribute("aria-label", t("Next week"));
+  q("share").textContent = navigator.canShare ? t("Share") : t("Save image");
+  dlg.querySelector("canvas").setAttribute("aria-label", t("Weekly report"));
+}
+
 let seq = 0;
 async function draw(dlg) {
   const my = ++seq, me = ctx.me(), key = ctx.labKey?.(me);
+  labels(dlg);
   const canvas = dlg.querySelector("canvas"), msg = dlg.querySelector(".wk-msg"), shareBtn = dlg.querySelector('[data-wk="share"]');
   dlg.querySelector(".wk-range").textContent = rangeLabel(from);
   dlg.querySelector('[data-wk="next"]').disabled = from >= mondayOf(new Date());
   shareBtn.disabled = true; msg.hidden = false; msg.textContent = t("Loading…"); canvas.hidden = true;
   try {
-    const [wk, plan, name] = await Promise.all([
+    const [wk, lab, name] = await Promise.all([
       ctx.api(`/api/week?address=${me}&from=${from}`),
       key ? ctx.api("/api/lab/week", { labKey: key, address: me, from }).catch(() => null) : null,
       lookupName(me).catch(() => ""),
       fontsReady(),
     ]);
     if (my !== seq) return;
-    drawWeek(canvas, wk, plan?.days ? plan : null, name ?? "");
+    drawWeek(canvas, wk, lab, name ?? "");
     canvas.hidden = false; msg.hidden = !!wk.runs; msg.textContent = wk.runs ? "" : t("No runs this week.");
     shareBtn.disabled = false;
   } catch {
@@ -171,7 +212,7 @@ async function share(dlg, btn) {
   const canvas = dlg.querySelector("canvas");
   const blob = await new Promise((r) => canvas.toBlob(r, "image/png"));
   if (!blob) return;
-  const name = `${lang === "es" ? "semana" : "week"}-${from}.png`;
+  const name = `${rl === "es" ? "semana" : "week"}-${from}.png`;
   const file = new File([blob], name, { type: "image/png" });
   if (navigator.canShare?.({ files: [file] })) {
     btn.disabled = true;
