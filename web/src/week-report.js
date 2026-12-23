@@ -17,7 +17,7 @@ const ES = {
   "planned {km} km": "planificado {km} km", "Share": "Compartir", "Save image": "Guardar imagen", "Close": "Cerrar",
   "Previous week": "Semana anterior", "Next week": "Semana siguiente", "Loading…": "Cargando…",
   "Could not load the week.": "No se pudo cargar la semana.", "No runs this week.": "Sin corridas esta semana.",
-  "Day": "Día", "Threshold pace": "Ritmo umbral", "Marathon pace": "Ritmo maratón", "Session": "Entrenamiento", "Pace": "Ritmo",
+  "Day": "Día", "Session": "Entrenamiento", "Pace": "Ritmo",
   "Rest": "Descanso", "Run": "Corrida", "Easy run": "Rodaje", "Long run": "Fondo", "Race": "Carrera", "Intervals": "Series",
   "Tempo": "Tempo", "Fartlek": "Fartlek", "Strides": "Rodaje + rectas", "{n} runs today": "{n} salidas",
 };
@@ -123,13 +123,9 @@ export function drawWeek(canvas, wk, lab, name) {
   });
   rule(top + 7 * rowH);
 
-  // the week's numbers: the total km, then his two key paces today (threshold and marathon, from the plan's current
-  // fitness: Daniels VDOT); without a training lab, the week's time and average pace instead
+  // the week's numbers: total km, total time, average pace
   const y0 = top + 7 * rowH + 64, col = (W - 2 * PAD) / 3;
-  const pc = lab?.paces;
-  const stats = [[t("Total"), num(wk.m / 1000), "km", C.accent],
-    ...(pc ? [[t("Threshold pace"), pace(pc.threshold), "/km", C.ink], [t("Marathon pace"), pace(pc.marathon), "/km", C.ink]]
-      : [[t("Total time"), wk.s ? clock(wk.s) : "–", "", C.ink], [t("Avg pace"), pace(wk.paceS), wk.paceS ? "/km" : "", C.ink]])];
+  const stats = [[t("Total"), num(wk.m / 1000), "km", C.accent], [t("Total time"), wk.s ? clock(wk.s) : "–", "", C.ink], [t("Avg pace"), pace(wk.paceS), wk.paceS ? "/km" : "", C.ink]];
   stats.forEach(([label, v, unit, color], i) => {
     const x = PAD + col * i;
     text(label.toUpperCase(), x, y0, `700 22px ${MONO}`, C.muted, "left", 2);

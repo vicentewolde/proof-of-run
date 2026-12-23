@@ -597,12 +597,11 @@ export function labRoutes({ dataDir, Bad, owners, owner, key, fetchImpl = fetch,
     "POST /api/lab/week": async (b) => {
       allow(b);
       if (!/^\d{4}-\d{2}-\d{2}$/.test(b.from ?? "")) throw new Bad("from must be YYYY-MM-DD");
-      const plan = read(f("plan"), null), w = (plan?.weeks ?? []).find((x) => x.start === b.from);
-      const pc = plan?.paces, paces = pc?.threshold && pc?.marathon ? { threshold: Math.round(pc.threshold), marathon: Math.round(pc.marathon) } : null;
+      const w = (read(f("plan"), null)?.weeks ?? []).find((x) => x.start === b.from);
       const to = ymd(Date.parse(`${b.from}T00:00:00Z`) + 6 * DAY);
       const all = read(f("activities"), []), acts = all.filter((a) => a.date >= b.from && a.date <= to);
       const races = new Set(detectRaces(all, hrMaxFrom(all.map((r) => r.maxHr).filter(Boolean)), read(f("racenotes"), {})).map((r) => r.id));
-      return { from: b.from, done: sessionKinds(acts, read(f("fit"), {}), races), paces,
+      return { from: b.from, done: sessionKinds(acts, read(f("fit"), {}), races),
         ...(w ? { phase: w.phase, days: w.days.map((d) => ({ date: d.date, type: d.type, title: d.title, km: d.km ?? 0 })), km: Math.round(w.days.reduce((a, d) => a + (d.km ?? 0), 0) * 10) / 10 } : { days: null }) };
     },
     "POST /api/lab/calendar": async (b) => {
