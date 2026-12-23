@@ -9,6 +9,7 @@
 import "./home-feed.css";
 import { lang, locale } from "./i18n.js";
 import { contacts, label, lookupName, openContacts } from "./contacts.js";
+import { openWeekReport } from "./week-report.js";
 
 const ES = {
   "Your last run": "Tu última corrida", "Today": "Hoy", "Yesterday": "Ayer", "Before": "Antes",
@@ -23,7 +24,7 @@ const ES = {
   "Friends": "Amigos", "What your friends ran": "Lo que corrieron tus amigos",
   "Add friends in Contacts to see their runs here, and they see yours.": "Agrega amigos en Contactos para ver sus corridas aquí (y ellos ven las tuyas).",
   "Add friends": "Agregar amigos", "Kudos": "Bien ahí", "you": "tú", "ran": "corrió", "raced": "corrió una carrera",
-  "Active challenges": "Desafíos activos",
+  "Active challenges": "Desafíos activos", "Weekly report for my coach": "Informe semanal para mi coach",
   "very weak": "muy débil", "weak": "débil", "normal": "normal", "strong": "fuerte", "very strong": "muy fuerte",
   "Easy": "Suave", "Easy + strides": "Suave + strides", "Long run": "Fondo", "Long run with marathon pace": "Fondo con ritmo maratón", "Threshold": "Umbral", "Intervals": "Intervalos", "Marathon pace": "Ritmo maratón", "Rest": "Descanso",
   "{n} min ago": "hace {n} min", "{n} h ago": "hace {n} h", "{n} d ago": "hace {n} d",
@@ -112,6 +113,7 @@ function garminRun(h) {
     ${zonesBar(r.zones)}
     <div class="lr-foot"><span class="hint">${t("From your Garmin")}${h.sync ? ` · ${esc(ago(Date.parse(h.sync)))}` : ""}</span><a class="btn link" href="https://connect.garmin.com/modern/activity/${encodeURIComponent(r.id)}" target="_blank" rel="noopener">${t("Open in Garmin Connect ↗")}</a></div>
     ${before.length ? `<div class="lr-before"><div class="field-l">${t("Before")}</div>${before.map((x) => `<div class="lr-row"><span>${esc(dayLabel(x.date))}</span><b>${num(x.km)} km</b><span>${clock(x.s)}</span><span>${pace(x.s / x.km)} /km</span>${x.avgHr ? `<span class="hint">${x.avgHr} ppm</span>` : "<span></span>"}</div>`).join("")}</div>` : ""}
+    ${reportBtn()}
   </article>`;
 }
 function plainRun(p) {
@@ -126,8 +128,10 @@ function plainRun(p) {
     <dl class="lr-facts"><div><dt>${t("Climb")}</dt><dd>+${r.elev}<small> m</small></dd></div></dl>
     <div class="lr-foot"><span class="hint">${src}</span><a class="btn link" href="/p/${esc(ctx.me())}#historial-strava">${lang === "es" ? "Mi historial ↗" : "My history ↗"}</a></div>
     ${runs.length > 1 ? `<div class="lr-before"><div class="field-l">${t("Before")}</div>${runs.slice(1, 6).map((x) => `<div class="lr-row"><span>${esc(dayLabel(new Date(x.start * 1000).toISOString().slice(0, 10)))}</span><b>${num(x.m / 1000)} km</b><span>${clock(x.s)}</span><span>${pace(x.s / (x.m / 1000))} /km</span><span></span></div>`).join("")}</div>` : ""}
+    ${reportBtn()}
   </article>`;
 }
+const reportBtn = () => `<button type="button" class="btn dark wide lr-report" data-week-report="1">📊 ${t("Weekly report for my coach")}</button>`;
 function emptyRun(me) {
   return `<article class="lr lr-empty"><span class="hc-kicker">${t("Your last run")}</span><h2>${t("No runs yet")}</h2>
     <p class="hint">${t("Connect your watch: Garmin, Strava, or upload .FIT files from Polar, COROS, Suunto and others in your passport.")}</p>
@@ -182,6 +186,7 @@ function hydrate(box) {
 async function onClick(e) {
   if (e.target.closest("[data-home-coach]")) { document.querySelector('#tabbar [data-tab="coach"]')?.click() ?? document.querySelector('[data-nav="coach"]')?.click(); return; }
   if (e.target.closest("[data-home-contacts]")) { openContacts(); return; }
+  if (e.target.closest("[data-week-report]")) { openWeekReport({ api: ctx.api, me: ctx.me, labKey }); return; }
   const b = e.target.closest("[data-kudos]");
   if (!b || b.disabled) return;
   const [owner, id] = b.dataset.kudos.split("|"), me = ctx.me(), on = b.getAttribute("aria-pressed") !== "true";

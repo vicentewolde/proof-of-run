@@ -29,6 +29,27 @@ export const groupOf = (sport) => GROUP[sport] ?? "other";
 export const DISTANCES = [["5k", 5000], ["10k", 10000], ["half", 21097.5], ["marathon", 42195]];
 const BEST_KEY = { "5K": "5k", "10K": "10k", "Half-Marathon": "half", Marathon: "marathon" };
 
+/**
+ * One week of runs, for the report a runner sends his coach (web/src/week-report.js): km and time per day, Monday to
+ * Sunday, and the week's total and average pace. Runs only (trail and treadmill included).
+ * `localClock`: the rows' start is the watch's local time written as UTC (Garmin); otherwise real UTC, read in `tz`.
+ */
+export function weekReport(rows, from, { localClock = false, tz = "America/Santiago" } = {}) {
+  const day0 = Date.parse(`${from}T00:00:00Z`);
+  const dates = Array.from({ length: 7 }, (_, i) => new Date(day0 + i * 86400_000).toISOString().slice(0, 10));
+  const fmt = new Intl.DateTimeFormat("en-CA", { timeZone: tz });
+  const dayOf = (start) => (localClock ? new Date(start * 1000).toISOString().slice(0, 10) : fmt.format(new Date(start * 1000)));
+  const days = dates.map((date) => ({ date, m: 0, s: 0, runs: 0 }));
+  for (const [, start, sport, m, s] of rows ?? []) {
+    if (groupOf(sport) !== "run" || !(m > 0)) continue;
+    const i = dates.indexOf(dayOf(start));
+    if (i < 0) continue;
+    days[i].m += m; days[i].s += s > 0 ? s : 0; if (m >= 1000) days[i].runs += 1; // a 300 m warm-up lap is not an outing
+  }
+  const m = days.reduce((a, d) => a + d.m, 0), s = days.reduce((a, d) => a + d.s, 0);
+  return { from: dates[0], to: dates[6], days, m, s, runs: days.reduce((a, d) => a + d.runs, 0), paceS: m > 0 ? Math.round(s / (m / 1000)) : null };
+}
+
 /** Cleans one activity row from the browser, or returns null. */
 export function cleanActivity(a) {
   if (!Array.isArray(a)) return null;
@@ -170,6 +191,14 @@ export function historyRoutes({ dataDir, Bad, owners }) {
         const n = Math.min(Math.max(Number(q.get("limit")) || 10, 1), 50);
         const d = read(address);
         return { address, source: d?.source ?? null, activities: (d?.rows ?? []).slice(-n).reverse().map(([id, start, sport, m, s, elev, race]) => ({ id, start, sport: groupOf(sport), m, s, elev, race: !!race })) };
+      },
+      /** One week Monday→Sunday (`from` = its Monday): km per day, total and pace, for the coach report. Public like the history. */
+      "GET /api/week": async (_b, q) => {
+        const address = q.get("address"), from = q.get("from");
+        if (!isG(address)) throw fail("address must be a Stellar account (G...)");
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(from ?? "") || new Date(`${from}T12:00:00Z`).getUTCDay() !== 1) throw fail("from must be a Monday, YYYY-MM-DD");
+        const d = read(address);
+        return { address, source: d?.source ?? null, ...weekReport(d?.rows ?? [], from, { localClock: !!d?.localClock }) };
       },
       "GET /api/feed": async (_b, q) => {
         const list = [...new Set(String(q.get("a") ?? "").split(",").map((x) => x.trim()).filter(isG))].slice(0, 40);

@@ -53,3 +53,15 @@
   .lr-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .lr-row { grid-template-columns: minmax(0, 1fr) auto auto auto; } .lr-row > span:last-child { display: none; }
 }
+/* the weekly report sheet (week-report.js) */
+.lr-report { border-radius: 14px; }
+.wk-dlg { width: min(560px, calc(100vw - 24px)); }
+.wk { padding: 18px; display: grid; gap: 12px; }
+.wk-head, .wk-nav { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.wk-head h3 { font-size: 1.7rem; }
+.wk-range { font: italic 400 1.5rem/1 var(--display); text-transform: uppercase; color: var(--ink); text-align: center; }
+.wk-pic { position: relative; display: grid; place-items: center; min-height: 200px; background: var(--bg); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.wk-pic canvas { display: block; width: 100%; height: auto; max-height: calc(100dvh - 260px); object-fit: contain; }
+.wk-msg { margin: 0; padding: 12px; text-align: center; }
+.wk-pic canvas:not([hidden]) + .wk-msg:not([hidden]) { position: absolute; bottom: 8px; background: rgb(5 8 16 / .8); border-radius: 8px; }
+.wk-pic canvas[hidden] { display: none; }

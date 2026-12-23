@@ -568,6 +568,12 @@ export function labRoutes({ dataDir, Bad, owners, owner, key, fetchImpl = fetch,
         today: view?.today ?? null, tomorrow: view?.tomorrow ?? null, week: view ? { plannedKm: view.week.plannedKm, doneKm: view.week.doneKm, phase: view.week.phase } : null,
         weeksToRace: view?.weeksToRace ?? null, race: plan?.race ?? null, paces: plan?.paces ?? null, sync: read(f("sync"), null)?.at ?? null };
     },
+    /** The plan's days for one week (its Monday), for the coach report: what was planned next to what he ran. */
+    "POST /api/lab/week": async (b) => {
+      allow(b);
+      const w = (read(f("plan"), null)?.weeks ?? []).find((x) => x.start === b.from);
+      return w ? { from: w.start, phase: w.phase, days: w.days.map((d) => ({ date: d.date, type: d.type, title: d.title, km: d.km ?? 0 })), km: Math.round(w.days.reduce((a, d) => a + (d.km ?? 0), 0) * 10) / 10 } : { from: b.from ?? null, days: null };
+    },
     "POST /api/lab/calendar": async (b) => {
       allow(b);
       const c = read(f("calendar"), {});
@@ -637,7 +643,7 @@ export function labRoutes({ dataDir, Bad, owners, owner, key, fetchImpl = fetch,
         if (Object.keys(best).length) r.push(best);
         return r;
       }).filter((r) => r[1] > 0).sort((x, y) => x[1] - y[1]);
-      rowsCache = { at: sync, v: { source: "garmin", rows, importedAt: sync ? Math.floor(Date.parse(sync) / 1000) : null } };
+      rowsCache = { at: sync, v: { source: "garmin", localClock: true, rows, importedAt: sync ? Math.floor(Date.parse(sync) / 1000) : null } };
       return rowsCache.v;
     },
     fitBackfill: startFit,
