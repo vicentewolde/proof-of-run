@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { athleteState, BASE, cleanProfile, hms, labRoutes, mergeWellness, normActivity, TOKEN_PATH } from "./coach-lab.mjs";
@@ -194,4 +194,27 @@ test("routes: every runner has his own lab, with his own Garmin key (kept encryp
   assert.deepEqual(r.athletes().map((x) => x.address), [OWNER, OTHER]);
   // he can forget his key
   assert.equal((await r["POST /api/lab/garmin"]({ ...him, apiKey: null })).garmin.configured, false);
+});
+
+test("his day is the local day where he is: the phone's zone, or the watch's at his last run, whichever is newer", () => {
+  let t = Date.parse("2026-12-25T01:30:00Z"); // 22:30 on the 24th in Santiago, already the 25th in UTC
+  const r = labRoutes({ dataDir: mkdtempSync(join(tmpdir(), "lab-")), Bad, owners, owner: () => OWNER, key: () => null, now: () => t });
+  const L = r.labOf(OWNER);
+  assert.equal(L.today(), "2026-12-24", "Chile by default");
+  r.allow({ token: "ok", address: OWNER, tz: "Asia/Tokyo" });
+  assert.equal(L.today(), "2026-12-25");
+  assert.equal(L.localNow().hm, "10:30");
+  r.allow({ token: "ok", address: OWNER, tz: "Not/AZone<script>" });
+  assert.equal(L.zone().tz, "Asia/Tokyo", "a bad zone is ignored");
+  // later he runs in Madrid (UTC+1): the watch's offset is newer than the phone's report
+  const a = normActivity({ activityId: 9, activityType: { typeKey: "running" }, startTimeLocal: "2026-12-26 08:00:00", startTimeGMT: "2026-12-26 07:00:00", distance: 8000, duration: 2400 });
+  assert.equal(a.tzMin, 60);
+  writeFileSync(join(L.dir, "activities.json"), JSON.stringify([a]));
+  t = Date.parse("2026-12-26T23:30:00Z");
+  const L2 = labRoutes({ dataDir: join(L.dir, ".."), Bad, owners, owner: () => OWNER, key: () => null, now: () => t }).labOf(OWNER);
+  assert.equal(L2.zone().from, "watch");
+  assert.equal(L2.today(), "2026-12-27", "00:30 in Madrid");
+  L2.setTz("Asia/Tokyo"); // then he opens the app in Tokyo: the phone is newer
+  assert.equal(L2.today(), "2026-12-27");
+  assert.equal(L2.localNow().hm, "08:30");
 });

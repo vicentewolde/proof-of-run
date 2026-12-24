@@ -333,12 +333,12 @@ setTimeout(labAuto, 60_000).unref?.(); setInterval(labAuto, 3 * 3600_000).unref?
 // …and looks for new runs every 15 minutes (one small Garmin call each): a run shows up, is scored and reviewed
 const labPeek = async () => { for (const { address, lab: L } of lab.athletes()) if (L.hasProfile()) await L.peek().catch((e) => console.error("lab peek", address.slice(0, 6), e.message)); };
 setInterval(labPeek, 15 * 60_000).unref?.();
-// …and texts each runner with a linked Telegram the day's session at 6:30 (Chile), right after a fresh sync, once a day
+// …and texts each runner with a linked Telegram the day's session at 6:30 his local time, right after a fresh sync, once a day
 const labMorning = async () => {
-  const hm = new Intl.DateTimeFormat("en-GB", { timeZone: "America/Santiago", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date());
-  const day = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Santiago" }).format(new Date());
-  if (hm < "06:30" || typeof tgBot?.sendTo !== "function") return;
+  if (typeof tgBot?.sendTo !== "function") return;
   for (const { address, lab: L } of lab.athletes()) {
+    const { day, hm } = L.localNow(); // 6:30 where he is (his phone's zone, or his watch's at the last run)
+    if (hm < "06:30") continue;
     const mark = join(L.dir, "morning.json");
     let last = null; try { last = JSON.parse(readFileSync(mark, "utf8")).day; } catch { /* first time */ }
     if (last === day || !L.hasProfile()) continue;

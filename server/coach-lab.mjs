@@ -113,8 +113,11 @@ export function normActivity(a) {
   const start = String(a.startTimeLocal ?? a.startTimeGMT ?? "").replace(" ", "T");
   const distM = n(a.distance), durS = n(a.duration) ?? n(a.elapsedDuration);
   if (!isDate(start.slice(0, 10)) || !(distM > 0) || !(durS > 0)) return null;
+  // the watch's offset from UTC where he ran (it follows him abroad): local start − UTC start, in 15-min steps
+  const gmt = String(a.startTimeGMT ?? "").replace(" ", "T");
+  const tzMin = a.startTimeLocal && isDate(gmt.slice(0, 10)) ? Math.round((Date.parse(`${start}Z`) - Date.parse(`${gmt}Z`)) / 900_000) * 15 : null;
   return {
-    id: String(a.activityId), date: start.slice(0, 10), start, type, distM, durS,
+    id: String(a.activityId), date: start.slice(0, 10), start, type, distM, durS, ...(Number.isFinite(tzMin) && Math.abs(tzMin) <= 14 * 60 ? { tzMin } : {}),
     movingS: n(a.movingDuration), avgHr: n(a.averageHR), maxHr: n(a.maxHR), elevGain: n(a.elevationGain),
     cadence: n(a.averageRunningCadenceInStepsPerMinute), vo2max: n(a.vO2MaxValue), trainingLoad: n(a.activityTrainingLoad),
     gapMs: n(a.avgGradeAdjustedSpeed), power: n(a.avgPower), te: n(a.aerobicTrainingEffect),
@@ -421,6 +424,36 @@ function athleteLab({ dir, Bad, key, review = null, fetchImpl = fetch, now = () 
   const f = (name) => join(dir, `${name}.json`);
   const garmin = garminClient({ key, fetchImpl, now });
   let syncing = null;
+
+  // ---------- his day, in his time zone ----------
+  // The newest of: the zone his phone reported when he opened the app (lab/tz.json, an IANA name) and the watch's UTC
+  // offset at his last run. Abroad, either one moves "today" to the local day there. Until then: America/Santiago.
+  let zoneCache = null;
+  function zone() {
+    if (zoneCache) return zoneCache;
+    const c = read(f("tz"), null), acts = read(f("activities"), []);
+    let last = null;
+    for (let i = acts.length - 1; i >= 0 && i >= acts.length - 30; i--) if (acts[i].tzMin != null) { last = acts[i]; break; }
+    const lastAt = last ? Date.parse(`${last.start}Z`) - last.tzMin * 60_000 : 0;
+    zoneCache = c?.tz && Date.parse(c.at) >= lastAt ? { tz: c.tz, from: "phone" } : last ? { off: last.tzMin, from: "watch" } : { tz: c?.tz ?? DEFAULT_TZ, from: c?.tz ? "phone" : "default" };
+    return zoneCache;
+  }
+  const parts = (t) => {
+    const z = zone();
+    if (z.off != null) { const d = new Date(t + z.off * 60_000).toISOString(); return { day: d.slice(0, 10), hm: d.slice(11, 16) }; }
+    const p = Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone: z.tz, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(t).map((x) => [x.type, x.value]));
+    return { day: `${p.year}-${p.month}-${p.day}`, hm: `${p.hour}:${p.minute}` };
+  };
+  const dayNow = () => parts(now()).day;
+  const daysAgo = (k) => ymd(Date.parse(dayNow()) - k * DAY);
+  /** The zone his phone is in (sent by the app); written when it changes or once an hour. */
+  function setTz(tz) {
+    if (!validTz(tz)) return;
+    const c = read(f("tz"), null);
+    if (c?.tz === tz && now() - Date.parse(c.at) < 3600_000) return;
+    write(f("tz"), { tz, at: new Date(now()).toISOString() });
+    zoneCache = null;
+  }
   let rowsCache = null;
 
   // FIT files: each run since FIT_FROM (and every race) once, newest first, a pause between downloads; the summary
@@ -458,7 +491,7 @@ function athleteLab({ dir, Bad, key, review = null, fetchImpl = fetch, now = () 
 
   // the 16 weeks before race day as they stand: km run for the weeks gone, the plan's target for the rest
   function plannedKm(acts) {
-    const plan = read(f("plan"), null), today = ymd(now());
+    const plan = read(f("plan"), null), today = dayNow();
     const ws = (plan?.weeks ?? []).filter((w) => w.w >= 1 && w.w <= 16);
     if (ws.length < 8) return null;
     return ws.map((w) => {
@@ -473,7 +506,7 @@ function athleteLab({ dir, Bad, key, review = null, fetchImpl = fetch, now = () 
     if (!a) throw new Bad(id ? "unknown activity" : `no run on ${date}`);
     if (typeof allOut !== "boolean") throw new Bad("allOut must be true or false");
     const n0 = typeof note === "string" ? note.slice(0, 300) : undefined;
-    write(f("racenotes"), { ...read(f("racenotes"), {}), [a.id]: { allOut, ...(n0 ? { note: n0 } : {}), at: ymd(now()) } });
+    write(f("racenotes"), { ...read(f("racenotes"), {}), [a.id]: { allOut, ...(n0 ? { note: n0 } : {}), at: dayNow() } });
     try { replan(); } catch (e) { console.error("lab replan", e.message); }
     return { id: a.id, date: a.date, km: Math.round(a.distM / 100) / 10, allOut };
   }
@@ -483,10 +516,10 @@ function athleteLab({ dir, Bad, key, review = null, fetchImpl = fetch, now = () 
     return (s.fitness?.backtest ?? []).filter((b) => b.id && !notes[b.id] && Math.abs(b.errPct) >= 4)
       .map((b) => ({ id: b.id, kind: "all-out", date: b.date, km: b.km, time: b.actual, predicted: b.predicted, errPct: b.errPct }));
   }
-  const stateNow = () => { const acts = read(f("activities"), []); return athleteState({ profile: read(f("profile"), null), activities: acts, wellness: read(f("wellness"), {}), raceNotes: read(f("racenotes"), {}), plannedKm: plannedKm(acts), fit: Object.fromEntries(Object.entries(read(f("fit"), {})).filter(([, x]) => x.err || x.v >= FIT_V)) }, ymd(now())); };
+  const stateNow = () => { const acts = read(f("activities"), []); return athleteState({ profile: read(f("profile"), null), activities: acts, wellness: read(f("wellness"), {}), raceNotes: read(f("racenotes"), {}), plannedKm: plannedKm(acts), fit: Object.fromEntries(Object.entries(read(f("fit"), {})).filter(([, x]) => x.err || x.v >= FIT_V)) }, dayNow()); };
   const prefsStored = () => cleanPrefs(read(f("prefs"), {}), read(f("profile"), null)?.daysPerWeek ?? 6);
   // the plan sees his own away days plus the calendar's blocks he did not ignore
-  const calBlocks = () => { const c = read(f("calendar"), null); return c?.events ? blocks(c.events, ymd(now()), { ignore: c.ignore ?? [] }) : []; };
+  const calBlocks = () => { const c = read(f("calendar"), null); return c?.events ? blocks(c.events, dayNow(), { ignore: c.ignore ?? [] }) : []; };
   const prefsNow = () => { const p = prefsStored(); return { ...p, away: [...p.away, ...calBlocks().filter((b) => !b.ignored).map(({ from, to, why, src }) => ({ from, to, why, src }))] }; };
   const calendarOut = () => { const c = read(f("calendar"), null); return c?.url ? { linked: true, where: maskUrl(c.url), at: c.at ?? null, error: c.error ?? null, blocks: calBlocks() } : { linked: false, blocks: [] }; };
   async function readCalendar() {
@@ -497,9 +530,9 @@ function athleteLab({ dir, Bad, key, review = null, fetchImpl = fetch, now = () 
       if (r.status !== 200) throw new Error(`the calendar answered ${r.status}`);
       const text = r.body.toString("utf8");
       if (!/BEGIN:VCALENDAR/.test(text)) throw new Error("that link is not an iCal (.ics) calendar");
-      const today = ymd(now());
+      const today = dayNow();
       // keep only what can block a run: dates and titles of events from 7 days ago to 120 days ahead
-      const events = parseIcs(text).filter((e) => e.to >= ymd(now() - 7 * DAY) && e.from <= ymd(now() + 120 * DAY)).map(({ from, to, summary, hours }) => ({ from, to, summary, hours }));
+      const events = parseIcs(text).filter((e) => e.to >= daysAgo(7) && e.from <= daysAgo(-120)).map(({ from, to, summary, hours }) => ({ from, to, summary, hours }));
       write(f("calendar"), { ...c, events, at: new Date(now()).toISOString(), error: null, today });
     } catch (e) { write(f("calendar"), { ...c, error: String(e.message).slice(0, 160), at: new Date(now()).toISOString() }); }
     return calendarOut();
@@ -508,7 +541,7 @@ function athleteLab({ dir, Bad, key, review = null, fetchImpl = fetch, now = () 
   function replan() {
     const profile = read(f("profile"), null);
     if (!profile) return null;
-    const today = ymd(now());
+    const today = dayNow();
     const { plan, changes } = adaptPlan({ prev: read(f("plan"), null), state: stateNow(), profile, prefs: prefsNow(), activities: read(f("activities"), []), today });
     if (!plan) return null;
     write(f("plan"), plan);
@@ -523,7 +556,7 @@ function athleteLab({ dir, Bad, key, review = null, fetchImpl = fetch, now = () 
     }
     return plan;
   }
-  const planOut = () => { const plan = read(f("plan"), null) ?? replan(); return { plan, view: todayView(plan, ymd(now())), log: read(f("planlog"), []).slice(-10).reverse(), prefs: prefsStored(), calendar: calendarOut() }; };
+  const planOut = () => { const plan = read(f("plan"), null) ?? replan(); return { plan, view: todayView(plan, dayNow()), log: read(f("planlog"), []).slice(-10).reverse(), prefs: prefsStored(), calendar: calendarOut() }; };
 
   async function sync(days, { wellnessDays = days, mark = {} } = {}) {
     const to = now(), from = to - days * DAY;
@@ -546,7 +579,7 @@ function athleteLab({ dir, Bad, key, review = null, fetchImpl = fetch, now = () 
       mergeWellness(wellness, { hrv, summaries, sleep });
     }
     const acts = [...byId.values()].sort((x, y) => x.start.localeCompare(y.start));
-    write(f("activities"), acts); write(f("wellness"), wellness); write(f("sync"), { ...read(f("sync"), {}), ...mark, at: new Date(now()).toISOString() });
+    write(f("activities"), acts); write(f("wellness"), wellness); write(f("sync"), { ...read(f("sync"), {}), ...mark, at: new Date(now()).toISOString() }); zoneCache = null;
     try { replan(); } catch (e) { console.error("lab replan", e.message); }
     startFit();
     return status().garmin;
@@ -570,13 +603,13 @@ function athleteLab({ dir, Bad, key, review = null, fetchImpl = fetch, now = () 
   // ---------- sessions: the plan's day against what he ran, scored (server/sessions.mjs) ----------
   const reviewKey = (e) => `${e.planned?.type}|${e.runs.map((r) => r.id).join(",")}|${e.score}`;
   function sessions(from, to) {
-    const today = ymd(now()), reviews = read(f("reviews"), {});
+    const today = dayNow(), reviews = read(f("reviews"), {});
     return sessionsFor({ planned: read(f("planned"), {}), activities: read(f("activities"), []), fit: read(f("fit"), {}), from, to, today })
       .map((e) => (reviews[e.date]?.key === reviewKey(e) ? { ...e, review: reviews[e.date].text } : e));
   }
   /** The newest day with runs in the last 3 days (or today's session still to run). */
   function latestSession() {
-    const today = ymd(now()), xs = sessions(ymd(now() - 3 * DAY), today);
+    const today = dayNow(), xs = sessions(daysAgo(3), today);
     return [...xs].reverse().find((e) => e.runs.length) ?? xs.find((e) => e.date === today && e.status === "pending") ?? null;
   }
   /** Claude's short review of each finished session of the last 3 days that has none yet (or whose runs changed). */
@@ -584,8 +617,8 @@ function athleteLab({ dir, Bad, key, review = null, fetchImpl = fetch, now = () 
   function reviewPending() {
     if (!review || reviewing) return reviewing;
     reviewing = (async () => {
-      const today = ymd(now());
-      for (const e of sessions(ymd(now() - 3 * DAY), today)) {
+      const today = dayNow();
+      for (const e of sessions(daysAgo(3), today)) {
         if (!(e.status === "done" && e.score != null && !e.partial && !e.review)) continue;
         const fit = read(f("fit"), {}), set = e.runs.find((r) => r.role === "set") ?? e.runs[0];
         let readiness = null;
@@ -602,7 +635,7 @@ function athleteLab({ dir, Bad, key, review = null, fetchImpl = fetch, now = () 
   async function peek({ wait = false } = {}) {
     if (!key()) return { fresh: 0 };
     const known = new Set(read(f("activities"), []).map((a) => a.id));
-    const page = await garmin.get("/activitylist-service/activities/search/activities", { start: 0, limit: 20, startDate: ymd(now() - 2 * DAY), endDate: ymd(now() + DAY) });
+    const page = await garmin.get("/activitylist-service/activities/search/activities", { start: 0, limit: 20, startDate: daysAgo(2), endDate: daysAgo(-1) });
     const list = Array.isArray(page) ? page : page?.activityList ?? page?.activities ?? [];
     const fresh = list.map(normActivity).filter((r) => r && !known.has(r.id));
     write(f("peek"), { at: new Date(now()).toISOString(), fresh: fresh.length });
@@ -669,7 +702,8 @@ function athleteLab({ dir, Bad, key, review = null, fetchImpl = fetch, now = () 
   }
 
   return {
-    dir, status, home, week, calendar, syncNow, catchUp, historyRows, sessions, peek, reviewPending,
+    dir, today: dayNow, daysAgo, zone: () => ({ ...zone() }), localNow: () => parts(now()), setTz,
+    status, home, week, calendar, syncNow, catchUp, historyRows, sessions, peek, reviewPending,
     hasKey: () => !!key(), hasProfile: () => existsSync(f("profile")),
     saveProfile: (p) => { write(f("profile"), p); replan(); return { profile: p }; },
     savePrefs: (p) => { write(f("prefs"), cleanPrefs({ ...prefsStored(), ...(p ?? {}) }, read(f("profile"), null)?.daysPerWeek ?? 6)); replan(); return planOut(); },
@@ -707,6 +741,8 @@ function athleteLab({ dir, Bad, key, review = null, fetchImpl = fetch, now = () 
 // ---------- every runner's lab ----------
 // A Garmin Personal API key: what Garmin Connect shows once at Settings → Personal API (letters, digits, - and _).
 const GARMIN_KEY = /^[A-Za-z0-9._~+/=-]{16,512}$/;
+const DEFAULT_TZ = "America/Santiago";
+const validTz = (tz) => { if (typeof tz !== "string" || !/^[A-Za-z_]+(\/[A-Za-z0-9_+-]+){0,2}$/.test(tz) || tz.length > 64) return false; try { new Intl.DateTimeFormat("en-CA", { timeZone: tz }); return true; } catch { return false; } };
 const isG = (a) => typeof a === "string" && /^G[A-Z2-7]{55}$/.test(a);
 
 /**
@@ -766,7 +802,13 @@ export function labRoutes({ dataDir, Bad, owners, owner, key, review = null, max
   const KEY_TTL = 30 * DAY;
   const hashKey = (k) => createHash("sha256").update(String(k)).digest("hex");
   /** The signed-in runner's lab, or throws (401: sign again). */
+  /** The lab of whoever asks, with the zone his phone is in now (b.tz: an IANA name the app sends). */
   function allow(b) {
+    const L = access(b);
+    if (b?.tz) L.setTz(b.tz);
+    return L;
+  }
+  function access(b) {
     const a = b?.address;
     if (!isG(a)) throw Object.assign(new Bad("sign in first"), { status: 401 });
     if (b?.labKey) {
@@ -834,9 +876,9 @@ export function labRoutes({ dataDir, Bad, owners, owner, key, review = null, max
       catch (e) { throw Object.assign(new Bad(e.status === 401 || e.status === 403 ? "Garmin did not accept your key: create a new one in Garmin Connect" : "Garmin is not answering right now. Try again in a minute."), { status: 502 }); }
     },
     "POST /api/lab/sessions": async (b) => {
-      const L = allow(b), today = ymd(now());
+      const L = allow(b);
       const days = Math.min(Math.max(Math.round(n(b.days) ?? 14), 1), 90);
-      const ss = L.sessions(ymd(now() - (days - 1) * DAY), today);
+      const ss = L.sessions(L.daysAgo(days - 1), L.today());
       return { sessions: ss.reverse(), adherence: adherence(ss) };
     },
     "POST /api/lab/sync": async (b) => allow(b).syncNow(Math.min(Math.max(Math.round(n(b.days) ?? 120), 7), 365)),

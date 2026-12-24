@@ -119,7 +119,7 @@ export function coachTools(lab) {
     },
     get_sessions: ({ days = 14 } = {}) => {
       if (!lab.sessions) return { error: "no sessions" };
-      const today = new Date().toISOString().slice(0, 10), from = new Date(Date.now() - (Math.min(days, 42) - 1) * 86400_000).toISOString().slice(0, 10);
+      const today = lab.today?.() ?? new Date().toISOString().slice(0, 10), from = lab.daysAgo?.(Math.min(days, 42) - 1) ?? new Date(Date.now() - (Math.min(days, 42) - 1) * 86400_000).toISOString().slice(0, 10);
       const ss = lab.sessions(from, today);
       const done = ss.filter((x) => x.status === "done" && x.score != null);
       return { sessions: ss, adherence: { planned: ss.filter((x) => ["done", "missed"].includes(x.status)).length, done: ss.filter((x) => x.status === "done").length, missed: ss.filter((x) => x.status === "missed").length, meanScore: done.length ? Math.round(done.reduce((a, x) => a + x.score, 0) / done.length) : null } };
@@ -189,7 +189,7 @@ export function chatRoutes({ dataDir, Bad, lab: only, allow, isOwner = () => tru
     try {
       let messages = read();
       if (messages.length >= MAX_TURNS) messages = []; // a fresh conversation (append-only within one)
-      const today = new Date().toISOString().slice(0, 10);
+      const today = lab.today?.() ?? new Date().toISOString().slice(0, 10);
       messages.push({ role: "user", content: [{ type: "text", text: `[${today}, ${DOW[new Date(`${today}T00:00:00Z`).getUTCDay()]}] ${text}` }] });
       let changed = false, reply = "";
       for (let round = 0; round < MAX_ROUNDS; round++) {
@@ -245,7 +245,7 @@ export function chatRoutes({ dataDir, Bad, lab: only, allow, isOwner = () => tru
     required: ["notes", "summary"], additionalProperties: false } };
   const contextNow = () => {
     const s = tools.get_athlete_state(), season = tools.get_season(), week = tools.get_plan_week({ offset: 0 });
-    return JSON.stringify({ today: new Date().toISOString().slice(0, 10), state: { fitness: s.fitness && { vdot: s.fitness.vdot, paces: s.fitness.paces }, goal: s.goal, race: s.race, load: s.load, readiness: s.readiness, volume: s.volume, recentRuns: s.recentRuns },
+    return JSON.stringify({ today: lab.today?.() ?? new Date().toISOString().slice(0, 10), state: { fitness: s.fitness && { vdot: s.fitness.vdot, paces: s.fitness.paces }, goal: s.goal, race: s.race, load: s.load, readiness: s.readiness, volume: s.volume, recentRuns: s.recentRuns },
       season: season.error ? null : { peakKm: season.peakKm, prefs: season.prefs, weeks: season.weeks?.slice(0, 6) }, thisWeek: week.error ? null : week.days, calendar: lab.calendar?.()?.blocks ?? [], notes: lab.athleteNotes?.()?.notes ?? [], lastInterview: lab.interview?.()?.done ? lab.interview().qa : null });
   };
   const COACH = "You are the personal marathon coach of one runner (app Proof of Run). His Garmin data and the plan engine are summarized below. Speak Spanish (Chile, tú), simply.";

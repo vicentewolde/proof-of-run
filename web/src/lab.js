@@ -188,17 +188,18 @@ const keyName = () => `rop-lab-${ctx.me()}`;
 function labKey() {
   try { const k = JSON.parse(localStorage.getItem(keyName()) ?? "null"); return k && k.expires > Date.now() + 60_000 ? k.key : null; } catch { return null; }
 }
+const TZ = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || undefined; } catch { return undefined; } })();
 async function call(path, extra = {}) {
   const address = ctx.me(), k = labKey();
   if (k) {
-    try { return await ctx.api(path, { labKey: k, address, ...extra }); } catch (e) {
+    try { return await ctx.api(path, { labKey: k, address, tz: TZ, ...extra }); } catch (e) {
       if (e.status !== 401) throw e;
       try { localStorage.removeItem(keyName()); } catch { /* none */ }
     }
   }
   const got = await ctx.asOwner((token) => ctx.api("/api/lab/key", { token, address }));
   try { localStorage.setItem(keyName(), JSON.stringify({ key: got.key, expires: got.expires })); } catch { /* private mode: sign each time */ }
-  return ctx.api(path, { labKey: got.key, address, ...extra });
+  return ctx.api(path, { labKey: got.key, address, tz: TZ, ...extra });
 }
 
 async function click(e) {

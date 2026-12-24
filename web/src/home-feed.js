@@ -53,6 +53,7 @@ function dayLabel(dateStr, time) {
 }
 
 let ctx = null;
+const TZ = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || undefined; } catch { return undefined; } })(); // his day follows him abroad
 /** ctx: { api(path, body?), me(), asOwner(fn(token)) } */
 export function setupHomeFeed(c) {
   ctx = c;
@@ -75,7 +76,7 @@ export async function renderHomeFeed() {
   if (!runBox) return;
   const key = labKey(me);
   const [lab, pub, feed] = await Promise.all([
-    key ? ctx.api("/api/lab/home", { labKey: key, address: me }).catch(() => null) : null,
+    key ? ctx.api("/api/lab/home", { labKey: key, address: me, tz: TZ }).catch(() => null) : null,
     ctx.api(`/api/activities?address=${me}&limit=7`).catch(() => null),
     ctx.api(`/api/feed?a=${[me, ...friends()].join(",")}`).catch(() => null),
   ]);
@@ -100,7 +101,7 @@ async function refresh(force) {
   if (btn) btn.disabled = true;
   if (force) note(t("Looking for new runs in Garmin…"));
   try {
-    const r = await ctx.api("/api/lab/refresh", { labKey: key, address: me, force });
+    const r = await ctx.api("/api/lab/refresh", { labKey: key, address: me, force, tz: TZ });
     if (r.fresh > 0) { reviewWait = false; refreshing = false; await renderHomeFeed(); note(t("New run from Garmin")); return; }
     if (force) note(t("Up to date with Garmin"));
   } catch (e) { if (force) note(t(e.message) || t("Garmin is not answering right now. Try again in a minute.")); }
