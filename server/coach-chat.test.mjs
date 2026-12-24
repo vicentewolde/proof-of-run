@@ -34,3 +34,17 @@ test("chat: runs the tool loop, keeps the transcript as returned, reports plan c
   const h = await r["POST /api/lab/chat/history"]({ token: "ok" });
   assert.deepEqual(h.messages.map((m) => m.role), ["user", "assistant"]); assert.equal(h.messages[0].text, "Pásame la larga al sábado");
 });
+
+test("chat: each runner talks to his own coach; non-owners get a daily cap", async () => {
+  const root = mkdtempSync(join(tmpdir(), "chat-"));
+  const labA = { ...lab, dir: join(root, "a") }, labB = { ...lab, dir: join(root, "b") };
+  mkdirSync(labA.dir); mkdirSync(labB.dir);
+  const fetchImpl = async () => ({ ok: true, status: 200, json: async () => ({ stop_reason: "end_turn", content: [{ type: "text", text: "ok" }] }) });
+  const r = chatRoutes({ dataDir: root, Bad, allow: (b) => (b.address === "A" ? labA : labB), isOwner: (a) => a === "A", daily: 2, key: () => "k", fetchImpl });
+  await r["POST /api/lab/chat"]({ address: "A", message: "hola, soy A" });
+  await r["POST /api/lab/chat"]({ address: "B", message: "hola, soy B" });
+  assert.deepEqual((await r["POST /api/lab/chat/history"]({ address: "B" })).messages.map((m) => m.text), ["hola, soy B", "ok"]);
+  await r["POST /api/lab/chat"]({ address: "B", message: "otra" });
+  await assert.rejects(r["POST /api/lab/chat"]({ address: "B", message: "y otra" }), (e) => e.status === 429);
+  for (let i = 0; i < 3; i++) await r["POST /api/lab/chat"]({ address: "A", message: `owner ${i}` }); // the owner has no cap
+});

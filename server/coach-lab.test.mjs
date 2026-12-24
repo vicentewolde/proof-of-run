@@ -7,6 +7,7 @@ import { athleteState, BASE, cleanProfile, hms, labRoutes, mergeWellness, normAc
 
 class Bad extends Error {}
 const OWNER = "GD2MCESI2DMMOU4F2SI6ZHDZDDCN5LA7PMKUVZSKTKVGU5RLTCNIK5GN";
+const OTHER = "GBRPYHIL2CI3FNQ4BXLFMNDLFJUNPU2HY3ZMFSHONUCEOASW7QC7OX2H";
 const owners = { check: (tok, addr) => { if (tok !== "ok") throw Object.assign(new Bad("sign in"), { status: 401 }); return true; } };
 const NOW = Date.parse("2026-12-18T12:00:00Z");
 const day = (i) => new Date(NOW - i * 86400_000).toISOString().slice(0, 10);
@@ -16,7 +17,7 @@ const garminRun = (i, km, min, hr) => ({ activityId: 1000 + i, activityType: { t
 test("hms and profile validation", () => {
   assert.equal(hms("3:15:00"), 11700); assert.equal(hms("45:30"), 2730); assert.equal(hms("3:75:00"), null);
   const p = cleanProfile({ race: { date: "2027-08-29" }, goal: "3:15:00", prs: [{ dist: "half", time: "1:35:00", date: "2026-09-01" }, { dist: "mile", time: "6:00" }], hrMax: 188, hrRest: 48 }, Bad);
-  assert.equal(p.race.name, "Sydney Marathon"); assert.equal(p.prs.length, 1); assert.equal(p.daysPerWeek, 4);
+  assert.equal(p.race.name, "Marathon"); assert.equal(p.prs.length, 1); assert.equal(p.daysPerWeek, 4);
   assert.throws(() => cleanProfile({ race: { date: "soon" } }, Bad), /race date/);
   assert.throws(() => cleanProfile({ race: { date: "2027-08-29" }, goal: "1:00:00" }, Bad), /goal/);
 });
@@ -70,7 +71,7 @@ test("routes: owner only, key exchange, sync and state", async () => {
     return ok([]);
   };
   const r = labRoutes({ dataDir: mkdtempSync(join(tmpdir(), "lab-")), Bad, owners, owner: () => OWNER, key: () => "k3y", fetchImpl, now: () => NOW });
-  await assert.rejects(r["POST /api/lab/status"]({ token: "ok", address: "GBADDRESS" }), /another runner/);
+  await assert.rejects(r["POST /api/lab/status"]({ token: "ok", address: "GBADDRESS" }), (e) => e.status === 401, "not a Stellar account");
   await assert.rejects(r["POST /api/lab/status"]({ token: "no", address: OWNER }), /sign in/);
   const me = { token: "ok", address: OWNER };
   assert.equal((await r["POST /api/lab/status"](me)).garmin.configured, true);
@@ -122,6 +123,7 @@ test("routes: a lab key opens only the lab, for 30 days", async () => {
   assert.ok((await r["POST /api/lab/status"]({ labKey: key, address: OWNER })).garmin);
   await assert.rejects(r["POST /api/lab/status"]({ labKey: "guess", address: OWNER }), (e) => e.status === 401);
   await assert.rejects(r["POST /api/lab/status"]({ labKey: key, address: "GOTHER" }), (e) => e.status === 401);
+  await assert.rejects(r["POST /api/lab/status"]({ labKey: key, address: OTHER }), (e) => e.status === 401, "his key opens only his lab");
   await assert.rejects(r["POST /api/lab/key"]({ labKey: key, address: OWNER }), (e) => e.status === 401, "a key cannot mint keys");
   t += 31 * 86400_000;
   await assert.rejects(r["POST /api/lab/status"]({ labKey: key, address: OWNER }), (e) => e.status === 401);
@@ -157,4 +159,39 @@ test("routes: the coach's questions and his answers about races", async () => {
   const left = (await r["POST /api/lab/race-note"]({ ...me, id: q[0].id, allOut: false, note: "fui de paseo" })).questions;
   assert.ok(!left.some((x) => x.id === q[0].id), "answered once, never asked again");
   await assert.rejects(r["POST /api/lab/race-note"]({ ...me, id: "nope", allOut: true }), /unknown activity/);
+});
+
+test("routes: every runner has his own lab, with his own Garmin key (kept encrypted)", async () => {
+  const { readFileSync, existsSync } = await import("node:fs");
+  const dir = mkdtempSync(join(tmpdir(), "lab-")), calls = [];
+  const fetchImpl = async (url, init = {}) => {
+    calls.push([url, init.headers?.Authorization]);
+    const ok = (body) => ({ ok: true, status: 200, text: async () => (typeof body === "string" ? body : JSON.stringify(body)) });
+    if (url === BASE + TOKEN_PATH) return init.headers.Authorization === "ApiKey his-own-garmin-key-123" ? ok("bearer-his") : { ok: false, status: 401, text: async () => "" };
+    if (url.includes("/activitylist-service/")) return ok([garminRun(2, 8, 44, 155)]);
+    return ok([]);
+  };
+  const r = labRoutes({ dataDir: dir, Bad, owners, owner: () => OWNER, key: () => "owner-key", fetchImpl, now: () => NOW, maxAthletes: 1 });
+  const him = { token: "ok", address: OTHER };
+  const s0 = await r["POST /api/lab/status"](him);
+  assert.equal(s0.garmin.configured, false); assert.equal(s0.garmin.own, true);
+  await assert.rejects(r["POST /api/lab/garmin"]({ ...him, apiKey: "nope" }), /does not look like/);
+  await assert.rejects(r["POST /api/lab/garmin"]({ ...him, apiKey: "a-wrong-key-1234567" }), (e) => e.status === 400 && /did not accept/.test(e.message));
+  assert.ok(!existsSync(join(dir, "labs", OTHER, "garmin.json")), "a refused key is not kept");
+  const s1 = await r["POST /api/lab/garmin"]({ ...him, apiKey: "his-own-garmin-key-123" });
+  assert.equal(s1.garmin.configured, true);
+  const stored = readFileSync(join(dir, "labs", OTHER, "garmin.json"), "utf8");
+  assert.ok(!stored.includes("his-own-garmin-key-123"), "never stored in clear");
+  const g = await r["POST /api/lab/sync"]({ ...him, days: 30 });
+  assert.equal(g.counts.runs, 1);
+  assert.ok(calls.every(([, a]) => a !== "ApiKey owner-key"), "his lab never uses the owner's key");
+  assert.equal(r.historyRows(OTHER).rows.length, 1); assert.equal(r.historyRows(OWNER), null, "the owner's lab is apart");
+  assert.equal((await r["POST /api/lab/status"]({ token: "ok", address: OWNER })).garmin.counts.runs, 0);
+  await assert.rejects(r["POST /api/lab/garmin"]({ token: "ok", address: OWNER, apiKey: "x".repeat(20) }), /\.env/);
+  // the server takes at most maxAthletes runners with their own key
+  const third = "GCEZWKCA5VLDNRLN3RPRJMRZOX3Z6G5CHCGSNFHEYVXM3XOJMDS674JZ";
+  await assert.rejects(r["POST /api/lab/status"]({ token: "ok", address: third }), (e) => e.status === 403 && /full/.test(e.message));
+  assert.deepEqual(r.athletes().map((x) => x.address), [OWNER, OTHER]);
+  // he can forget his key
+  assert.equal((await r["POST /api/lab/garmin"]({ ...him, apiKey: null })).garmin.configured, false);
 });

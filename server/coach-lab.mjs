@@ -1,8 +1,10 @@
 // Training lab (#coach-v1): the owner's marathon coach, fed by his own Garmin data (official Garmin Connect Personal API),
 // never by Strava (the Strava API Policy, effective 2026-06-01, §5.3, bans Strava data in any AI application).
 //
-// Owner only: the Personal API key belongs to one Garmin account, so the lab answers one Stellar address (COACH_OWNER)
-// with a valid owner session (server/owner.mjs). Everyone else gets 403.
+// One lab per runner: a Personal API key belongs to one Garmin account, so each signed-in runner (owner session,
+// server/owner.mjs) brings his own key (POST /api/lab/garmin, kept encrypted) and gets his own data, plan and coach in
+// DATA_DIR/labs/<address>. The owner (COACH_OWNER) keeps his key in the .env and his lab in DATA_DIR/lab.
+//   POST /api/lab/garmin  { token|labKey, address, apiKey | null } → status (Garmin must accept the key first)
 //
 //   POST /api/lab/status  { token, address }                  → { garmin: { configured, lastSync, counts }, profile }
 //   POST /api/lab/profile { token, address, profile }         → { profile }              (race, goal, PRs, HR, days/week)
@@ -19,8 +21,8 @@
 // BASE with that bearer. Response shapes are parsed defensively; unknown fields are ignored.
 //
 // Storage: DATA_DIR/lab/{profile,activities,wellness,sync}.json. Only training summaries are kept (no GPS tracks).
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { createHash, randomBytes } from "node:crypto";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
 import { join } from "node:path";
 import { adaptPlan, cleanPrefs, todayView } from "./coach-plan.mjs";
 import { FIT_V, fetchFitSummary } from "./garmin-fit.mjs";
@@ -53,7 +55,7 @@ export function cleanProfile(p, Bad) {
   const bad = (m) => { throw new Bad(m); };
   if (!p || typeof p !== "object") bad("profile required");
   const out = {
-    race: { name: clean(p.race?.name, 60) || "Sydney Marathon", date: isDate(p.race?.date) ? p.race.date : bad("race date must be YYYY-MM-DD") },
+    race: { name: clean(p.race?.name, 60) || "Marathon", date: isDate(p.race?.date) ? p.race.date : bad("race date must be YYYY-MM-DD") },
     goal: p.goal ? (hms(p.goal) && hms(p.goal) >= 2 * 3600 && hms(p.goal) <= 7 * 3600 ? p.goal : bad("goal must be a marathon time like 3:15:00")) : null,
     prs: [],
     hrMax: n(p.hrMax) && p.hrMax >= 120 && p.hrMax <= 230 ? Math.round(p.hrMax) : null,
@@ -166,7 +168,7 @@ export function garminClient({ key, fetchImpl = fetch, now = () => Date.now() })
   async function token() {
     if (bearer && now() < exp - 3600_000) return bearer;
     const k = key();
-    if (!k) throw Object.assign(new Error("Garmin is not connected: GARMIN_PERSONAL_API_KEY is missing on the server"), { status: 409 });
+    if (!k) throw Object.assign(new Error("Garmin is not connected yet: paste your Garmin key in the lab (the owner's: GARMIN_PERSONAL_API_KEY on the server)"), { status: 409 });
     const r = await fetchImpl(BASE + TOKEN_PATH, { method: "POST", headers: { Accept: "*/*", Authorization: `ApiKey ${k}` } });
     if (!r.ok) throw Object.assign(new Error(`Garmin refused the key (${r.status}). Create a new one in Garmin Connect.`), { status: 502 });
     bearer = (await r.text()).trim();
@@ -404,8 +406,11 @@ export function sessionKinds(acts, fit = {}, races = new Set()) {
   return out;
 }
 
-export function labRoutes({ dataDir, Bad, owners, owner, key, fetchImpl = fetch, now = () => Date.now() }) {
-  const dir = join(dataDir, "lab");
+/**
+ * One athlete's lab: his Garmin data, plan, calendar, coach notes, all in `dir`. The owner's lives in DATA_DIR/lab
+ * (key from the .env); every other runner's in DATA_DIR/labs/<address> (the key he pasted, kept encrypted).
+ */
+function athleteLab({ dir, Bad, key, fetchImpl = fetch, now = () => Date.now() }) {
   mkdirSync(dir, { recursive: true });
   const f = (name) => join(dir, `${name}.json`);
   const garmin = garminClient({ key, fetchImpl, now });
@@ -440,20 +445,6 @@ export function labRoutes({ dataDir, Bad, owners, owner, key, fetchImpl = fetch,
   }
   const startFit = (opts) => { if (!fitting && key()) fitting = fitBackfill(opts).catch((e) => console.error("lab fit", e.message)).finally(() => { fitting = null; }); return fitting; };
 
-  // lab keys: one wallet signature gives a device a 30-day key that opens only the lab (stored hashed)
-  const KEY_TTL = 30 * DAY;
-  const hashKey = (k) => createHash("sha256").update(String(k)).digest("hex");
-  function allow(b) {
-    const o = owner();
-    if (!o) throw Object.assign(new Bad("the training lab has no owner yet (COACH_OWNER)"), { status: 403 });
-    if (b?.labKey) {
-      const h = hashKey(b.labKey), k = read(f("keys"), []).find((x) => x.hash === h);
-      if (!k || k.expires < now() || b.address !== o) throw Object.assign(new Bad("the lab key expired: sign once more"), { status: 401 });
-      return;
-    }
-    owners.check(b?.token, b?.address);
-    if (b.address !== o) throw Object.assign(new Bad("the training lab belongs to another runner"), { status: 403 });
-  }
   const status = () => {
     const acts = read(f("activities"), []), well = read(f("wellness"), {}), sync = read(f("sync"), null), fit = read(f("fit"), {});
     return { garmin: { configured: !!key(), lastSync: sync?.at ?? null, error: sync?.error ?? null, counts: { runs: acts.length, days: Object.keys(well).length, fit: Object.values(fit).filter((x) => !x.err).length }, reading: !!fitting }, profile: read(f("profile"), null) };
@@ -554,91 +545,88 @@ export function labRoutes({ dataDir, Bad, owners, owner, key, fetchImpl = fetch,
     return status().garmin;
   }
 
+  function home() {
+    const acts = read(f("activities"), []), fit = read(f("fit"), {});
+    const out = (a) => {
+      const x = fit[a.id] && !fit[a.id].err ? fit[a.id] : {};
+      return { id: a.id, date: a.date, start: a.start, km: Math.round(a.distM / 10) / 100, s: Math.round(a.movingS ?? a.durS), paceS: Math.round((a.movingS ?? a.durS) / (a.distM / 1000)),
+        avgHr: a.avgHr, maxHr: a.maxHr, cadence: a.cadence ? Math.round(a.cadence) : null, elev: Math.round(a.elevGain ?? 0), te: a.te, load: a.trainingLoad ? Math.round(a.trainingLoad) : null,
+        vo2max: a.vo2max, zones: a.zones, race: !!a.race, rpe: x.rpe ?? null, feel: x.feel ?? null, kind: x.kind ?? null, workout: x.workout ?? null, weather: x.weather ?? null, profile: x.profile ?? null };
+    };
+    const recent = acts.slice(-7).reverse();
+    const { plan, view } = planOut();
+    return { last: recent[0] ? out(recent[0]) : null, recent: recent.slice(1).map((a) => ({ id: a.id, date: a.date, km: Math.round(a.distM / 100) / 10, s: Math.round(a.movingS ?? a.durS), avgHr: a.avgHr })),
+      today: view?.today ?? null, tomorrow: view?.tomorrow ?? null, week: view ? { plannedKm: view.week.plannedKm, doneKm: view.week.doneKm, phase: view.week.phase } : null,
+      weeksToRace: view?.weeksToRace ?? null, race: plan?.race ?? null, paces: plan?.paces ?? null, sync: read(f("sync"), null)?.at ?? null };
+  }
+  function week(from) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(from ?? "")) throw new Bad("from must be YYYY-MM-DD");
+    const w = (read(f("plan"), null)?.weeks ?? []).find((x) => x.start === from);
+    const to = ymd(Date.parse(`${from}T00:00:00Z`) + 6 * DAY);
+    const all = read(f("activities"), []), acts = all.filter((a) => a.date >= from && a.date <= to);
+    const races = new Set(detectRaces(all, hrMaxFrom(all.map((r) => r.maxHr).filter(Boolean)), read(f("racenotes"), {})).map((r) => r.id));
+    return { from, done: sessionKinds(acts, read(f("fit"), {}), races),
+      ...(w ? { phase: w.phase, days: w.days.map((d) => ({ date: d.date, type: d.type, title: d.title, km: d.km ?? 0 })), km: Math.round(w.days.reduce((a, d) => a + (d.km ?? 0), 0) * 10) / 10 } : { days: null }) };
+  }
+  async function calendar(b) {
+    const c = read(f("calendar"), {});
+    if (b.url !== undefined) {
+      const url = cleanCalUrl(b.url);
+      if (url === undefined) throw new Bad("paste the calendar's secret iCal address (https://…ics)");
+      write(f("calendar"), url ? { url, ignore: [] } : {});
+      if (url) await readCalendar();
+    }
+    if (typeof b.ignore === "string") write(f("calendar"), { ...read(f("calendar"), c), ignore: [...new Set([...(c.ignore ?? []), b.ignore.slice(0, 120)])].slice(-60) });
+    if (typeof b.unignore === "string") write(f("calendar"), { ...read(f("calendar"), c), ignore: (c.ignore ?? []).filter((k) => k !== b.unignore) });
+    replan();
+    return { ...planOut() };
+  }
+  async function syncNow(days) {
+    if (!syncing) syncing = sync(days).catch((e) => { write(f("sync"), { ...(read(f("sync"), {})), error: e.message }); throw e; }).finally(() => { syncing = null; });
+    try { return await syncing; } catch (e) { throw Object.assign(new Bad(e.message), { status: e.status ?? 502 }); }
+  }
+  /** The whole history since 2022 once (races calibrate and test the predictions), then the last 10 days. */
+  function catchUp() {
+    const full = !read(f("sync"), {}).history;
+    const days = full ? Math.ceil((now() - Date.parse(HISTORY_FROM)) / DAY) : 10;
+    if (!syncing) syncing = sync(days, full ? { wellnessDays: 120, mark: { history: HISTORY_FROM } } : {}).finally(() => { syncing = null; });
+    return syncing;
+  }
+  function historyRows() {
+    const at = read(f("sync"), null)?.at ?? "";
+    if (rowsCache?.at === at) return rowsCache.v;
+    const acts = read(f("activities"), []);
+    if (!acts.length) return null;
+    const races = new Set(detectRaces(acts, hrMaxFrom(acts.map((r) => r.maxHr).filter(Boolean)), read(f("racenotes"), {})).map((r) => r.id));
+    const rows = acts.map((a) => {
+      const best = {}, avg = (a.movingS ?? a.durS) / a.distM; // s per m
+      // a split faster than 70 % of the run's own pace (or than 2:36/km) is a GPS jump, not a best effort
+      const ok = (sec, m) => sec > 0 && sec / m >= Math.max(0.7 * avg, 0.156) && a.distM >= m;
+      if (ok(a.best5k, 5000)) best["5k"] = Math.round(a.best5k);
+      if (ok(a.best10k, 10000)) best["10k"] = Math.round(a.best10k);
+      const r = [Number(a.id), Math.floor(Date.parse(`${a.start}Z`) / 1000), /trail/.test(a.type) ? "TrailRun" : "Run", Math.round(a.distM), Math.round(a.movingS ?? a.durS), Math.round(a.elevGain ?? 0), races.has(a.id) ? 1 : 0];
+      if (Object.keys(best).length) r.push(best);
+      return r;
+    }).filter((r) => r[1] > 0).sort((x, y) => x[1] - y[1]);
+    rowsCache = { at, v: { source: "garmin", localClock: true, rows, importedAt: at ? Math.floor(Date.parse(at) / 1000) : null } };
+    return rowsCache.v;
+  }
+
   return {
-    "POST /api/lab/status": async (b) => { allow(b); return status(); },
-    "POST /api/lab/race-note": async (b) => {
-      allow(b);
-      noteRace({ id: b?.id, allOut: b?.allOut, note: b?.note });
-      return { questions: questionsNow() };
-    },
-    "POST /api/lab/questions": async (b) => { allow(b); return { questions: questionsNow() }; },
-    "POST /api/lab/key": async (b) => {
-      if (b?.labKey) throw Object.assign(new Bad("a lab key needs a wallet signature"), { status: 401 });
-      allow(b);
-      const key = randomBytes(24).toString("base64url"), expires = now() + KEY_TTL;
-      write(f("keys"), [...read(f("keys"), []).filter((x) => x.expires > now()), { hash: hashKey(key), expires }].slice(-6));
-      return { key, expires };
-    },
-    "POST /api/lab/profile": async (b) => { allow(b); const p = cleanProfile(b.profile, Bad); write(f("profile"), p); replan(); return { profile: p }; },
-    "POST /api/lab/plan": async (b) => { allow(b); return planOut(); },
-    "POST /api/lab/prefs": async (b) => {
-      allow(b);
-      write(f("prefs"), cleanPrefs({ ...prefsStored(), ...(b.prefs ?? {}) }, read(f("profile"), null)?.daysPerWeek ?? 6));
-      replan();
-      return planOut();
-    },
-    /** Home: his last run as the watch saw it, the last 6 runs, today's session and the week (owner only: heart rate is his). */
-    "POST /api/lab/home": async (b) => {
-      allow(b);
-      const acts = read(f("activities"), []), fit = read(f("fit"), {});
-      const out = (a) => {
-        const x = fit[a.id] && !fit[a.id].err ? fit[a.id] : {};
-        return { id: a.id, date: a.date, start: a.start, km: Math.round(a.distM / 10) / 100, s: Math.round(a.movingS ?? a.durS), paceS: Math.round((a.movingS ?? a.durS) / (a.distM / 1000)),
-          avgHr: a.avgHr, maxHr: a.maxHr, cadence: a.cadence ? Math.round(a.cadence) : null, elev: Math.round(a.elevGain ?? 0), te: a.te, load: a.trainingLoad ? Math.round(a.trainingLoad) : null,
-          vo2max: a.vo2max, zones: a.zones, race: !!a.race, rpe: x.rpe ?? null, feel: x.feel ?? null, kind: x.kind ?? null, workout: x.workout ?? null, weather: x.weather ?? null, profile: x.profile ?? null };
-      };
-      const recent = acts.slice(-7).reverse();
-      const { plan, view } = planOut();
-      return { last: recent[0] ? out(recent[0]) : null, recent: recent.slice(1).map((a) => ({ id: a.id, date: a.date, km: Math.round(a.distM / 100) / 10, s: Math.round(a.movingS ?? a.durS), avgHr: a.avgHr })),
-        today: view?.today ?? null, tomorrow: view?.tomorrow ?? null, week: view ? { plannedKm: view.week.plannedKm, doneKm: view.week.doneKm, phase: view.week.phase } : null,
-        weeksToRace: view?.weeksToRace ?? null, race: plan?.race ?? null, paces: plan?.paces ?? null, sync: read(f("sync"), null)?.at ?? null };
-    },
-    /** The plan's days for one week (its Monday), for the coach report: what was planned next to what he ran. */
-    "POST /api/lab/week": async (b) => {
-      allow(b);
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(b.from ?? "")) throw new Bad("from must be YYYY-MM-DD");
-      const w = (read(f("plan"), null)?.weeks ?? []).find((x) => x.start === b.from);
-      const to = ymd(Date.parse(`${b.from}T00:00:00Z`) + 6 * DAY);
-      const all = read(f("activities"), []), acts = all.filter((a) => a.date >= b.from && a.date <= to);
-      const races = new Set(detectRaces(all, hrMaxFrom(all.map((r) => r.maxHr).filter(Boolean)), read(f("racenotes"), {})).map((r) => r.id));
-      return { from: b.from, done: sessionKinds(acts, read(f("fit"), {}), races),
-        ...(w ? { phase: w.phase, days: w.days.map((d) => ({ date: d.date, type: d.type, title: d.title, km: d.km ?? 0 })), km: Math.round(w.days.reduce((a, d) => a + (d.km ?? 0), 0) * 10) / 10 } : { days: null }) };
-    },
-    "POST /api/lab/calendar": async (b) => {
-      allow(b);
-      const c = read(f("calendar"), {});
-      if (b.url !== undefined) {
-        const url = cleanCalUrl(b.url);
-        if (url === undefined) throw new Bad("paste the calendar's secret iCal address (https://…ics)");
-        write(f("calendar"), url ? { url, ignore: [] } : {});
-        if (url) await readCalendar();
-      }
-      if (typeof b.ignore === "string") write(f("calendar"), { ...read(f("calendar"), c), ignore: [...new Set([...(c.ignore ?? []), b.ignore.slice(0, 120)])].slice(-60) });
-      if (typeof b.unignore === "string") write(f("calendar"), { ...read(f("calendar"), c), ignore: (c.ignore ?? []).filter((k) => k !== b.unignore) });
-      replan();
-      return { ...planOut() };
-    },
-    "POST /api/lab/sync": async (b) => {
-      allow(b);
-      const days = Math.min(Math.max(Math.round(n(b.days) ?? 120), 7), 365);
-      if (!syncing) syncing = sync(days).catch((e) => { write(f("sync"), { ...(read(f("sync"), {})), error: e.message }); throw e; }).finally(() => { syncing = null; });
-      try { return await syncing; } catch (e) { throw Object.assign(new Bad(e.message), { status: e.status ?? 502 }); }
-    },
-    "POST /api/lab/state": async (b) => {
-      allow(b);
-      const s = stateNow();
-      return { ...s, questions: questionsNow(s) };
-    },
-    /** For the coach tools (server/agent.mjs): the same state without an HTTP session. */
+    dir, status, home, week, calendar, syncNow, catchUp, historyRows,
+    hasKey: () => !!key(), hasProfile: () => existsSync(f("profile")),
+    saveProfile: (p) => { write(f("profile"), p); replan(); return { profile: p }; },
+    savePrefs: (p) => { write(f("prefs"), cleanPrefs({ ...prefsStored(), ...(p ?? {}) }, read(f("profile"), null)?.daysPerWeek ?? 6)); replan(); return planOut(); },
+    keys: () => read(f("keys"), []), saveKeys: (k) => write(f("keys"), k),
+    /** For the coach tools (server/agent.mjs, coach-chat.mjs): the same state without an HTTP session. */
     state: stateNow,
     questions: () => questionsNow(),
     noteRace,
     raceNotes: () => read(f("racenotes"), {}),
     plan: planOut,
-    allow,
     setPrefs: (p) => { write(f("prefs"), cleanPrefs({ ...prefsStored(), ...p }, read(f("profile"), null)?.daysPerWeek ?? 6)); replan(); return planOut(); },
     prefsNow,
-    calendar: calendarOut,
+    calendar: calendarOut, setCalendar: calendar,
     /** What he told the coach in the interviews (server/coach-chat.mjs): short facts the watch cannot know. */
     athleteNotes: () => read(f("athlete"), { notes: [] }),
     saveAthleteNotes: (notes) => write(f("athlete"), { notes: notes.slice(0, 20), at: new Date(now()).toISOString() }),
@@ -646,38 +634,149 @@ export function labRoutes({ dataDir, Bad, owners, owner, key, fetchImpl = fetch,
     saveInterview: (x) => write(f("interview"), x),
     /** The morning message (Telegram): today's session, tomorrow, readiness, and what the plan changed. HTML-safe. */
     morning: () => morningText(planOut(), stateNow()),
-    /** The timer's job: the last 10 days from Garmin, then the plan adapts. Quietly does nothing without a key. */
-    auto: async () => {
-      if (!key() || !owner() || !existsSync(f("profile"))) return null;
-      // once: the whole history since 2022 (races calibrate and test the predictions; wellness only needs the recent months)
-      const full = !read(f("sync"), {}).history;
-      const days = full ? Math.ceil((now() - Date.parse(HISTORY_FROM)) / DAY) : 10;
-      if (!syncing) syncing = sync(days, full ? { wellnessDays: 120, mark: { history: HISTORY_FROM } } : {}).finally(() => { syncing = null; });
-      return syncing;
-    },
+    /** The timer's job: the Garmin catch-up, then the plan adapts. Quietly does nothing without a key or a race. */
+    auto: async () => (key() && existsSync(f("profile")) ? catchUp() : null),
     hasData: () => existsSync(f("activities")),
-    /** His Garmin runs as passport history rows (server/history.mjs), races flagged; cached until the next sync. */
-    historyRows: () => {
-      const sync = read(f("sync"), null)?.at ?? "";
-      if (rowsCache?.at === sync) return rowsCache.v;
-      const acts = read(f("activities"), []);
-      if (!acts.length) return null;
-      const races = new Set(detectRaces(acts, hrMaxFrom(acts.map((r) => r.maxHr).filter(Boolean)), read(f("racenotes"), {})).map((r) => r.id));
-      const rows = acts.map((a) => {
-        const best = {}, avg = (a.movingS ?? a.durS) / a.distM; // s per m
-        // a split faster than 70 % of the run's own pace (or than 2:36/km) is a GPS jump, not a best effort
-        const ok = (sec, m) => sec > 0 && sec / m >= Math.max(0.7 * avg, 0.156) && a.distM >= m;
-        if (ok(a.best5k, 5000)) best["5k"] = Math.round(a.best5k);
-        if (ok(a.best10k, 10000)) best["10k"] = Math.round(a.best10k);
-        const r = [Number(a.id), Math.floor(Date.parse(`${a.start}Z`) / 1000), /trail/.test(a.type) ? "TrailRun" : "Run", Math.round(a.distM), Math.round(a.movingS ?? a.durS), Math.round(a.elevGain ?? 0), races.has(a.id) ? 1 : 0];
-        if (Object.keys(best).length) r.push(best);
-        return r;
-      }).filter((r) => r[1] > 0).sort((x, y) => x[1] - y[1]);
-      rowsCache = { at: sync, v: { source: "garmin", localClock: true, rows, importedAt: sync ? Math.floor(Date.parse(sync) / 1000) : null } };
-      return rowsCache.v;
-    },
     fitBackfill: startFit,
     fit: () => read(f("fit"), {}),
     activities: () => read(f("activities"), []),
+  };
+}
+
+// ---------- every runner's lab ----------
+// A Garmin Personal API key: what Garmin Connect shows once at Settings → Personal API (letters, digits, - and _).
+const GARMIN_KEY = /^[A-Za-z0-9._~+/=-]{16,512}$/;
+const isG = (a) => typeof a === "string" && /^G[A-Z2-7]{55}$/.test(a);
+
+/**
+ * The keys runners paste are kept with AES-256-GCM under a random server key (DATA_DIR/.lab-secret, mode 600), so a
+ * copy of the labs folder alone does not give anyone's Garmin away. Never logged, never sent back to a browser.
+ */
+export function keyBox(dataDir) {
+  const file = join(dataDir, ".lab-secret");
+  let k = null;
+  const secret = () => {
+    if (k) return k;
+    if (!existsSync(file)) writeFileSync(file, randomBytes(32).toString("base64"), { mode: 0o600 });
+    return (k = Buffer.from(readFileSync(file, "utf8").trim(), "base64"));
+  };
+  return {
+    seal: (plain) => {
+      const iv = randomBytes(12), c = createCipheriv("aes-256-gcm", secret(), iv);
+      const body = Buffer.concat([c.update(String(plain), "utf8"), c.final()]);
+      return { v: 1, iv: iv.toString("base64"), tag: c.getAuthTag().toString("base64"), body: body.toString("base64") };
+    },
+    open: (box) => {
+      if (!box?.body) return null;
+      try {
+        const d = createDecipheriv("aes-256-gcm", secret(), Buffer.from(box.iv, "base64"));
+        d.setAuthTag(Buffer.from(box.tag, "base64"));
+        return Buffer.concat([d.update(Buffer.from(box.body, "base64")), d.final()]).toString("utf8");
+      } catch { return null; }
+    },
+  };
+}
+
+/**
+ * @param {{ dataDir: string, Bad: typeof Error, owners: { check(token: string, address: string): true }, owner: () => string | null,
+ *   key: () => string | null, maxAthletes?: number, fetchImpl?: typeof fetch, now?: () => number }} o
+ * owner: the runner whose key lives in the .env (GARMIN_PERSONAL_API_KEY); anyone else signed in brings his own key.
+ */
+export function labRoutes({ dataDir, Bad, owners, owner, key, maxAthletes = 20, fetchImpl = fetch, now = () => Date.now() }) {
+  const labsDir = join(dataDir, "labs");
+  const box = keyBox(dataDir);
+  const labs = new Map(); // address → athleteLab
+  const isOwner = (a) => !!a && a === owner();
+  const dirOf = (a) => (isOwner(a) ? join(dataDir, "lab") : join(labsDir, a));
+  const keyFile = (a) => join(labsDir, a, "garmin.json");
+  const ownKey = (a) => box.open(read(keyFile(a), null));
+  /** Runners with their own key on this server (the owner apart). */
+  const runners = () => { try { return readdirSync(labsDir).filter((a) => isG(a) && existsSync(keyFile(a))); } catch { return []; } };
+  function labOf(a) {
+    if (!isG(a)) throw new Bad("address must be a Stellar account (G...)");
+    let L = labs.get(a);
+    if (!L) { L = athleteLab({ dir: dirOf(a), Bad, key: isOwner(a) ? key : () => ownKey(a), fetchImpl, now }); labs.set(a, L); }
+    return L;
+  }
+  /** Only an existing lab (no folder made): the passport history and the timers. */
+  const existing = (a) => (isG(a) && (isOwner(a) || existsSync(join(labsDir, a))) ? labOf(a) : null);
+
+  // lab keys: one wallet signature gives a device a 30-day key that opens only his lab (stored hashed, in his lab)
+  const KEY_TTL = 30 * DAY;
+  const hashKey = (k) => createHash("sha256").update(String(k)).digest("hex");
+  /** The signed-in runner's lab, or throws (401: sign again). */
+  function allow(b) {
+    const a = b?.address;
+    if (!isG(a)) throw Object.assign(new Bad("sign in first"), { status: 401 });
+    if (b?.labKey) {
+      const L = existing(a), h = hashKey(b.labKey), k = L?.keys().find((x) => x.hash === h);
+      if (!k || k.expires < now()) throw Object.assign(new Bad("the lab key expired: sign once more"), { status: 401 });
+      return L;
+    }
+    owners.check(b?.token, a);
+    if (!isOwner(a) && !existsSync(join(labsDir, a)) && runners().length >= maxAthletes)
+      throw Object.assign(new Bad("the training lab is full on this server for now"), { status: 403 });
+    return labOf(a);
+  }
+  const statusOf = (L, a) => { const s = L.status(); return { ...s, garmin: { ...s.garmin, own: !isOwner(a) } }; };
+
+  /** He pastes his Garmin Personal API key: Garmin must accept it before it is kept; null forgets it. */
+  async function setGarmin(b) {
+    const L = allow(b), a = b.address;
+    if (isOwner(a)) throw new Bad("your Garmin key is set on the server (.env)");
+    if (b.apiKey === null) {
+      rmSync(keyFile(a), { force: true });
+      labs.delete(a);
+      return statusOf(labOf(a), a);
+    }
+    const k = String(b.apiKey ?? "").trim();
+    if (!GARMIN_KEY.test(k)) throw new Bad("that does not look like a Garmin Personal API key: copy it again from Garmin Connect");
+    await garminClient({ key: () => k, fetchImpl, now }).token().catch((e) => { throw Object.assign(new Bad(e.status === 409 ? e.message : "Garmin did not accept that key: create a new one in Garmin Connect"), { status: 400 }); });
+    mkdirSync(join(labsDir, a), { recursive: true });
+    writeFileSync(keyFile(a), JSON.stringify({ ...box.seal(k), at: new Date(now()).toISOString() }), { mode: 0o600 });
+    labs.delete(a); // a fresh client: the new key, no cached bearer
+    const fresh = labOf(a);
+    fresh.catchUp().catch((e) => console.error("lab first sync", e.message)); // his history, in the background
+    return statusOf(fresh, a);
+  }
+
+  return {
+    "POST /api/lab/status": async (b) => statusOf(allow(b), b.address),
+    "POST /api/lab/garmin": setGarmin,
+    "POST /api/lab/race-note": async (b) => {
+      const L = allow(b);
+      L.noteRace({ id: b?.id, allOut: b?.allOut, note: b?.note });
+      return { questions: L.questions() };
+    },
+    "POST /api/lab/questions": async (b) => ({ questions: allow(b).questions() }),
+    "POST /api/lab/key": async (b) => {
+      if (b?.labKey) throw Object.assign(new Bad("a lab key needs a wallet signature"), { status: 401 });
+      const L = allow(b);
+      const k = randomBytes(24).toString("base64url"), expires = now() + KEY_TTL;
+      L.saveKeys([...L.keys().filter((x) => x.expires > now()), { hash: hashKey(k), expires }].slice(-6));
+      return { key: k, expires };
+    },
+    "POST /api/lab/profile": async (b) => { const L = allow(b); return L.saveProfile(cleanProfile(b.profile, Bad)); },
+    "POST /api/lab/plan": async (b) => allow(b).plan(),
+    "POST /api/lab/prefs": async (b) => allow(b).savePrefs(b.prefs),
+    /** Home: his last run as the watch saw it, the last 6 runs, today's session and the week (his alone: heart rate). */
+    "POST /api/lab/home": async (b) => allow(b).home(),
+    /** The plan's days for one week (its Monday), for the coach report: what was planned next to what he ran. */
+    "POST /api/lab/week": async (b) => allow(b).week(b.from),
+    "POST /api/lab/calendar": async (b) => allow(b).setCalendar(b),
+    "POST /api/lab/sync": async (b) => allow(b).syncNow(Math.min(Math.max(Math.round(n(b.days) ?? 120), 7), 365)),
+    "POST /api/lab/state": async (b) => {
+      const L = allow(b), s = L.state();
+      return { ...s, questions: L.questions() };
+    },
+    allow,
+    /** Every lab with a key (the owner first): the timers sync them one after another. */
+    athletes: () => [...(owner() ? [owner()] : []), ...runners().filter((a) => !isOwner(a))].map((a) => ({ address: a, lab: labOf(a) })),
+    labOf: existing,
+    isOwner,
+    /** His Garmin runs as passport history rows (server/history.mjs), races flagged; cached until the next sync. */
+    historyRows: (a) => existing(a)?.historyRows() ?? null,
+    /** The owner's lab, for the tests and old callers. */
+    owner: () => (owner() ? labOf(owner()) : null),
   };
 }

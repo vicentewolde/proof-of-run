@@ -1,6 +1,6 @@
 // Training lab (#coach-v1): the owner's marathon coach inside the Coach section. Three guided steps:
 // 1 · Garmin (his own data through the official Garmin Personal API, synced on the server),
-// 2 · race and goal (Sydney Marathon by default, PRs, heart rate),
+// 2 · race and goal (his race, PRs, heart rate),
 // 3 · the dashboard: weeks to go, readiness, fitness/fatigue/form, Daniels paces, the marathon prediction range vs the goal.
 // Every number comes from server/coach-lab.mjs (deterministic models); nothing from Strava is used here.
 import "./lab.css";
@@ -16,6 +16,22 @@ const ES = {
   "In Garmin Connect (web), open Settings → Personal API, choose “Create key”, accept the terms and pick one year.": "En Garmin Connect (web), abre Configuración → Personal API, elige «Create key», acepta los términos y elige un año.",
   "Save the key on the server as GARMIN_PERSONAL_API_KEY (never paste it in a chat). Then press Sync.": "Guarda la clave en el servidor como GARMIN_PERSONAL_API_KEY (nunca la pegues en un chat). Después aprieta Sincronizar.",
   "Open Garmin Connect ↗": "Abrir Garmin Connect ↗",
+  "Connect your Garmin: your own key, only for your data.": "Conecta tu Garmin: tu propia clave, solo para tus datos.",
+  "Open Garmin Connect on the web (link below) and sign in.": "Abre Garmin Connect en la web (enlace de abajo) e inicia sesión.",
+  "Choose “Create key”, accept Garmin's terms and pick one year.": "Elige «Create key», acepta los términos de Garmin y elige un año.",
+  "Copy the key (Garmin shows it only once) and paste it here.": "Copia la clave (Garmin la muestra una sola vez) y pégala aquí.",
+  "Your Garmin key": "Tu clave de Garmin", "Connect Garmin": "Conectar Garmin", "Checking with Garmin…": "Verificando con Garmin…",
+  "Garmin accepted your key. Your history is coming in: it can take a few minutes.": "Garmin aceptó tu clave. Estamos trayendo tu historial: puede tardar unos minutos.",
+  "It is kept encrypted on the server and only used to read your own runs, sleep and HRV. You can disconnect it here or delete it in Garmin Connect at any time.": "Se guarda cifrada en el servidor y solo se usa para leer tus corridas, sueño y VFC. Puedes desconectarla aquí o borrarla en Garmin Connect cuando quieras.",
+  "Disconnect Garmin": "Desconectar Garmin", "Your Garmin key is connected.": "Tu clave de Garmin está conectada.",
+  "The key expires on the date you chose in Garmin: create a new one then and paste it here.": "La clave vence en la fecha que elegiste en Garmin: entonces crea una nueva y pégala aquí.",
+  "Disconnect? Your runs stay; the lab stops syncing.": "¿Desconectar? Tus corridas quedan; el laboratorio deja de sincronizar.",
+  "Yes, disconnect": "Sí, desconectar", "Cancel": "Cancelar",
+  "e.g. Santiago Marathon": "ej. Maratón de Santiago",
+  "that does not look like a Garmin Personal API key: copy it again from Garmin Connect": "eso no parece una clave de la API personal de Garmin: cópiala de nuevo desde Garmin Connect",
+  "Garmin did not accept that key: create a new one in Garmin Connect": "Garmin no aceptó esa clave: crea una nueva en Garmin Connect",
+  "the training lab is full on this server for now": "el laboratorio está lleno en este servidor por ahora",
+  "You used all of today's coach messages. Back tomorrow!": "Usaste todos los mensajes al coach de hoy. ¡Vuelve mañana!",
   "Sync Garmin": "Sincronizar Garmin", "Syncing…": "Sincronizando…",
   "Never synced": "Nunca sincronizado", "Last sync": "Última sincronización",
   "{r} runs · {d} days of sleep and HRV": "{r} carreras · {d} días de sueño y VFC",
@@ -149,7 +165,6 @@ const pace = (s) => { if (!s) return "–"; s = Math.round(s); return `${Math.fl
 const race = (s) => (s && s < 3600 ? pace(s) : clock(s));
 const clock = (s) => { if (!s) return "–"; s = Math.round(s); const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = s % 60; return `${h}:${String(m).padStart(2, "0")}:${String(x).padStart(2, "0")}`; };
 const DISTS = [["5k", "5K"], ["10k", "10K"], ["half", lang === "es" ? "Media" : "Half"], ["marathon", lang === "es" ? "Maratón" : "Marathon"]];
-const SYDNEY = "2027-08-29"; // last Sunday of August, as in past editions: check the official date when entries open
 
 let ctx = null, box = null, st = null, busy = false, lastPlan = null, iv = null, ivNotes = [], ivDone = null;
 
@@ -163,7 +178,7 @@ export function labEntry(c) {
   box = wrap;
   if (ctx.me() && labKey()) queueMicrotask(() => wrap.querySelector("[data-lab=open]")?.click());
   wrap.addEventListener("click", click);
-  wrap.addEventListener("submit", (e) => { e.preventDefault(); const k = e.target.dataset.form; if (k === "prefs") savePrefs(e.target); else if (k === "chat") ask(e.target); else if (k === "away") addAway(e.target); else if (k === "cal") linkCal(e.target); else if (k === "iv") ivStart(e.target); else if (k === "iv-a") ivNext(e.target); else save(e.target); });
+  wrap.addEventListener("submit", (e) => { e.preventDefault(); const k = e.target.dataset.form; if (k === "garmin") connectGarmin(e.target); else if (k === "prefs") savePrefs(e.target); else if (k === "chat") ask(e.target); else if (k === "away") addAway(e.target); else if (k === "cal") linkCal(e.target); else if (k === "iv") ivStart(e.target); else if (k === "iv-a") ivNext(e.target); else save(e.target); });
   wrap.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && e.target.name === "q") { e.preventDefault(); e.target.form.requestSubmit(); } });
   return wrap;
 }
@@ -197,6 +212,9 @@ async function click(e) {
     if (what === "open") { st = await call("/api/lab/status"); await render(); }
     if (what === "q-yes" || what === "q-no") { await call("/api/lab/race-note", { id: b.dataset.id, allOut: what === "q-yes" }); await render(); }
     if (what === "chat-reset") { await call("/api/lab/chat/reset"); showMsgs([]); }
+    if (what === "garmin-off") { b.closest(".lab-step").querySelector(".lab-off").hidden = false; }
+    if (what === "garmin-off-no") { b.closest(".lab-off").hidden = true; }
+    if (what === "garmin-off-yes") { st = await call("/api/lab/garmin", { apiKey: null }); await render(); }
     if (what === "sync") { b.textContent = t("Syncing…"); st.garmin = await call("/api/lab/sync", { days: 180 }); await render(); }
     if (what === "away-del") { const pf = lastPlan?.prefs; await call("/api/lab/prefs", { prefs: { away: (pf?.away ?? []).filter((_, i) => i !== Number(b.dataset.i)) } }); await fillPanes(false); }
     if (what === "cal-off") { await call("/api/lab/calendar", { url: null }); await fillPanes(false); }
@@ -207,10 +225,24 @@ async function click(e) {
     if (what === "iv-finish") await ivFinish();
     if (what === "iv-close") { iv = null; drawIv(); }
   } catch (err) {
-    note(t("Could not open the lab: ") + (err.message ?? err));
+    note(t("Could not open the lab: ") + t(err.message ?? String(err)));
   } finally { busy = false; b.disabled = false; }
 }
 const note = (msg) => { let p = box.querySelector(".lab-msg"); if (!p) { p = document.createElement("p"); p.className = "lab-msg"; box.append(p); } p.textContent = msg; };
+
+async function connectGarmin(form) {
+  const input = form.elements.apiKey, btn = form.querySelector("button");
+  const apiKey = input.value.trim();
+  if (!apiKey || busy) return;
+  busy = true; btn.disabled = true; btn.textContent = t("Checking with Garmin…");
+  try {
+    st = await call("/api/lab/garmin", { apiKey });
+    input.value = "";
+    await render();
+    note(t("Garmin accepted your key. Your history is coming in: it can take a few minutes."));
+  } catch (err) { note(t(err.message)); btn.disabled = false; btn.textContent = t("Connect Garmin"); }
+  finally { busy = false; input.value = ""; }
+}
 
 async function save(form) {
   const f = new FormData(form), v = (k) => String(f.get(k) ?? "").trim();
@@ -244,7 +276,7 @@ async function ask(form) {
     const w = ol.querySelector(".is-wait"); w.classList.remove("is-wait"); w.innerHTML = md(r.reply) + (r.plan ? `<p class="hint">${t("The plan changed: see the Plan tab.")}</p>` : "");
     if (r.plan) await fillPanes(false);
   } catch (err) {
-    const w = ol.querySelector(".is-wait"); if (w) { w.classList.remove("is-wait"); w.innerHTML = `<p class="lab-warn">${esc(err.message)}</p>`; }
+    const w = ol.querySelector(".is-wait"); if (w) { w.classList.remove("is-wait"); w.innerHTML = `<p class="lab-warn">${esc(t(err.message))}</p>`; }
     form.q.value = q;
   } finally { busy = false; btn.disabled = false; ol.scrollTop = ol.scrollHeight; }
 }
@@ -319,18 +351,31 @@ async function savePrefs(form) {
 async function render() {
   const g = st.garmin, p = st.profile;
   const when = g.lastSync ? new Date(g.lastSync).toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" }) : null;
+  const off = g.own ? `<button type="button" class="btn link" data-lab="garmin-off">${t("Disconnect Garmin")}</button>
+      <div class="lab-off" hidden><p>${t("Disconnect? Your runs stay; the lab stops syncing.")}</p>
+      <button type="button" class="btn" data-lab="garmin-off-yes">${t("Yes, disconnect")}</button> <button type="button" class="btn link" data-lab="garmin-off-no">${t("Cancel")}</button></div>` : "";
   const garmin = `<section class="lab-step"><h3>${t("1 · Garmin")}</h3>
     ${g.configured ? `<p>${when ? `${t("Last sync")}: <b>${esc(when)}</b> · ${t("{r} runs · {d} days of sleep and HRV", { r: g.counts.runs, d: g.counts.days })}` : t("Never synced")}</p>
       ${g.error ? `<p class="lab-warn">${esc(g.error)}</p>` : ""}
-      <button type="button" class="btn" data-lab="sync">${t("Sync Garmin")}</button>`
+      ${g.own ? `<p class="hint">${t("The key expires on the date you chose in Garmin: create a new one then and paste it here.")}</p>` : ""}
+      <button type="button" class="btn" data-lab="sync">${t("Sync Garmin")}</button>${off}`
+    : g.own ? `<p class="lab-warn">${t("Connect your Garmin: your own key, only for your data.")}</p><ol class="lab-howto">
+      <li>${t("Open Garmin Connect on the web (link below) and sign in.")}</li>
+      <li>${t("Choose “Create key”, accept Garmin's terms and pick one year.")}</li>
+      <li>${t("Copy the key (Garmin shows it only once) and paste it here.")}</li></ol>
+      <a class="btn sm" href="https://connect.garmin.com/app/settings/personalApiToken" target="_blank" rel="noopener">${t("Open Garmin Connect ↗")}</a>
+      <form class="lab-form" data-form="garmin"><label>${t("Your Garmin key")}<input name="apiKey" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" required minlength="16" maxlength="512"></label>
+      <button class="btn primary">${t("Connect Garmin")}</button></form>
+      <p class="hint">${t("It is kept encrypted on the server and only used to read your own runs, sleep and HRV. You can disconnect it here or delete it in Garmin Connect at any time.")}</p>`
     : `<p class="lab-warn">${t("Garmin is not connected yet.")}</p><ol class="lab-howto"><li>${t("In Garmin Connect (web), open Settings → Personal API, choose “Create key”, accept the terms and pick one year.")}</li>
       <li>${t("Save the key on the server as GARMIN_PERSONAL_API_KEY (never paste it in a chat). Then press Sync.")}</li></ol>
       <a class="btn sm" href="https://connect.garmin.com/app/settings/personalApiToken" target="_blank" rel="noopener">${t("Open Garmin Connect ↗")}</a>
       <button type="button" class="btn" data-lab="sync">${t("Sync Garmin")}</button>`}</section>`;
+  box.closest("#coachSec")?.classList.toggle("has-lab", !!g.configured);
   const pr = (d) => p?.prs?.find((x) => x.dist === d) ?? {};
   const profile = `<section class="lab-step"><h3>${t("2 · Race and goal")}</h3><form class="lab-form">
-    <label>${t("Race")}<input name="race" value="${esc(p?.race?.name ?? "Sydney Marathon")}" maxlength="60"></label>
-    <label>${t("Date")}<input name="date" type="date" required value="${esc(p?.race?.date ?? SYDNEY)}"></label>
+    <label>${t("Race")}<input name="race" value="${esc(p?.race?.name ?? "")}" placeholder="${t("e.g. Santiago Marathon")}" maxlength="60"></label>
+    <label>${t("Date")}<input name="date" type="date" required value="${esc(p?.race?.date ?? "")}"></label>
     <label>${t("Goal time")}<input name="goal" placeholder="3:30:00" pattern="\\d{1,2}:[0-5]\\d:[0-5]\\d" value="${esc(p?.goal ?? "")}"></label>
     <fieldset><legend>${t("Best recent times")}</legend>${DISTS.map(([d, name]) => `<div class="lab-pr"><span>${name}</span>
       <input name="pr-${d}" placeholder="${d === "5k" ? "22:30" : d === "10k" ? "47:00" : d === "half" ? "1:45:00" : "3:45:00"}" value="${esc(pr(d).time ?? "")}" aria-label="${name}">

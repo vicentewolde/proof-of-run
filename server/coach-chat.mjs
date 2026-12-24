@@ -119,13 +119,33 @@ export function coachTools(lab) {
   };
 }
 
-/** @param {{ dataDir: string, Bad: typeof Error, lab: object, allow: (b: object) => void, key: () => string | null, fetchImpl?: typeof fetch }} o */
-export function chatRoutes({ dataDir, Bad, lab, allow, key, fetchImpl = fetch }) {
-  const file = join(dataDir, "lab", "chat.json");
+/**
+ * @param {{ dataDir: string, Bad: typeof Error, lab?: object, allow: (b: object) => object | void, isOwner?: (a: string) => boolean,
+ *   daily?: number, key: () => string | null, fetchImpl?: typeof fetch }} o
+ * allow(b) returns the signed-in runner's lab (server/coach-lab.mjs): each runner has his own coach, conversation and
+ * interview in his lab folder. Everyone but the owner gets `daily` coach calls a day (the owner's API key pays them).
+ */
+export function chatRoutes({ dataDir, Bad, lab: only, allow, isOwner = () => true, daily = 30, key, fetchImpl = fetch }) {
+  const fail = (msg, status = 502) => Object.assign(new Bad(msg), { status });
+  const coaches = new WeakMap();
+  const coachFor = (b) => { const L = allow(b) ?? only; let c = coaches.get(L); if (!c) { c = coachOf(L); coaches.set(L, c); } return c; };
+  /** One more coach call today for this runner, or a clear 429. */
+  const spend = (b, c) => {
+    if (isOwner(b?.address)) return;
+    const day = new Date().toISOString().slice(0, 10), u = c.usage();
+    const used = u.day === day ? u.n : 0;
+    if (used >= daily) throw fail("You used all of today's coach messages. Back tomorrow!", 429);
+    c.saveUsage({ day, n: used + 1 });
+  };
+
+  function coachOf(lab) {
+  const dir = lab.dir ?? join(dataDir, "lab");
+  const file = join(dir, "chat.json");
   const read = () => { try { return JSON.parse(readFileSync(file, "utf8")); } catch { return []; } };
   const save = (m) => writeFileSync(file, JSON.stringify(m));
+  const usage = () => { try { return JSON.parse(readFileSync(join(dir, "usage.json"), "utf8")); } catch { return {}; } };
+  const saveUsage = (u) => writeFileSync(join(dir, "usage.json"), JSON.stringify(u));
   const tools = coachTools(lab);
-  const fail = (msg, status = 502) => Object.assign(new Bad(msg), { status });
   let busy = false;
   const notesBlock = () => { const n = lab.athleteNotes?.()?.notes ?? []; return n.length ? [{ type: "text", text: `What he told you in his interviews (facts the watch does not know):\n- ${n.join("\n- ")}` }] : []; };
 
@@ -153,7 +173,6 @@ export function chatRoutes({ dataDir, Bad, lab, allow, key, fetchImpl = fetch })
   }
 
   async function chat(b) {
-    allow(b);
     const text = String(b.message ?? "").replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, " ").trim().slice(0, 2000);
     if (!text) throw new Bad("message required");
     if (busy) throw fail("The coach is still answering your last message.", 409);
@@ -222,7 +241,6 @@ export function chatRoutes({ dataDir, Bad, lab, allow, key, fetchImpl = fetch })
   };
   const COACH = "You are the personal marathon coach of one runner (app Proof of Run). His Garmin data and the plan engine are summarized below. Speak Spanish (Chile, tú), simply.";
   async function interviewStart(b) {
-    allow(b);
     if (busy) throw fail("The coach is busy, try again in a moment.", 409);
     busy = true;
     try {
@@ -234,7 +252,6 @@ export function chatRoutes({ dataDir, Bad, lab, allow, key, fetchImpl = fetch })
     } finally { busy = false; }
   }
   function interviewAnswer(b) {
-    allow(b);
     const iv = lab.interview();
     if (!iv || iv.done) throw new Bad("no open interview");
     const id = Number(b.id);
@@ -244,7 +261,6 @@ export function chatRoutes({ dataDir, Bad, lab, allow, key, fetchImpl = fetch })
     return { interview: iv };
   }
   async function interviewFinish(b) {
-    allow(b);
     const iv = lab.interview();
     if (!iv || iv.done) throw new Bad("no open interview");
     const qa = iv.questions.map((x) => ({ q: x.q, a: iv.answers[x.id] || "(sin respuesta)" }));
@@ -268,13 +284,16 @@ export function chatRoutes({ dataDir, Bad, lab, allow, key, fetchImpl = fetch })
     return [{ role: m.role, text: m.role === "user" ? t.replace(/^\[\d{4}-\d\d-\d\d, \w+\] /, "") : t }];
   });
 
+  return { chat, interviewStart, interviewAnswer, interviewFinish, visible, save, usage, saveUsage, lab };
+  }
+
   return {
-    "POST /api/lab/chat": chat,
-    "POST /api/lab/chat/reset": async (b) => { allow(b); save([]); return { turns: 0 }; },
-    "POST /api/lab/chat/history": async (b) => { allow(b); return { messages: visible().slice(-30) }; },
-    "POST /api/lab/interview/start": interviewStart,
-    "POST /api/lab/interview/answer": async (b) => interviewAnswer(b),
-    "POST /api/lab/interview/finish": interviewFinish,
-    "POST /api/lab/interview": async (b) => { allow(b); return { interview: lab.interview(), notes: lab.athleteNotes().notes }; },
+    "POST /api/lab/chat": async (b) => { const c = coachFor(b); spend(b, c); return c.chat(b); },
+    "POST /api/lab/chat/reset": async (b) => { coachFor(b).save([]); return { turns: 0 }; },
+    "POST /api/lab/chat/history": async (b) => ({ messages: coachFor(b).visible().slice(-30) }),
+    "POST /api/lab/interview/start": async (b) => { const c = coachFor(b); spend(b, c); return c.interviewStart(b); },
+    "POST /api/lab/interview/answer": async (b) => coachFor(b).interviewAnswer(b),
+    "POST /api/lab/interview/finish": async (b) => { const c = coachFor(b); spend(b, c); return c.interviewFinish(b); },
+    "POST /api/lab/interview": async (b) => { const c = coachFor(b); return { interview: c.lab.interview(), notes: c.lab.athleteNotes().notes }; },
   };
 }

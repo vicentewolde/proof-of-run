@@ -318,29 +318,32 @@ const bets = backerRoutes({ dataDir: DATA, need, isG, isC, noJudge: NO_JUDGE, kn
 Object.assign(api, bets.api);
 // AI coach: a day-by-day plan from Claude, from aggregated numbers only (server/coach-ai.mjs)
 Object.assign(api, coachRoutes({ Bad, key: () => process.env.ANTHROPIC_API_KEY || env.ANTHROPIC_API_KEY }));
-// training lab: the owner's marathon coach on his own Garmin data, never Strava (server/coach-lab.mjs).
+// training lab: each runner's marathon coach on his own Garmin data, never Strava (server/coach-lab.mjs).
 // The .env is re-read on each use so a new GARMIN_PERSONAL_API_KEY works without a restart.
 const envNow = (k) => process.env[k] || (readFileSync(join(ROOT, ".env"), "utf8").match(new RegExp(`^\\s*${k}\\s*=\\s*(.*?)\\s*$`, "m"))?.[1] ?? null);
-const lab = labRoutes({ dataDir: DATA, Bad, owners: runner.owners, owner: () => envNow("COACH_OWNER"), key: () => envNow("GARMIN_PERSONAL_API_KEY") });
+const lab = labRoutes({ dataDir: DATA, Bad, owners: runner.owners, owner: () => envNow("COACH_OWNER"), key: () => envNow("GARMIN_PERSONAL_API_KEY"), maxAthletes: Number(envNow("LAB_MAX_ATHLETES")) || 20 });
 for (const k of Object.keys(lab)) if (k.includes(" /api/")) api[k] = lab[k];
-// the owner's passport and Home read his Garmin runs (the watch's own record) instead of a Strava import
-runner.history.setLive((a) => (a && a === envNow("COACH_OWNER") ? lab.historyRows() : null));
-const labChat = chatRoutes({ dataDir: DATA, Bad, lab, allow: lab.allow, key: () => envNow("ANTHROPIC_API_KEY") });
+// each runner's passport and Home read his own Garmin runs (the watch's own record) instead of a Strava import
+runner.history.setLive((a) => lab.historyRows(a));
+const labChat = chatRoutes({ dataDir: DATA, Bad, allow: lab.allow, isOwner: lab.isOwner, daily: Number(envNow("LAB_CHAT_DAILY")) || 30, key: () => envNow("ANTHROPIC_API_KEY") });
 for (const k of Object.keys(labChat)) api[k] = labChat[k];
-// the training lab adapts by itself: a short Garmin sync every 3 hours (and once 1 min after start), then the plan
-const labAuto = () => lab.auto().catch((e) => console.error("lab auto-sync", e.message));
+// every lab adapts by itself: a short Garmin sync every 3 hours (and once 1 min after start), one runner after another
+const labAuto = async () => { for (const { address, lab: L } of lab.athletes()) await L.auto().catch((e) => console.error("lab auto-sync", address.slice(0, 6), e.message)); };
 setTimeout(labAuto, 60_000).unref?.(); setInterval(labAuto, 3 * 3600_000).unref?.();
-// …and texts the owner the day's session at 6:30 (Chile), right after a fresh sync (last night's HRV), once a day
+// …and texts each runner with a linked Telegram the day's session at 6:30 (Chile), right after a fresh sync, once a day
 const labMorning = async () => {
   const hm = new Intl.DateTimeFormat("en-GB", { timeZone: "America/Santiago", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date());
   const day = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Santiago" }).format(new Date());
-  const mark = join(DATA, "lab", "morning.json");
-  let last = null; try { last = JSON.parse(readFileSync(mark, "utf8")).day; } catch { /* first time */ }
-  if (hm < "06:30" || last === day || !envNow("COACH_OWNER") || typeof tgBot?.sendTo !== "function") return;
-  writeFileSync(mark, JSON.stringify({ day }));
-  await lab.auto().catch((e) => console.error("lab morning sync", e.message));
-  const text = lab.morning();
-  if (text) await tgBot.sendTo(envNow("COACH_OWNER"), text);
+  if (hm < "06:30" || typeof tgBot?.sendTo !== "function") return;
+  for (const { address, lab: L } of lab.athletes()) {
+    const mark = join(L.dir, "morning.json");
+    let last = null; try { last = JSON.parse(readFileSync(mark, "utf8")).day; } catch { /* first time */ }
+    if (last === day || !L.hasProfile()) continue;
+    writeFileSync(mark, JSON.stringify({ day }));
+    await L.auto().catch((e) => console.error("lab morning sync", e.message));
+    const text = L.morning();
+    if (text) await tgBot.sendTo(address, text).catch((e) => console.error("lab morning send", e.message));
+  }
 };
 setInterval(() => labMorning().catch((e) => console.error("lab morning", e.message)), 10 * 60_000).unref?.();
 // brand bounties (server/bounties.mjs) and the public ranking (server/ranking.mjs)
