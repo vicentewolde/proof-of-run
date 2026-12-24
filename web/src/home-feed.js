@@ -27,6 +27,15 @@ const ES = {
   "Active challenges": "Desafíos activos", "Weekly report for my coach": "Informe semanal para mi coach",
   "very weak": "muy débil", "weak": "débil", "normal": "normal", "strong": "fuerte", "very strong": "muy fuerte",
   "Easy": "Suave", "Easy + strides": "Suave + strides", "Long run": "Fondo", "Long run with marathon pace": "Fondo con ritmo maratón", "Threshold": "Umbral", "Intervals": "Intervalos", "Marathon pace": "Ritmo maratón", "Rest": "Descanso",
+  "How it went vs the plan": "Cómo te fue vs el plan", "Extra run": "Corrida extra", "Run": "Corrida",
+  "excellent": "Excelente", "good": "Bien", "fair": "Regular", "poor": "Por mejorar",
+  "Reps": "Series", "Rep length": "Largo de series", "Even reps": "Series parejas", "Warm-up & cool-down": "Calentamiento y enfriamiento", "Aerobic drift": "Deriva aeróbica",
+  "warmup": "Calentamiento", "set": "Serie", "cooldown": "Enfriamiento", "run": "Corrida",
+  "faster": "más rápido", "slower": "más lento", "target": "objetivo", "{n} activities, one session": "{n} actividades, una sesión",
+  "AI coach": "Coach IA", "The coach is reviewing your session…": "El coach está revisando tu sesión…", "Reading your watch data…": "Leyendo los datos del reloj…",
+  "Planned for {d}, done this day": "Planificada para el {d}, hecha este día", "Refresh": "Actualizar", "Looking for new runs in Garmin…": "Buscando corridas nuevas en Garmin…",
+  "New run from Garmin": "Corrida nueva desde Garmin", "Up to date with Garmin": "Al día con Garmin", "Garmin is not answering right now. Try again in a minute.": "Garmin no responde ahora. Intenta en un minuto.",
+  "Rest day, run anyway": "Día de descanso, corriste igual",
   "{n} min ago": "hace {n} min", "{n} h ago": "hace {n} h", "{n} d ago": "hace {n} d",
 };
 const t = (s, v = {}) => (lang === "es" ? ES[s] ?? s : s).replace(/\{(\w+)\}/g, (_, k) => v[k] ?? "");
@@ -71,8 +80,74 @@ export async function renderHomeFeed() {
     ctx.api(`/api/feed?a=${[me, ...friends()].join(",")}`).catch(() => null),
   ]);
   runBox.hidden = false;
-  runBox.innerHTML = lab?.last ? garminRun(lab) + todayCard(lab) : pub?.activities?.length ? plainRun(pub) : emptyRun(me);
+  runBox.innerHTML = lab?.last ? garminRun(lab) + sessionCard(lab.session) + todayCard(lab) : pub?.activities?.length ? plainRun(pub) : emptyRun(me);
   if (feedBox) { feedBox.hidden = false; feedBox.innerHTML = feedHtml(feed?.items ?? [], me); hydrate(feedBox); }
+  if (key && lab) {
+    // a quick look at Garmin for runs not here yet (the server checks every 15 min too); new ones → draw again
+    if (!refreshing) refresh(false);
+    // the coach's review is written a few seconds after a new session: look once more
+    const s = lab.session;
+    if (s?.status === "done" && !s.review && !reviewWait) { reviewWait = true; setTimeout(() => { renderHomeFeed().catch(() => {}); }, 30_000); }
+  }
+}
+let refreshing = false, reviewWait = false;
+async function refresh(force) {
+  const me = ctx?.me(), key = me && labKey(me);
+  if (!key || refreshing) return;
+  refreshing = true;
+  const note = (txt) => { const el = $("homeSyncNote"); if (el) el.textContent = txt; };
+  const btn = document.querySelector("[data-home-refresh]");
+  if (btn) btn.disabled = true;
+  if (force) note(t("Looking for new runs in Garmin…"));
+  try {
+    const r = await ctx.api("/api/lab/refresh", { labKey: key, address: me, force });
+    if (r.fresh > 0) { reviewWait = false; refreshing = false; await renderHomeFeed(); note(t("New run from Garmin")); return; }
+    if (force) note(t("Up to date with Garmin"));
+  } catch (e) { if (force) note(t(e.message) || t("Garmin is not answering right now. Try again in a minute.")); }
+  finally { refreshing = false; const b = document.querySelector("[data-home-refresh]"); if (b) b.disabled = false; }
+}
+
+// ---------- the session: what the plan asked vs what he ran that day, scored (server/sessions.mjs) ----------
+const PART = { volume: "Distance", reps: "Reps", repDist: "Rep length", pace: "Pace", consistency: "Even reps", warmCool: "Warm-up & cool-down", decoupling: "Aerobic drift" };
+function partDetail(x) {
+  if (x.key === "volume") return `${num(x.done)} / ${num(x.target)} km`;
+  if (x.key === "reps") return `${x.done} / ${x.target}`;
+  if (x.key === "repDist") return `${x.done} / ${x.target} m`;
+  if (x.key === "pace") return `${pace(x.done)} · ${t("target")} ${pace(x.target[0])}–${pace(x.target[1])}${x.dev ? ` (${num(Math.abs(x.dev))} % ${t(x.dev < 0 ? "faster" : "slower")})` : ""}`;
+  if (x.key === "consistency") return `± ${num(x.cv)} %`;
+  if (x.key === "warmCool") return `${num(x.done[0])} + ${num(x.done[1])} / ${num(x.target[0])} + ${num(x.target[1])} km`;
+  if (x.key === "decoupling") return `${num(x.done)} %`;
+  return "";
+}
+function ring(score, g) {
+  const c = 2 * Math.PI * 26, off = c * (1 - score / 100);
+  return `<svg class="ss-ring ss-${g}" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="26" class="ss-track"/><circle cx="32" cy="32" r="26" class="ss-val" stroke-dasharray="${c.toFixed(1)}" stroke-dashoffset="${off.toFixed(1)}"/></svg>`;
+}
+function sessionCard(e) {
+  if (!e?.runs?.length) return "";
+  const p = e.planned;
+  const title = e.status === "extra" ? (p?.type === "rest" ? t("Rest day, run anyway") : t("Extra run")) : `${t(p.title ?? p.type)} · ${num(p.km)} km`;
+  const reps = p?.steps?.find((s) => s.kind === "reps");
+  const want = reps ? `${reps.n} × ${reps.distM >= 1000 ? `${num(reps.distM / 1000)} km` : `${reps.distM} m`}${p.pace ? ` @ ${pace(p.pace[0])}–${pace(p.pace[1])}` : ""}` : p?.pace ? `${pace(p.pace[0])}–${pace(p.pace[1])} /km` : "";
+  const runs = e.runs.map((r) => `<span class="ss-run"><b>${t(r.role)}</b> ${num(r.km)} km · ${pace(r.paceS)} /km</span>`).join("");
+  const repRow = e.reps?.length ? `<div class="ss-reps">${e.reps.map((r, i) => `<span><small>${i + 1}</small>${pace(r.paceS)}</span>`).join("")}</div>` : "";
+  const parts = (e.parts ?? []).map((x) => `<div class="ss-part"><span>${t(PART[x.key] ?? x.key)}</span><span class="ss-bar"><i class="ss-${x.score >= 90 ? "excellent" : x.score >= 75 ? "good" : x.score >= 60 ? "fair" : "poor"}" style="width:${x.score}%"></i></span><b>${x.score}</b><small>${esc(partDetail(x))}</small></div>`).join("");
+  const moved = e.movedFrom ? `<p class="hint">${esc(t("Planned for {d}, done this day", { d: dayLabel(e.movedFrom) }))}</p>` : "";
+  const review = e.review ? `<div class="ss-review"><span class="field-l">${t("AI coach")}</span><p>${esc(e.review)}</p></div>`
+    : e.partial ? `<p class="hint">${t("Reading your watch data…")}</p>` : e.score != null ? `<p class="hint">${t("The coach is reviewing your session…")}</p>` : "";
+  return `<article class="td ss">
+    <div class="lr-top"><span class="hc-kicker">${t("How it went vs the plan")}</span><span class="hint">${esc(dayLabel(e.date))}</span></div>
+    <div class="ss-head">
+      ${e.score != null ? `<div class="ss-score">${ring(e.score, e.grade)}<b>${e.score}</b></div>` : ""}
+      <div class="ss-what"><div class="td-title">${esc(title)}</div>${want ? `<p class="td-sub">${esc(want)}</p>` : ""}${e.grade ? `<span class="tag ss-tag ss-${e.grade}">${t(e.grade)}</span>` : ""}</div>
+    </div>
+    ${moved}
+    ${e.runs.length > 1 ? `<div class="field-l">${t("{n} activities, one session", { n: e.runs.length })}</div>` : ""}
+    <div class="ss-runs">${runs}</div>
+    ${repRow}
+    ${parts ? `<div class="ss-parts">${parts}</div>` : ""}
+    ${review}
+  </article>`;
 }
 const friends = () => contacts().filter((c) => c.kind !== "club").map((c) => c.address).slice(0, 39);
 
@@ -111,7 +186,7 @@ function garminRun(h) {
     ${elevSvg(r.profile)}
     <dl class="lr-facts">${facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join("")}</dl>
     ${zonesBar(r.zones)}
-    <div class="lr-foot"><span class="hint">${t("From your Garmin")}${h.sync ? ` · ${esc(ago(Date.parse(h.sync)))}` : ""}</span><a class="btn link" href="https://connect.garmin.com/modern/activity/${encodeURIComponent(r.id)}" target="_blank" rel="noopener">${t("Open in Garmin Connect ↗")}</a></div>
+    <div class="lr-foot"><span class="hint">${t("From your Garmin")}${h.sync ? ` · ${esc(ago(Date.parse(h.sync)))}` : ""} <span id="homeSyncNote" aria-live="polite"></span></span><button type="button" class="btn sm" data-home-refresh="1">↻ ${t("Refresh")}</button><a class="btn link" href="https://connect.garmin.com/modern/activity/${encodeURIComponent(r.id)}" target="_blank" rel="noopener">${t("Open in Garmin Connect ↗")}</a></div>
     ${before.length ? `<div class="lr-before"><div class="field-l">${t("Before")}</div>${before.map((x) => `<div class="lr-row"><span>${esc(dayLabel(x.date))}</span><b>${num(x.km)} km</b><span>${clock(x.s)}</span><span>${pace(x.s / x.km)} /km</span>${x.avgHr ? `<span class="hint">${x.avgHr} ppm</span>` : "<span></span>"}</div>`).join("")}</div>` : ""}
     ${reportBtn()}
   </article>`;
@@ -186,6 +261,7 @@ function hydrate(box) {
 async function onClick(e) {
   if (e.target.closest("[data-home-coach]")) { document.querySelector('#tabbar [data-tab="coach"]')?.click() ?? document.querySelector('[data-nav="coach"]')?.click(); return; }
   if (e.target.closest("[data-home-contacts]")) { openContacts(); return; }
+  if (e.target.closest("[data-home-refresh]")) { refresh(true); return; }
   if (e.target.closest("[data-week-report]")) { openWeekReport({ api: ctx.api, me: ctx.me, labKey }); return; }
   const b = e.target.closest("[data-kudos]");
   if (!b || b.disabled) return;

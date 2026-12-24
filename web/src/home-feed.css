@@ -65,3 +65,31 @@
 .wk-msg { margin: 0; padding: 12px; text-align: center; }
 .wk-pic canvas:not([hidden]) + .wk-msg:not([hidden]) { position: absolute; bottom: 8px; background: rgb(5 8 16 / .8); border-radius: 8px; }
 .wk-pic canvas[hidden] { display: none; }
+/* the session vs the plan (home-feed.js sessionCard) */
+.ss-head { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 14px; align-items: center; }
+.ss-what { display: grid; gap: 6px; justify-items: start; min-width: 0; }
+.ss-score { position: relative; width: 76px; height: 76px; display: grid; place-items: center; }
+.ss-score b { position: absolute; font: italic 400 2rem/1 var(--display); color: var(--ink); }
+.ss-ring { width: 76px; height: 76px; transform: rotate(-90deg); }
+.ss-ring circle { fill: none; stroke-width: 6; }
+.ss-track { stroke: var(--track); }
+.ss-val { stroke-linecap: round; stroke: var(--accent); }
+.ss-ring.ss-fair .ss-val { stroke: #ffb020; } .ss-ring.ss-poor .ss-val { stroke: #ff3b5c; }
+.ss-tag.ss-excellent, .ss-tag.ss-good { background: var(--accent-soft); color: var(--accent); }
+.ss-tag.ss-fair { background: rgb(255 176 32 / .15); color: #ffb020; } .ss-tag.ss-poor { background: rgb(255 59 92 / .15); color: #ff3b5c; }
+.ss-runs { display: flex; flex-wrap: wrap; gap: 6px; }
+.ss-run { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 5px 9px; font-size: .82rem; color: var(--muted); }
+.ss-run b { color: var(--ink); font-weight: 600; margin-right: 4px; }
+.ss-reps { display: flex; flex-wrap: wrap; gap: 6px; }
+.ss-reps span { font: italic 400 1.35rem/1 var(--display); color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 6px 10px; display: inline-flex; gap: 6px; align-items: baseline; }
+.ss-reps small { font: 600 .66rem var(--body); color: var(--muted); }
+.ss-parts { display: grid; gap: 8px; }
+.ss-part { display: grid; grid-template-columns: minmax(0, 1fr) 90px 28px; gap: 4px 10px; align-items: center; font-size: .84rem; }
+.ss-part > span:first-child { color: var(--ink); }
+.ss-part small { grid-column: 1 / -1; color: var(--muted); font-size: .74rem; margin-top: -2px; }
+.ss-part b { text-align: right; color: var(--ink); }
+.ss-bar { height: 7px; border-radius: 99px; background: var(--track); overflow: hidden; }
+.ss-bar i { display: block; height: 100%; border-radius: 99px; background: var(--accent); }
+.ss-bar i.ss-fair { background: #ffb020; } .ss-bar i.ss-poor { background: #ff3b5c; }
+.ss-review { border-top: 1px solid var(--line); padding-top: 10px; display: grid; gap: 4px; }
+.ss-review p { margin: 0; color: var(--ink); line-height: 1.45; }

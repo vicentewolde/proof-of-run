@@ -43,6 +43,7 @@ How you work:
 - Days he cannot run (a trip, work, family): add them with set_preferences.away (pass his whole list: get_season shows the current one in prefs.away). His calendar's travel days come in by themselves.
 - Strength: the plan puts 2 gym sessions a week (30 min) on easy days or after a hard session, 1 in the taper, none in race week. Explain it simply when asked: legs and core, heavy and few reps, no soreness before key runs.
 - When he wants to rethink the plan as a whole, suggest the "Entrevista" button: ten questions, then the plan adapts.
+- How he did against the plan: get_sessions groups each day's runs into one session (he often records the warm-up, the set and the cool-down as separate activities) and scores it 0–100 against what was planned (km, reps, rep length, pace vs the plan's range, how even the reps were, warm-up/cool-down). Use it when he asks how a workout went or whether he is completing the plan; explain the score from its parts, and say plainly when a set was too fast (a threshold run faster than threshold is a different, harder session).
 - Short answers: a few sentences or a short list. Paces as m:ss/km, distances in km, dates with the weekday. Answer in the language of his message (he usually writes in Spanish, Chilean).`;
 
 const TOOLS = [
@@ -61,7 +62,8 @@ const TOOLS = [
   { name: "get_questions", description: "What the model still needs from him: races it predicts badly (≥ 4 % off) where it does not know whether he ran all-out. Ask him one at a time, in plain words.", input_schema: { type: "object", properties: {}, additionalProperties: false } },
   { name: "note_race", description: "Save what he told you about one run: whether it was a race at full effort (all_out true counts it to calibrate predictions; false removes it), with an optional short note (heat, hills, illness, pacing someone, little training). The predictions and the plan update at once.", input_schema: { type: "object", properties: {
     date: { type: "string", pattern: "^\\d{4}-\\d{2}-\\d{2}$" }, all_out: { type: "boolean" }, note: { type: "string", maxLength: 300 } }, required: ["date", "all_out"], additionalProperties: false } },
-  { name: "sync_garmin", description: "Pull the last 10 days from Garmin now (normally automatic every 3 hours) and let the plan adapt. Use when he says he just ran or the data looks stale.", input_schema: { type: "object", properties: {}, additionalProperties: false } },
+  { name: "get_sessions", description: "His sessions of the last days against the plan: each day's planned session (type, km, steps, pace range) with that day's runs grouped as one session (each run's role: warmup, set, cooldown), the reps read from the FIT file, a quality score 0–100 with its parts (volume, reps, repDist, pace with dev %, consistency, warmCool, decoupling), status (done, missed, pending, extra = ran on a rest day, moved = run on a nearby day) and the adherence (sessions planned / done / missed, mean score).", input_schema: { type: "object", properties: { days: { type: "integer", minimum: 1, maximum: 42 } }, additionalProperties: false } },
+  { name: "sync_garmin", description: "Pull the last 10 days from Garmin now (new runs are normally picked up within 15 minutes) and let the plan adapt. Use when he says he just ran and get_sessions does not show it.", input_schema: { type: "object", properties: {}, additionalProperties: false } },
 ];
 
 const r1 = (x) => (x == null ? null : Math.round(x * 10) / 10);
@@ -114,6 +116,13 @@ export function coachTools(lab) {
       const saved = lab.noteRace({ date, allOut: all_out, note });
       const after = lab.state().fitness;
       return { saved, vdotBefore: before?.vdot, vdotAfter: after?.vdot, racesUsed: after?.calibration?.length };
+    },
+    get_sessions: ({ days = 14 } = {}) => {
+      if (!lab.sessions) return { error: "no sessions" };
+      const today = new Date().toISOString().slice(0, 10), from = new Date(Date.now() - (Math.min(days, 42) - 1) * 86400_000).toISOString().slice(0, 10);
+      const ss = lab.sessions(from, today);
+      const done = ss.filter((x) => x.status === "done" && x.score != null);
+      return { sessions: ss, adherence: { planned: ss.filter((x) => ["done", "missed"].includes(x.status)).length, done: ss.filter((x) => x.status === "done").length, missed: ss.filter((x) => x.status === "missed").length, meanScore: done.length ? Math.round(done.reduce((a, x) => a + x.score, 0) / done.length) : null } };
     },
     sync_garmin: async () => { const g = await lab.auto(); return g ? { lastSync: g.lastSync, runs: g.counts?.runs } : { error: "Garmin is not configured" }; },
   };
@@ -295,5 +304,29 @@ export function chatRoutes({ dataDir, Bad, lab: only, allow, isOwner = () => tru
     "POST /api/lab/interview/answer": async (b) => coachFor(b).interviewAnswer(b),
     "POST /api/lab/interview/finish": async (b) => { const c = coachFor(b); spend(b, c); return c.interviewFinish(b); },
     "POST /api/lab/interview": async (b) => { const c = coachFor(b); return { interview: c.lab.interview(), notes: c.lab.athleteNotes().notes }; },
+  };
+}
+
+/**
+ * Claude's short review of one finished session (server/sessions.mjs evaluate() + weather, readiness, his notes), in
+ * Spanish (Chile, tú): 2–4 sentences, from the numbers given only. One call per session, cached by the lab.
+ */
+export function sessionReviewer({ key, fetchImpl = fetch }) {
+  return async ({ session, weather, readiness, notes }) => {
+    const apiKey = key();
+    if (!apiKey) return null;
+    const r = await fetchImpl("https://api.anthropic.com/v1/messages", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-api-key": apiKey, "anthropic-version": "2023-06-01" },
+      body: JSON.stringify({
+        model: MODEL, max_tokens: 1500, output_config: { effort: "low" },
+        system: "You are a runner's marathon coach. You get one training session: what the plan asked (type, km, steps, pace range in s/km) and what he ran that day, grouped as one session (his warm-up, set and cool-down may be separate watch activities), with a quality score 0-100 and its parts (pace dev is % off the plan's range: negative = faster). Write him 2-4 short sentences in Spanish (Chile, tú): whether he did the session, what went well, the one thing to adjust next time (e.g. a set too fast for its purpose, uneven reps, a short warm-up), using only the numbers given (paces as m:ss/km). Heat or low readiness can explain a slow pace. No greeting, no score repeated as a number, no emojis.",
+        messages: [{ role: "user", content: JSON.stringify({ session, weather, readiness, notes }) }],
+      }),
+      signal: AbortSignal.timeout(60_000),
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(`review ${r.status} ${j?.error?.type ?? ""}`);
+    return (j.content ?? []).filter((c) => c.type === "text").map((c) => c.text).join("\n").trim() || null;
   };
 }

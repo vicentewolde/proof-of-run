@@ -20,7 +20,7 @@ import { sponsorRoutes } from "./sponsors.mjs";
 import { duelRoutes } from "./duels.mjs";
 import { backerRoutes } from "./backers.mjs";
 import { coachRoutes } from "./coach-ai.mjs";
-import { chatRoutes } from "./coach-chat.mjs";
+import { chatRoutes, sessionReviewer } from "./coach-chat.mjs";
 import { labRoutes } from "./coach-lab.mjs";
 import { bountyFor, bountyRoutes, runProblem, sawRun } from "./bounties.mjs";
 import { clubRoutes } from "./clubs.mjs";
@@ -321,7 +321,7 @@ Object.assign(api, coachRoutes({ Bad, key: () => process.env.ANTHROPIC_API_KEY |
 // training lab: each runner's marathon coach on his own Garmin data, never Strava (server/coach-lab.mjs).
 // The .env is re-read on each use so a new GARMIN_PERSONAL_API_KEY works without a restart.
 const envNow = (k) => process.env[k] || (readFileSync(join(ROOT, ".env"), "utf8").match(new RegExp(`^\\s*${k}\\s*=\\s*(.*?)\\s*$`, "m"))?.[1] ?? null);
-const lab = labRoutes({ dataDir: DATA, Bad, owners: runner.owners, owner: () => envNow("COACH_OWNER"), key: () => envNow("GARMIN_PERSONAL_API_KEY"), maxAthletes: Number(envNow("LAB_MAX_ATHLETES")) || 20 });
+const lab = labRoutes({ dataDir: DATA, Bad, owners: runner.owners, owner: () => envNow("COACH_OWNER"), key: () => envNow("GARMIN_PERSONAL_API_KEY"), review: sessionReviewer({ key: () => envNow("ANTHROPIC_API_KEY") }), maxAthletes: Number(envNow("LAB_MAX_ATHLETES")) || 20 });
 for (const k of Object.keys(lab)) if (k.includes(" /api/")) api[k] = lab[k];
 // each runner's passport and Home read his own Garmin runs (the watch's own record) instead of a Strava import
 runner.history.setLive((a) => lab.historyRows(a));
@@ -330,6 +330,9 @@ for (const k of Object.keys(labChat)) api[k] = labChat[k];
 // every lab adapts by itself: a short Garmin sync every 3 hours (and once 1 min after start), one runner after another
 const labAuto = async () => { for (const { address, lab: L } of lab.athletes()) await L.auto().catch((e) => console.error("lab auto-sync", address.slice(0, 6), e.message)); };
 setTimeout(labAuto, 60_000).unref?.(); setInterval(labAuto, 3 * 3600_000).unref?.();
+// …and looks for new runs every 15 minutes (one small Garmin call each): a run shows up, is scored and reviewed
+const labPeek = async () => { for (const { address, lab: L } of lab.athletes()) if (L.hasProfile()) await L.peek().catch((e) => console.error("lab peek", address.slice(0, 6), e.message)); };
+setInterval(labPeek, 15 * 60_000).unref?.();
 // …and texts each runner with a linked Telegram the day's session at 6:30 (Chile), right after a fresh sync, once a day
 const labMorning = async () => {
   const hm = new Intl.DateTimeFormat("en-GB", { timeZone: "America/Santiago", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date());
