@@ -456,11 +456,11 @@ async function servePage(res, id) {
   res.writeHead(v ? 200 : 404, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "public, max-age=30" }).end(html);
 }
 
-const DIST_ASSETS = join(ROOT, "web/dist/assets/"), SW = join(ROOT, "web/dist/sw.js");
+const DIST_ASSETS = join(ROOT, "web/dist/assets/"), OLD_ASSETS = join(ROOT, "web/.assets-old/"), SW = join(ROOT, "web/dist/sw.js");
 function serveFile(res, file) {
   if (!existsSync(file) || !statSync(file).isFile()) return false;
   // Vite's hashed files never change; the service worker (web/public/sw.js) is always revalidated and may control "/"
-  const cache = file.startsWith(DIST_ASSETS) ? "public, max-age=31536000, immutable" : file.endsWith(".zkey") || file.endsWith(".wasm") ? "public, max-age=86400" : "no-cache";
+  const cache = file.startsWith(DIST_ASSETS) || file.startsWith(OLD_ASSETS) ? "public, max-age=31536000, immutable" : file.endsWith(".zkey") || file.endsWith(".wasm") ? "public, max-age=86400" : "no-cache";
   res.writeHead(200, { "Content-Type": TYPES[extname(file)] ?? "application/octet-stream", "Content-Length": statSync(file).size, "Cache-Control": cache, ...(file === SW ? { "Service-Worker-Allowed": "/" } : {}) });
   createReadStream(file).pipe(res);
   return true;
@@ -540,6 +540,13 @@ createServer(async (req, res) => {
   const dist = join(ROOT, "web/dist");
   const file = normalize(join(dist, url.pathname === "/" ? "index.html" : url.pathname));
   if (file.startsWith(dist) && serveFile(res, file)) return;
+  // a hashed file from an earlier build (web/keep-assets.mjs keeps them 30 days): a page opened before a deploy still
+  // loads its lazy chunks. Never answer a missing /assets/ file with index.html: the browser would run HTML as a module.
+  if (url.pathname.startsWith("/assets/")) {
+    const old = normalize(join(OLD_ASSETS, url.pathname.slice(8)));
+    if (old.startsWith(OLD_ASSETS) && serveFile(res, old)) return;
+    return res.writeHead(404, { "Content-Type": "text/plain", "Cache-Control": "no-store" }).end("not found");
+  }
   if (serveFile(res, join(dist, "index.html"))) return;
   res.writeHead(404).end("not found");
 }).listen(PORT, () => console.log(`Proof of Run on http://localhost:${PORT} (new challenges: registry ${currentRegistry().key} ${REGISTRY}; also reads ${REGISTRIES.filter((r) => r !== currentRegistry()).map((r) => `${r.key} ${r.contract}`).join(", ")}; judge ${judgeKey().publicKey()})`));

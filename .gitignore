@@ -22,4 +22,5 @@ server/node_modules/
 server/data/
 web/node_modules/
 web/dist/
+web/.assets-old/
 GUION-VIDEO.md

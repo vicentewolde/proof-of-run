@@ -4,9 +4,29 @@
 
 /** Register /sw.js (web/public/sw.js) once the page has loaded. Skipped in `vite dev`, where files are not hashed. */
 export function registerSW() {
+  reloadOnStaleChunk();
   if (!("serviceWorker" in navigator) || import.meta.env?.DEV) return;
   const go = () => navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(() => { /* http or private mode: the site still works */ });
   if (document.readyState === "complete") go(); else addEventListener("load", go, { once: true });
+}
+
+/**
+ * A page opened before a deploy (the iPhone keeps the home-screen app suspended for days) still asks for the old build's
+ * lazy files: the wallet, the map, the Stellar SDK. When one of them fails to load, reload once to get the new build,
+ * at most once a minute so a real network failure cannot loop.
+ */
+const STALE = /Importing a module script failed|Failed to fetch dynamically imported module|error loading dynamically imported module|Unable to preload CSS/i;
+function reloadOnStaleChunk() {
+  const once = (e) => {
+    let last = 0;
+    try { last = +sessionStorage.getItem("rop-chunk-reload") || 0; } catch { /* private mode */ }
+    if (Date.now() - last < 60_000) return;
+    try { sessionStorage.setItem("rop-chunk-reload", String(Date.now())); } catch { /* fine */ }
+    e?.preventDefault?.();
+    location.reload();
+  };
+  addEventListener("vite:preloadError", once);
+  addEventListener("unhandledrejection", (e) => { if (STALE.test(String(e.reason?.message ?? e.reason ?? ""))) once(e); });
 }
 
 /** Already running as the installed app (Android/desktop standalone window, or the iOS home-screen app)? */
