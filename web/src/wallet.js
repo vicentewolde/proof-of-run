@@ -195,6 +195,15 @@ async function startWalletConnect() {
     if (i > 150) throw new Error(say("WalletConnect did not start. Check your connection and try again.", "WalletConnect no arrancó. Revisa tu conexión y vuelve a intentar."));
     await new Promise((r) => setTimeout(r, 100));
   }
+  // WalletConnect's relay only accepts the sites listed in the project's Reown dashboard. On any other address it
+  // closes the socket ("origin not allowed") and the request would wait forever: open the link now and fail clearly.
+  const relayer = module.signClient?.core?.relayer;
+  if (relayer) {
+    await Promise.race([relayer.transportOpen?.().catch(() => {}), new Promise((r) => setTimeout(r, 8000))]);
+    if (!relayer.connected) throw new Error(say(
+      "WalletConnect can't connect from this site right now. Sign in with Face ID or Touch ID instead.",
+      "WalletConnect no puede conectarse desde este sitio por ahora. Ingresa con Face ID o Touch ID."));
+  }
   return { StellarWalletsKit, module, wcSessionPaths };
 }
 /**
