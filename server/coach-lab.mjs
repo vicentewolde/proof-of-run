@@ -35,7 +35,7 @@ import { blocks, cleanCalUrl, maskUrl, parseIcs } from "./calendar.mjs";
 import { safeFetch } from "./safe-fetch.mjs";
 import { weatherAt } from "./weather.mjs";
 import { adherence, planSnapshot, sessionsFor } from "./sessions.mjs";
-import { criticalSpeed, fadeModel, fitnessIndex, personalExponent, trainingBlock, hrMaxFrom, hrVo2max, hrvReadiness, longRunCheck, recovery, marathonEnsemble, pmc, raceTime, riegel, trainingPaces, trimp, vdot } from "./coach-models.mjs";
+import { criticalSpeed, fadeModel, fitnessIndex, personalExponent, trainingBlock, hrMaxFrom, hrVo2max, hrvReadiness, longRunCheck, recovery, expectedRpe, rpeCheck, marathonEnsemble, pmc, raceTime, riegel, trainingPaces, trimp, vdot } from "./coach-models.mjs";
 
 export const BASE = "https://personal.connectapi.garmin.com";
 export const TOKEN_PATH = "/personalapitoken-service/personal-api/personal-api-key/token";
@@ -372,6 +372,14 @@ export function athleteState({ profile, activities, wellness, raceNotes = {}, pl
     // quality sessions (reps found in the FIT file), newest first, and how he felt lately
     workouts: runs.filter((r) => fit[r.id]?.workout && fit[r.id].kind !== "strides").slice(-12).reverse().map((r) => runOut(r, fit[r.id], true)),
     feel: feelSummary(runs.filter((r) => Date.parse(r.date) > t0 - 14 * DAY && r.date <= today).map((r) => fit[r.id]).filter((x) => x && !x.err)),
+    // his effort answers (watch, 1–10) next to what heart rate and training effect say: this week and the last 4
+    effortCheck: (() => {
+      const rows = (days) => runs.filter((r) => Date.parse(r.date) > t0 - days * DAY && r.date <= today && fit[r.id] && !fit[r.id].err && fit[r.id].rpe != null && r.distM >= 1500)
+        .map((r) => ({ date: r.date, km: Math.round(r.distM / 100) / 10, rpe: fit[r.id].rpe, feel: fit[r.id].feel ?? null,
+          expected: expectedRpe({ zones: r.zones, minutes: (r.movingS ?? r.durS) / 60, te: r.te ?? fit[r.id].te ?? null }) }));
+      const week = rpeCheck(rows(7)), month = rpeCheck(rows(28));
+      return month ? { week: week && { ...week, runs: week.runs.slice(0, 7) }, month: { ...month, runs: month.runs.slice(0, 12) } } : null;
+    })(),
     fitCoverage: { read: Object.values(fit).filter((x) => !x.err).length, from: FIT_FROM },
   };
 }
@@ -384,6 +392,14 @@ export function recoveryLine(rec) {
   return (rec?.parts ?? []).map((p) => p.key === "sleep" ? `dormiste ${Math.floor(p.value / 60)} h ${String(p.value % 60).padStart(2, "0")}`
     : p.key === "hrv" ? `VFC ${p.value} ms (normal ${p.base})` : p.key === "rhr" ? `FC reposo ${p.value}${Math.abs(p.delta) >= 2 ? ` (${sign(Math.round(p.delta))})` : ""}`
     : p.key === "bb" ? `Body Battery ${p.value}` : p.key === "stress" ? `estrés ayer ${p.value}${p.value - p.base >= 8 ? " (alto)" : ""}` : "").filter(Boolean).join(" · ");
+}
+/** Monday's line: his effort answers of the last 7 days next to the watch's. */
+export function effortLine(ec) {
+  const c = (x) => String(x).replace(".", ",");
+  const head = `🎯 Tu esfuerzo (7 días): anotaste ${c(ec.rpe)}/10 en promedio, el reloj midió ${c(ec.expected)} · ${ec.close} de ${ec.n} calzan`;
+  return ec.verdict === "low" ? `${head}. Te estás quedando corto: en series, umbral o tiradas largas pon 7–8 aunque te hayan salido bien.`
+    : ec.verdict === "high" ? `${head}. Estás anotando más duro que lo que midió el reloj: si fue suave, pon 2–3 aunque te haya costado (eso va en "cómo te sentiste").`
+    : `${head}. Bien calibrado.`;
 }
 const ES_HRV = { green: "verde", amber: "ámbar", red: "roja", unknown: "sin datos" };
 const mmss = (x) => `${Math.floor(x / 60)}:${String(Math.round(x % 60)).padStart(2, "0")}`;
@@ -406,6 +422,8 @@ export function morningText(o, s) {
   else lines.push(`VFC ${ES_HRV[r?.hrv?.status ?? "unknown"]} · FC reposo ${r?.rhr ?? "–"}${r?.rhrUp ? " (alta)" : ""}`);
   lines.push(`Frescura ${s?.load?.tsb ?? "–"}${rec?.missing?.includes("sleep") ? " · duerme con el reloj para medir sueño y VFC" : ""}`);
   if (v.tomorrow) lines.push(`Mañana: ${ES_TYPE[v.tomorrow.type] ?? v.tomorrow.type}${v.tomorrow.km ? ` ${v.tomorrow.km} km` : ""}`);
+  const ec = s?.effortCheck?.week;
+  if (ec && new Date(`${d.date}T00:00:00Z`).getUTCDay() === 1) lines.push(effortLine(ec));
   lines.push(`Semana: ${v.week.doneKm} de ${v.week.plannedKm} km · faltan ${v.weeksToRace} semanas para ${htmlEsc(pl.race?.name)}`);
   return lines.join("\n");
 }

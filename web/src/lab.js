@@ -51,6 +51,15 @@ const ES = {
   "Today": "Hoy", "Plan": "Plan", "Progress": "Progreso", "Coach": "Coach", "Settings": "Ajustes",
   "{w} weeks to {r}": "{w} semanas para {r}", "{w} weeks": "{w} semanas", "wk": "sem",
   "Latest change": "Último ajuste", "Your paces": "Tus ritmos",
+  "Your effort vs the watch": "Tu esfuerzo vs el reloj", "last 4 weeks": "últimas 4 semanas",
+  "You rated {r}/10 on average; heart rate and training effect say {e}. {c} of {n} runs match (±1.5).": "Anotaste {r}/10 en promedio; el pulso y el efecto de entrenamiento dicen {e}. {c} de {n} corridas calzan (±1,5).",
+  "You rate runs easier than they were. In intervals, threshold or long runs put 7–8 even when they went well.": "Anotas las corridas más suaves de lo que fueron. En series, umbral o tiradas largas pon 7–8 aunque te hayan salido bien.",
+  "You rate runs harder than the watch measured. If it was easy, put 2–3 even if it cost you: that goes in “how did you feel”.": "Anotas más duro de lo que midió el reloj. Si fue suave, pon 2–3 aunque te haya costado: eso va en «cómo te sentiste».",
+  "Well calibrated.": "Bien calibrado.", "you": "tú", "watch": "reloj",
+  "How to answer on the watch": "Cómo responder en el reloj",
+  "Effort (1–10): how hard the session was, in absolute terms. 1–2 very easy, 3–4 easy, 5–6 moderate, 7–8 hard (threshold, intervals, long run), 9–10 all-out.": "Esfuerzo (1–10): qué tan duro fue, en absoluto. 1–2 muy suave, 3–4 suave, 5–6 moderado, 7–8 duro (umbral, series, tirada larga), 9–10 a fondo.",
+  "How you felt: how your body responded compared with what you expected for that session. A hard session can feel strong; an easy run that feels weak is an early sign of fatigue.": "Cómo te sentiste: cómo respondió tu cuerpo comparado con lo que esperabas para ese entrenamiento. Una sesión dura puede sentirse fuerte; un trote suave que se siente débil es una señal temprana de fatiga.",
+  "very weak": "muy débil", "weak": "débil", "normal": "normal", "strong": "fuerte", "very strong": "muy fuerte",
   "If you raced today": "Si corrieras hoy", "How it is calculated": "Cómo se calcula",
   "following the plan, with today's fitness": "cumpliendo el plan, con tu nivel de hoy",
   "if you get back to your level of {d}": "si recuperas tu nivel de {d}",
@@ -635,6 +644,24 @@ function pacesCard(s, pl) {
 }
 
 /** Progress: the prediction first, then how it was built (each in a fold). */
+/** His effort answers (watch, 1–10) next to what heart rate and training effect say, last 4 weeks. */
+function effortCard(s) {
+  const m = s.effortCheck?.month;
+  if (!m) return "";
+  const verdict = m.verdict === "low" ? t("You rate runs easier than they were. In intervals, threshold or long runs put 7–8 even when they went well.")
+    : m.verdict === "high" ? t("You rate runs harder than the watch measured. If it was easy, put 2–3 even if it cost you: that goes in “how did you feel”.") : t("Well calibrated.");
+  const row = (r) => `<li class="lab-eff"><span>${esc(new Date(`${r.date}T12:00:00`).toLocaleDateString(undefined, { day: "numeric", month: "short" }))} · ${esc(r.km)} km${r.feel ? ` · ${esc(t(r.feel.replace("_", " ")))}` : ""}</span>
+    <span class="lab-eff-bar" role="img" aria-label="${t("you")} ${esc(r.rpe)}, ${t("watch")} ${esc(r.expected)}"><i class="me" style="width:${r.rpe * 10}%"></i><i class="w" style="width:${r.expected * 10}%"></i></span>
+    <b class="${Math.abs(r.gap) <= 1.5 ? "ok" : "off"}">${esc(r.rpe)} · ${esc(r.expected)}</b></li>`;
+  return `<div class="lab-card"><span class="label">${t("Your effort vs the watch")} · ${t("last 4 weeks")}</span>
+    <p>${t("You rated {r}/10 on average; heart rate and training effect say {e}. {c} of {n} runs match (±1.5).", { r: m.rpe, e: m.expected, c: m.close, n: m.n })}</p>
+    <p class="hint">${verdict}</p>
+    <ul class="lab-effs"><li class="lab-eff lab-eff-h"><span></span><span><i class="me"></i> ${t("you")} <i class="w"></i> ${t("watch")}</span><b></b></li>${m.runs.slice(0, 8).map(row).join("")}</ul>
+    <details class="lab-fold"><summary>${t("How to answer on the watch")}</summary>
+      <p class="hint">${t("Effort (1–10): how hard the session was, in absolute terms. 1–2 very easy, 3–4 easy, 5–6 moderate, 7–8 hard (threshold, intervals, long run), 9–10 all-out.")}</p>
+      <p class="hint">${t("How you felt: how your body responded compared with what you expected for that session. A hard session can feel strong; an easy run that feels weak is an early sign of fatigue.")}</p></details>
+  </div>`;
+}
 function progressView(s) {
   const maxKm = Math.max(1, ...s.volume.weeklyKm);
   const fold = (title, body) => (body ? `<details class="lab-fold"><summary>${title}</summary>${body}</details>` : "");
@@ -645,7 +672,7 @@ function progressView(s) {
     <small><b>${esc(s.volume.meanWeeklyKm)}</b> ${t("km/week on average")} · ${t("Next long run: at most {k} km", { k: s.guards.nextLongRunMaxKm })}</small></div>`;
   const runs = `<div class="lab-card"><ul class="lab-runs lab-runs2">${s.recent.map(runRow).join("")}</ul>
     ${s.feel?.runs ? `<small>${t("Last 14 days: effort {r}/10 on average · {w} runs felt weak · from the questions your Forerunner asks after each run.", { r: s.feel.rpeMean ?? "–", w: s.feel.weak })}</small>` : ""}</div>`;
-  return `${raceDayCard(s)}${predictor(s)}
+  return `${raceDayCard(s)}${predictor(s)}${effortCard(s)}
     ${fold(t("Your marathons and how you prepared them"), marathonCard(s))}
     ${fold(t("Quality sessions"), workoutsCard(s))}
     ${fold(t("Recent runs"), runs)}

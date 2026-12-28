@@ -94,3 +94,17 @@ test("recovery: today's signals against his own 30-day normal", async () => {
   for (let i = 10; i <= 40; i++) { const d = new Date(Date.UTC(2026, 11, 27 - i)).toISOString().slice(0, 10); (w[d] ??= {}).hrv = 60; }
   assert.ok(!recovery(w, "2026-12-27").parts.some((p) => p.key === "hrv"));
 });
+
+test("expected effort from the watch, and his answers next to it", async () => {
+  const { expectedRpe, rpeCheck } = await import("./coach-models.mjs");
+  const easy = expectedRpe({ zones: [60, 2400, 300, 0, 0], minutes: 46, te: 2.4 });
+  const hard = expectedRpe({ zones: [0, 0, 120, 2220, 1080], minutes: 57, te: 4.7 });
+  assert.ok(easy >= 3 && easy <= 4.5, `easy ${easy}`);
+  assert.ok(hard >= 7.5 && hard <= 9, `hard ${hard}`);
+  assert.equal(expectedRpe({}), null);
+  const c = rpeCheck([{ date: "2026-12-27", rpe: 4, expected: hard }, { date: "2026-12-26", rpe: 3, expected: easy }]);
+  assert.equal(c.n, 2);
+  assert.equal(c.runs[0].date, "2026-12-27");
+  assert.ok(c.gap < 0);
+  assert.equal(rpeCheck([]), null);
+});

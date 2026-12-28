@@ -312,3 +312,34 @@ export function recovery(wellness, today) {
   const wsum = parts.reduce((a, p) => a + p.w, 0), score = Math.round(parts.reduce((a, p) => a + p.score * p.w, 0) / wsum);
   return { status: score >= 70 ? "green" : score >= 50 ? "amber" : "red", score, parts, missing };
 }
+
+/**
+ * How hard a run was by the watch, on his 1–10 effort scale: the heart-rate zones (time-weighted, Z1 2 … Z5 9, with a
+ * floor for long stretches in Z4/Z5, as reps feel harder than their average) blended with Garmin's aerobic training
+ * effect (TE 0–5, already personal), +0.5 past 70 min and +1 past 100 min. zones: seconds in Z1…Z5. null without data.
+ */
+export function expectedRpe({ zones, minutes = 0, te = null } = {}) {
+  const z = Array.isArray(zones) ? zones.map((s) => Number(s) || 0) : [], tot = z.reduce((a, b) => a + b, 0);
+  const parts = [];
+  if (tot >= 300) {
+    const avg = [2, 3, 5, 7, 9].reduce((a, w, i) => a + w * (z[i] ?? 0), 0) / tot;
+    const floor = z[4] >= 600 ? 8 : z[4] >= 300 || z[3] >= 1200 ? 7 : z[3] >= 600 ? 6 : 0;
+    parts.push(Math.max(avg, floor) + (minutes > 100 ? 1 : minutes > 70 ? 0.5 : 0));
+  }
+  if (te != null && Number.isFinite(te)) parts.push(1 + 1.6 * (Math.max(0.5, te) - 0.5));
+  if (!parts.length) return null;
+  return Math.round(Math.min(10, Math.max(1, parts.reduce((a, b) => a + b, 0) / parts.length)) * 10) / 10;
+}
+
+/**
+ * His effort answers next to the watch's: rows [{ date, km, rpe, expected, feel }] → { n, gap (mean rpe − expected), rpe, expected (means),
+ * close (|gap| ≤ 1.5), verdict low|high|ok, runs (newest first, with gap) }, or null without rows.
+ */
+export function rpeCheck(rows) {
+  const xs = (rows ?? []).filter((r) => r.rpe != null && r.expected != null).map((r) => ({ ...r, gap: Math.round((r.rpe - r.expected) * 10) / 10 }));
+  if (!xs.length) return null;
+  const gap = Math.round((xs.reduce((a, r) => a + r.gap, 0) / xs.length) * 10) / 10;
+  const mean = (k) => Math.round((xs.reduce((a, r) => a + r[k], 0) / xs.length) * 10) / 10;
+  return { n: xs.length, gap, rpe: mean("rpe"), expected: mean("expected"), close: xs.filter((r) => Math.abs(r.gap) <= 1.5).length,
+    verdict: gap <= -1.5 ? "low" : gap >= 1.5 ? "high" : "ok", runs: xs.sort((a, b) => b.date.localeCompare(a.date)) };
+}
