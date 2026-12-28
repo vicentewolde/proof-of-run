@@ -186,3 +186,21 @@ test("someone backs the runner (YES bets only, not the runner's own)", () => {
   assert.match(l.find((f) => f.key === "bet:CBETY").text, /GBBB…BBBB apostó 3 USDC a que cumples #7\./);
   assert.match(facts(A, st, prev, NOW, "en", URL_).find((f) => f.key === "bet:CBETY").text, /bet 3 USDC that you make it on #7/);
 });
+
+test("a tap on the check before a run: the row gets its tick, the last tap clears the buttons and answers", async () => {
+  const calls = [];
+  const tg = async (method, params) => { calls.push([method, params]); return true; };
+  const bot = createBot({ tg, file: null, url: URL_, data: {}, log: () => {}, now: () => NOW });
+  bot.store.chats["777"] = { addresses: [A], lang: "es" };
+  const answers = [{ done: false, label: "🦵 pesadas", buttons: [[{ text: "✅ Pesadas", callback_data: "x" }]] }, { done: true, label: "🩹 sin dolor", text: "🟡 Ojo: piernas pesadas." }];
+  bot.hooks.onCheck = async (a, date, key, v) => { assert.equal(a, A); assert.equal(date, "2026-12-28"); return answers.shift(); };
+  const tap = (data) => bot.handleUpdate({ update_id: 2, callback_query: { id: "q", data, message: { message_id: 9, chat: { id: 777 } } } });
+  await tap("chk|2026-12-28|legs|3");
+  assert.deepEqual(calls.map((c) => c[0]), ["answerCallbackQuery", "editMessageReplyMarkup"]);
+  assert.equal(calls[1][1].reply_markup.inline_keyboard[0][0].text, "✅ Pesadas");
+  calls.length = 0;
+  await tap("chk|2026-12-28|pain|1");
+  assert.deepEqual(calls.map((c) => c[0]), ["answerCallbackQuery", "editMessageReplyMarkup", "sendMessage"]);
+  assert.deepEqual(calls[1][1].reply_markup.inline_keyboard, []);
+  assert.match(calls[2][1].text, /piernas pesadas/);
+});

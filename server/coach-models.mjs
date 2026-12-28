@@ -343,3 +343,40 @@ export function rpeCheck(rows) {
   return { n: xs.length, gap, rpe: mean("rpe"), expected: mean("expected"), close: xs.filter((r) => Math.abs(r.gap) <= 1.5).length,
     verdict: gap <= -1.5 ? "low" : gap >= 1.5 ? "high" : "ok", runs: xs.sort((a, b) => b.date.localeCompare(a.date)) };
 }
+
+// ---------- the rest of what he does on the watch: gym, bike, swim, walks ----------
+/** Garmin's activity type → our kind, or null for runs (those are counted apart). */
+export function otherKind(typeKey) {
+  const t = String(typeKey ?? "").toLowerCase();
+  if (!t || /running/.test(t)) return null;
+  if (/strength|hiit|crossfit|weight|bouldering|climb/.test(t)) return "strength";
+  if (/cycl|bik|spin/.test(t)) return "bike";
+  if (/swim/.test(t)) return "swim";
+  if (/hik|mountaineer/.test(t)) return "hike";
+  if (/walk/.test(t)) return "walk";
+  if (/yoga|pilates|breath|mobility|stretch/.test(t)) return "mobility";
+  return "other";
+}
+// load per minute when there is no heart rate, and the floor for the gym (heart rate misses most of what lifting does to the legs)
+const OTHER_PER_MIN = { strength: 0.4, bike: 0.8, swim: 0.8, hike: 0.3, walk: 0.15, mobility: 0.1, other: 0.4 };
+/** Training load of a non-running session, on the same scale as the runs' (Banister TRIMP, else minutes × a factor). */
+export function otherLoad({ kind, durS, avgHr }, hrRest, hrMax, sex = "m") {
+  const min = (durS ?? 0) / 60;
+  if (!(min > 0)) return 0;
+  const hr = trimp(min, avgHr, hrRest, hrMax, sex);
+  const per = OTHER_PER_MIN[kind] ?? 0.4;
+  return kind === "strength" ? Math.max(hr ?? 0, min * per) : hr ?? min * per;
+}
+
+// ---------- the 10-second check before a run: legs, mood, pain (and sleep, when the watch did not measure it) ----------
+// each answer 1 (good) … 3 (bad); pain: 1 none, 2 a niggle, 3 it hurts
+/** → { level: go | trim | easy | stop, why: [keys] } once legs, mood and pain are in; null before. */
+export function checkVerdict(c) {
+  if (!c || ![c.legs, c.mood, c.pain].every((x) => x >= 1 && x <= 3)) return null;
+  const bad = ["legs", "mood", "sleep"].filter((k) => c[k] === 3);
+  if (c.pain === 3) return { level: "stop", why: ["pain"] };
+  if (c.pain === 2) return { level: "easy", why: ["pain", ...bad] };
+  if (c.legs === 3 && bad.length >= 2) return { level: "easy", why: bad };
+  if (bad.length) return { level: "trim", why: bad };
+  return { level: "go", why: [] };
+}

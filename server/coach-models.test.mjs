@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { vdot, raceTime, trainingPaces, riegel, tandaPace, marathonEnsemble, criticalSpeed, trimp, srpe, pmc, decoupling, longRunCheck, hrvReadiness } from "./coach-models.mjs";
+import { vdot, raceTime, trainingPaces, riegel, tandaPace, marathonEnsemble, criticalSpeed, trimp, srpe, pmc, decoupling, longRunCheck, hrvReadiness, otherKind, otherLoad, checkVerdict } from "./coach-models.mjs";
 
 const near = (a, b, tol, msg) => assert.ok(Math.abs(a - b) <= tol, `${msg ?? ""} ${a} vs ${b} (±${tol})`);
 
@@ -107,4 +107,25 @@ test("expected effort from the watch, and his answers next to it", async () => {
   assert.equal(c.runs[0].date, "2026-12-27");
   assert.ok(c.gap < 0);
   assert.equal(rpeCheck([]), null);
+});
+
+test("the rest of the watch: kinds, and a load on the runs' scale (the gym has a floor)", () => {
+  assert.deepEqual(["running", "trail_running", "strength_training", "road_biking", "lap_swimming", "hiking", "walking", "yoga", "tennis"].map(otherKind),
+    [null, null, "strength", "bike", "swim", "hike", "walk", "mobility", "other"]);
+  const gym = otherLoad({ kind: "strength", durS: 3300, avgHr: 84 }, 50, 190);
+  assert.equal(Math.round(gym), 22, "55 min × 0.4: heart rate alone would say ~13");
+  const easyRun = trimp(60, 140, 50, 190);
+  assert.ok(gym < easyRun / 2, `${gym} vs ${easyRun}`);
+  const bike = otherLoad({ kind: "bike", durS: 3600, avgHr: 135 }, 50, 190);
+  assert.ok(Math.abs(bike - trimp(60, 135, 50, 190)) < 1e-9);
+  assert.equal(otherLoad({ kind: "walk", durS: 2400 }, null, null), 6);
+});
+
+test("the 10-second check: pain stops, a niggle or a bad day goes easy, one bad answer trims", () => {
+  assert.equal(checkVerdict({ legs: 1, mood: 1 }), null);
+  assert.deepEqual(checkVerdict({ legs: 1, mood: 2, pain: 1 }), { level: "go", why: [] });
+  assert.deepEqual(checkVerdict({ legs: 3, mood: 2, pain: 1 }), { level: "trim", why: ["legs"] });
+  assert.deepEqual(checkVerdict({ legs: 3, mood: 1, pain: 1, sleep: 3 }), { level: "easy", why: ["legs", "sleep"] });
+  assert.deepEqual(checkVerdict({ legs: 1, mood: 1, pain: 2 }), { level: "easy", why: ["pain"] });
+  assert.deepEqual(checkVerdict({ legs: 1, mood: 1, pain: 3 }), { level: "stop", why: ["pain"] });
 });

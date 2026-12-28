@@ -410,9 +410,11 @@ export function createBot({ tg, file = null, url, botName = "RunOrPayChileBot", 
     for (const [chatId] of chatsOf(address)) ok = (await send(chatId, text, buttons ? { reply_markup: { inline_keyboard: buttons } } : {})) || ok;
     return ok;
   }
-  /** A tap on an inline button: "feel|YYYY-MM-DD|1..5" from the lab's question after a session. */
+  /** A tap on an inline button: "feel|YYYY-MM-DD|1..5" from the lab's question after a session, "chk|YYYY-MM-DD|key|1..3" from the check before a run. */
   async function callback(q) {
     const chatId = String(q.message?.chat?.id ?? ""), chat = store.chats[chatId];
+    const k = /^chk\|(\d{4}-\d{2}-\d{2})\|(legs|mood|pain|sleep)\|([1-3])$/.exec(q.data ?? "");
+    if (k) return checkTap(q, chatId, chat, k);
     const m = /^feel\|(\d{4}-\d{2}-\d{2})\|([1-5])$/.exec(q.data ?? "");
     let label = null;
     if (m && chat && hooks.onFeel) for (const a of chat.addresses ?? []) {
@@ -423,6 +425,16 @@ export function createBot({ tg, file = null, url, botName = "RunOrPayChileBot", 
       await tg("editMessageReplyMarkup", { chat_id: q.message.chat.id, message_id: q.message.message_id, reply_markup: { inline_keyboard: [] } }).catch(() => {});
       await send(chatId, `Anotado: <b>${label}</b>. El coach lo toma en cuenta para tus próximas sesiones.`);
     }
+  }
+  async function checkTap(q, chatId, chat, [, date, key, v]) {
+    let out = null, err = null;
+    if (chat && hooks.onCheck) for (const a of chat.addresses ?? []) {
+      try { out = (await hooks.onCheck(a, date, key, Number(v))) ?? out; } catch (e) { err = e.message; log("telegram: check", e.message); }
+    }
+    await tg("answerCallbackQuery", { callback_query_id: q.id, text: out ? out.label : err && /another day/.test(err) ? "Ese chequeo ya pasó" : "No pude anotarlo" }).catch(() => {});
+    if (!out || !q.message) return;
+    await tg("editMessageReplyMarkup", { chat_id: q.message.chat.id, message_id: q.message.message_id, reply_markup: { inline_keyboard: out.done ? [] : out.buttons } }).catch(() => {});
+    if (out.done && out.text) await send(chatId, out.text);
   }
   return { store, link, status, unlink, handleUpdate, tick, setup, poll, stop, send, sendTo, hooks };
 }

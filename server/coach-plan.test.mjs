@@ -73,3 +73,20 @@ test("away days: rest, a smaller week, no hard session next to a moved long run,
   assert.equal(plain.weeks[1].days.filter((d) => d.gym).length, 2);
   assert.ok(p.weeks[1].longKm >= plain.weeks[1].longKm - 0.01, "the trip does not set the next long run back");
 });
+
+test("the check before a run: pain → rest, heavy legs and a bad night → easy, one bad answer → fewer reps", () => {
+  const prefs = cleanPrefs({}, 6), tue = "2026-12-22";
+  const run = (check) => adaptPlan({ prev: null, state: state({ readiness: { hrv: { status: "green" }, rhrUp: false, check } }), profile, prefs, activities: acts, today: tue }).plan;
+  const day = (p) => all(p).find((d) => d.date === tue);
+  const base = day(run(null));
+  assert.equal(base.type, "threshold");
+  const stop = run({ date: tue, verdict: { level: "stop", why: ["pain"] } });
+  assert.equal(day(stop).type, "rest"); assert.equal(day(stop).adapted, "check-pain"); assert.equal(day(stop).gym, undefined);
+  assert.ok(stop.updated.reasons.some((r) => r.code === "check-pain"));
+  const easy = day(run({ date: tue, verdict: { level: "easy", why: ["legs", "sleep"] } }));
+  assert.equal(easy.type, "easy"); assert.equal(easy.adapted, "check-easy"); assert.ok(easy.km < base.km);
+  const trim = day(run({ date: tue, verdict: { level: "trim", why: ["legs"] } }));
+  const reps = (d) => d.steps.find((s) => s.kind === "reps").n;
+  assert.equal(trim.type, "threshold"); assert.equal(trim.adapted, "check-trim"); assert.ok(reps(trim) < reps(base));
+  assert.equal(day(run({ date: tue, verdict: { level: "go", why: [] } })).adapted, undefined);
+});

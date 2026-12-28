@@ -50,3 +50,30 @@ test("how it felt: asked once after a session, saved from a tap, then shown with
   const s = (await r["POST /api/lab/sessions"]({ token: "t", address: G, days: 3 })).sessions.find((x) => x.date === "2026-12-27");
   assert.equal(s.feel, 4);
 });
+
+test("the check before a run: asked once on a run day, each tap ticks its row, the last one answers", async () => {
+  const now = Date.parse("2026-12-28T11:00:00Z"); // 8:00 in Chile, Monday
+  const dir = mkdtempSync(join(tmpdir(), "lab-")), lab = join(dir, "lab");
+  mkdirSync(lab, { recursive: true });
+  writeFileSync(join(lab, "wellness.json"), "{}");
+  writeFileSync(join(lab, "activities.json"), "[]");
+  writeFileSync(join(lab, "others.json"), JSON.stringify([{ id: "g1", date: "2026-12-28", start: "2026-12-28T07:00:00", kind: "strength", durS: 2400 }]));
+  writeFileSync(join(lab, "plan.json"), JSON.stringify({ paces: { easy: [282, 325], threshold: 245 }, weeks: [{ start: "2026-12-28", days: [
+    { date: "2026-12-28", type: "threshold", title: "Threshold", km: 10, steps: [{ kind: "reps", n: 3, distM: 1600, pace: "threshold", restS: 60 }], gym: { min: 30, kind: "A" } }] }] }));
+  const r = labRoutes({ dataDir: dir, Bad: class extends Error {}, owners: { check: () => true }, owner: () => G, key: () => null, now: () => now });
+  const L = r.athletes().find((x) => x.address === G).lab;
+  assert.equal(L.plan().view.today.gym.done, true, "the watch has a gym session today");
+  const ask = L.checkAsk();
+  assert.equal(ask.date, "2026-12-28");
+  assert.equal(ask.buttons.length, 4, "legs, mood, pain, and sleep: no sleep from the watch");
+  assert.equal(ask.buttons[2][2].callback_data, "chk|2026-12-28|pain|3");
+  L.markAsked("check", ask.date);
+  assert.equal(L.checkAsk(), null, "once a day");
+  assert.throws(() => L.setCheck("2026-12-27", "legs", 1), /another day/);
+  let out = L.setCheck("2026-12-28", "legs", 3);
+  assert.equal(out.done, false); assert.match(out.buttons[0][2].text, /^✅ Pesadas/);
+  L.setCheck("2026-12-28", "mood", 1); L.setCheck("2026-12-28", "sleep", 1);
+  out = L.setCheck("2026-12-28", "pain", 2);
+  assert.equal(out.done, true); assert.equal(out.verdict.level, "easy");
+  assert.match(out.text, /Hoy suave .*molestia/);
+});

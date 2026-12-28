@@ -269,7 +269,7 @@ function todayCard(h) {
     <div class="lr-top"><span class="hc-kicker">${t("Today's session")}</span>${done ? `<span class="tag ok">✓ ${t("Done")} · ${num(d.doneKm)} km</span>` : ""}</div>
     <div class="td-title">${esc(title)}</div>
     ${paceTxt || detail ? `<p class="td-sub">${esc([detail, paceTxt].filter(Boolean).join(" · "))}</p>` : ""}
-    ${d.gym ? `<p class="td-gym">${esc(t("+ gym {m} min", { m: d.gym.min }))}</p>` : ""}
+    ${d.gym ? `<p class="td-gym">${esc(t("+ gym {m} min", { m: d.gym.min }))}${d.gym.done ? " ✓" : ""}</p>` : ""}
     ${d.away ? `<p class="hint">${t("away")}: ${esc(d.away)}</p>` : ""}
     ${wk ? `<div class="td-week"><span class="field-l">${t("This week")}</span><span class="td-bar"><i style="width:${pct.toFixed(0)}%"></i></span><b>${num(wk.doneKm)} / ${num(wk.plannedKm)} km</b></div>` : ""}
     ${tm ? `<p class="hint">${t("Tomorrow")}: ${esc(tm.type === "rest" ? t("Rest") : `${t(tm.title ?? tm.type)} ${num(tm.km)} km`)}${tm.gym ? ` ${esc(t("+ gym {m} min", { m: tm.gym.min }))}` : ""}</p>` : ""}

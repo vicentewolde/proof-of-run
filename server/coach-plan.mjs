@@ -327,6 +327,20 @@ export function adaptPlan({ prev, state, profile, prefs, activities, today }) {
     if (hardSoon.some((d) => d.adapted)) why.push({ code, ...(code === "recovery-amber" ? { score: r.recovery.score } : {}) });
   }
 
+  // his 10-second check before today's run (Telegram): pain → no run; heavy legs and more → easy; one bad answer → fewer reps
+  const v = r.check?.verdict, td = plan.weeks.flatMap((w) => w.days).find((d) => d.date === today);
+  if (v && v.level !== "go" && td && td.type !== "rest" && td.type !== "race" && !(td.doneKm > 0)) {
+    const hard = ["threshold", "intervals", "marathon"].includes(td.type);
+    if (v.level === "stop") { Object.assign(td, session("rest", 0, plan.paces), { date: td.date, adapted: "check-pain" }); delete td.pace; delete td.gym; }
+    else if (v.level === "easy" && hard) Object.assign(td, session("easy", r05(td.km * 0.8), plan.paces), { date: td.date, adapted: "check-easy" });
+    else if (v.level === "easy" && td.type === "long") Object.assign(td, session("long", r05(td.km * 0.8), plan.paces), { date: td.date, adapted: "check-easy" });
+    else if (hard) {
+      const rep = td.steps?.find((s) => s.kind === "reps");
+      if (rep && rep.n > 2) { const cut = Math.ceil(rep.n / 3); rep.n -= cut; td.km = r1(td.km - (cut * rep.distM) / 1000); td.adapted = "check-trim"; }
+    }
+    if (td.adapted?.startsWith("check-")) why.push({ code: td.adapted, why: v.why });
+  }
+
   // what changed in the next 14 days vs the stored plan
   const changes = [];
   if (prev?.weeks) {

@@ -352,10 +352,16 @@ const labMorning = async () => {
         await L.auto().catch((e) => console.error("lab morning sync", e.message));
         const text = L.morning();
         if (text) await tgBot.sendTo(address, text).catch((e) => console.error("lab morning send", e.message));
+        last.day = day;
       } else if (last.day === day) {
         const alert = L.recoveryAlert(last.rec);
         if (alert) await tgBot.sendTo(address, alert).catch((e) => console.error("lab recovery alert", e.message));
       }
+    }
+    // the 10-second check before the run, right after the morning message (once, on a day with a run to do)
+    if (last.day === day && hm <= "20:00") {
+      const chk = L.checkAsk();
+      if (chk) { L.markAsked("check", chk.date); await tgBot.sendTo(address, chk.text, chk.buttons).catch((e) => console.error("lab check ask", e.message)); }
     }
     if (hm >= "07:00" && hm <= "22:30") {
       const ask = L.feelAsk();
@@ -381,6 +387,8 @@ Object.assign(api, tix.api);
 const tgBot = startTelegram({ api, db, view, env, dataDir: DATA, publicUrl: PUBLIC_URL, need, isG, noJudge: NO_JUDGE });
 // "how did it feel?" buttons after a session (labMorning above) land in that runner's lab
 if (tgBot?.hooks) tgBot.hooks.onFeel = (address, date, n) => lab.athletes().find((x) => x.address === address)?.lab.setFeel(date, n) ?? null;
+// …and so does the check before a run (legs, mood, pain): the plan reads it and answers what to do today
+if (tgBot?.hooks) tgBot.hooks.onCheck = (address, date, key, v) => lab.athletes().find((x) => x.address === address)?.lab.setCheck(date, key, v) ?? null;
 // AI agents (AgentPey, MCP clients): manifest at /.well-known/run-or-pay.json and /api/agent, MCP at /api/mcp;
 // read-only tools plus prepare_sponsor, which returns an unsigned transaction (server/agent.mjs)
 const agent = agentRoutes({ api, publicUrl: PUBLIC_URL, registry: REGISTRY, registries: REGISTRIES, usdcIssuer: USDC.getIssuer(), judge: () => judgeKey().publicKey(), stamps: stampsContract, Bad, explain });

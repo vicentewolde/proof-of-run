@@ -171,7 +171,12 @@ const ES = {
   "Your answer": "Tu respuesta", "Next": "Siguiente", "Back": "Atrás", "Skip": "Saltar", "Finish and adapt the plan": "Terminar y adaptar el plan",
   "Reading your answers and adapting the plan…": "Leyendo tus respuestas y adaptando el plan…",
   "What your coach understood": "Lo que entendió tu coach", "What the coach knows about you": "Lo que el coach sabe de ti", "Close": "Cerrar",
-  "Changed": "Cambió", "gym": "gim", "Nothing in the preferences changed.": "No cambió ninguna preferencia.",
+  "Changed": "Cambió", "gym": "gim", "gym sessions": "gimnasio", "bike": "bici", "swim": "natación", "hike": "trekking", "walks": "caminatas", "mobility": "movilidad", "other sports": "otros deportes",
+  "Also counted, last 4 weeks": "También cuenta en la carga, últimas 4 semanas",
+  "Adjusted: pain in your check, rest today": "Ajustado: dolor en tu chequeo, hoy descanso", "Adjusted: your check, so easy today": "Ajustado: por tu chequeo, hoy suave", "Adjusted: your check, fewer reps": "Ajustado: por tu chequeo, menos repeticiones",
+  "You reported pain in today's check: today became rest.": "Anotaste dolor en el chequeo de hoy: el día quedó como descanso.",
+  "Today's check (legs, mood, sleep): today became easy.": "Tu chequeo de hoy (piernas, ánimo, sueño): hoy pasó a suave.",
+  "Today's check: a third fewer reps.": "Tu chequeo de hoy: un tercio menos de repeticiones.", "Nothing in the preferences changed.": "No cambió ninguna preferencia.",
 };
 const DOW = lang === "es" ? ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"] : ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const t = (k, v = {}) => { let s = lang === "es" ? ES[k] ?? k : k; for (const [a, b] of Object.entries(v)) s = s.split(`{${a}}`).join(String(b)); return s; };
@@ -459,7 +464,7 @@ function steps(pl, d) {
     return "";
   }).filter(Boolean);
 }
-const ADAPT = { "hrv-red": "Adjusted: HRV low, so easy today", "rhr-up": "Adjusted: resting HR up, so easy today", fatigue: "Adjusted: accumulated fatigue, so easy", "hrv-amber": "Adjusted: HRV slightly low, fewer reps", "recovery-red": "Adjusted: low recovery, so easy today", "recovery-amber": "Adjusted: recovery so-so, fewer reps" };
+const ADAPT = { "hrv-red": "Adjusted: HRV low, so easy today", "rhr-up": "Adjusted: resting HR up, so easy today", fatigue: "Adjusted: accumulated fatigue, so easy", "hrv-amber": "Adjusted: HRV slightly low, fewer reps", "recovery-red": "Adjusted: low recovery, so easy today", "recovery-amber": "Adjusted: recovery so-so, fewer reps", "check-pain": "Adjusted: pain in your check, rest today", "check-easy": "Adjusted: your check, so easy today", "check-trim": "Adjusted: your check, fewer reps" };
 function reasonText(r) {
   if (r.code === "short-week") return t("Last week you ran {r} of {p} km planned: the plan holds the volume instead of piling up.", { r: r.ran, p: r.planned });
   if (r.code === "fitness") return t("Your fitness moved from VDOT {a} to {b}: paces updated.", { a: r.from, b: r.to });
@@ -470,8 +475,12 @@ function reasonText(r) {
   if (r.code === "hrv-amber") return t("HRV slightly low: a third fewer reps.");
   if (r.code === "recovery-red") return t("Recovery {s}/100 (sleep, resting HR, Body Battery, stress): hard sessions of the next 2 days became easy.", { s: r.score });
   if (r.code === "recovery-amber") return t("Recovery {s}/100: a third fewer reps.", { s: r.score });
+  if (r.code === "check-pain") return t("You reported pain in today's check: today became rest.");
+  if (r.code === "check-easy") return t("Today's check (legs, mood, sleep): today became easy.");
+  if (r.code === "check-trim") return t("Today's check: a third fewer reps.");
   return r.code;
 }
+const SPORT = { strength: "gym sessions", bike: "bike", swim: "swim", hike: "hike", walk: "walks", mobility: "mobility", other: "other sports" };
 const TYPE = { long: "Long run", threshold: "Threshold", intervals: "Intervals", marathon: "Marathon pace", easy: "Easy", rest: "Rest", race: "Race", run: "Run" };
 function sessionCard(pl, d, label) {
   if (!d) return "";
@@ -488,7 +497,7 @@ function sessionCard(pl, d, label) {
 }
 function gymCard(g) {
   const a = g.kind !== "B";
-  return `<details class="lab-what lab-gym"><summary>${esc(t("+ gym {m} min", { m: g.min }))}${g.after ? ` · ${t("after the run")}` : ""} · ${t(a ? "Gym A · legs and core" : "Gym B · single leg and hops")}</summary>
+  return `<details class="lab-what lab-gym"><summary>${esc(t("+ gym {m} min", { m: g.min }))}${g.done ? ` ✓ ${t("done")}` : ""}${g.after ? ` · ${t("after the run")}` : ""} · ${t(a ? "Gym A · legs and core" : "Gym B · single leg and hops")}</summary>
     <p>${t(a ? "Squat or leg press 3×5 heavy · Romanian deadlift 3×6 · Calf raises 3×12 (straight and bent knee) · Plank 3×40 s · Side plank 2×30 s each side" : "Bulgarian split squat 3×6 each leg · Step-ups 3×8 · Single-leg calf raises 3×10 · Pogo hops 3×20 · Dead bug 3×10")}</p>
     <p class="hint">${t("Heavy and few reps, stop 2 reps short of failure. Never sore before a key run: in the taper it gets shorter and in race week it stops.")}</p></details>`;
 }
@@ -500,7 +509,7 @@ function planParts(o) {
   const week = `<div class="lab-card"><span class="label">${t("This week")} · ${t(wk.phase)}</span>
     <b>${esc(wk.doneKm)} <small>${t("of")} ${esc(wk.plannedKm)} ${t("km this week")}</small></b>
     <ul class="lab-week">${wk.days.map((d) => `<li class="${d.date === today ? "is-today" : ""}${d.doneKm > 0 ? " is-done" : ""}${d.adapted ? " is-adapted" : ""}">
-      <span>${esc(dm(d.date))}</span><span>${esc(d.away ? t("away") : t(d.title ?? TYPE[d.type] ?? d.type))}${d.gym ? ` <em class="lab-gymtag">+${t("gym")}</em>` : ""}</span><span>${d.km ? `${esc(d.km)} km` : "–"}</span><span>${d.doneKm > 0 ? `✓ ${esc(d.doneKm)}` : d.past ? "" : ""}</span></li>`).join("")}</ul></div>`;
+      <span>${esc(dm(d.date))}</span><span>${esc(d.away ? t("away") : t(d.title ?? TYPE[d.type] ?? d.type))}${d.gym ? ` <em class="lab-gymtag">+${t("gym")}${d.gym.done ? " ✓" : ""}</em>` : ""}</span><span>${d.km ? `${esc(d.km)} km` : "–"}</span><span>${d.doneKm > 0 ? `✓ ${esc(d.doneKm)}` : d.past ? "" : ""}</span></li>`).join("")}</ul></div>`;
   const max = Math.max(...pl.weeks.map((w) => w.targetKm));
   const season = `<div class="lab-card"><span class="label">${t("Season")} · ${t("peak {k} km/week", { k: pl.peakKm })} · ${esc(pl.weeks.length)} ${t("weeks")}</span>
     <div class="lab-season" role="img" aria-label="${pl.weeks.map((w) => w.targetKm).join(", ")} km">${pl.weeks.map((w) => `<i class="ph-${esc(w.phase)}${w.start === wk.start ? " is-now" : ""}" style="height:${Math.max(4, (w.targetKm / max) * 100)}%" title="${esc(w.start)} · ${esc(w.targetKm)} km · ${esc(t(w.phase))}"></i>`).join("")}</div>
@@ -666,7 +675,8 @@ function progressView(s) {
   const maxKm = Math.max(1, ...s.volume.weeklyKm);
   const fold = (title, body) => (body ? `<details class="lab-fold"><summary>${title}</summary>${body}</details>` : "");
   const load = s.load ? `<div class="lab-card"><span class="label">${t("Fitness")} · ${t("Fatigue")} · ${t("Form")}</span><b>${s.load.ctl} · ${s.load.atl} · ${s.load.tsb > 0 ? "+" : ""}${s.load.tsb}</b>
-      <small>${t(s.load.basis === "trimp" ? "load from heart rate (TRIMP)" : "load from minutes (add max and resting HR for TRIMP)")}</small></div>` : "";
+      <small>${t(s.load.basis === "trimp" ? "load from heart rate (TRIMP)" : "load from minutes (add max and resting HR for TRIMP)")}</small>
+      ${s.crossTraining?.month?.length ? `<small>${t("Also counted, last 4 weeks")}: ${s.crossTraining.month.map((k) => `${esc(t(SPORT[k.kind] ?? k.kind))} ${k.n} × · ${esc(k.min)} min`).join(" · ")}</small>` : ""}</div>` : "";
   const volume = `<div class="lab-card"><span class="label">${t("Last 8 weeks")}</span>
     <div class="lab-bars" role="img" aria-label="${s.volume.weeklyKm.join(", ")} km">${s.volume.weeklyKm.map((k) => `<i style="height:${Math.max(3, (k / maxKm) * 100)}%" title="${k} km"><em>${Math.round(k)}</em></i>`).join("")}</div>
     <small><b>${esc(s.volume.meanWeeklyKm)}</b> ${t("km/week on average")} · ${t("Next long run: at most {k} km", { k: s.guards.nextLongRunMaxKm })}</small></div>`;

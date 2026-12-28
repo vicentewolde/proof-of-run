@@ -35,7 +35,7 @@ import { blocks, cleanCalUrl, maskUrl, parseIcs } from "./calendar.mjs";
 import { safeFetch } from "./safe-fetch.mjs";
 import { weatherAt } from "./weather.mjs";
 import { adherence, planSnapshot, sessionsFor } from "./sessions.mjs";
-import { criticalSpeed, fadeModel, fitnessIndex, personalExponent, trainingBlock, hrMaxFrom, hrVo2max, hrvReadiness, longRunCheck, recovery, expectedRpe, rpeCheck, marathonEnsemble, pmc, raceTime, riegel, trainingPaces, trimp, vdot } from "./coach-models.mjs";
+import { criticalSpeed, fadeModel, fitnessIndex, personalExponent, trainingBlock, hrMaxFrom, hrVo2max, hrvReadiness, longRunCheck, recovery, expectedRpe, rpeCheck, otherKind, otherLoad, checkVerdict, marathonEnsemble, pmc, raceTime, riegel, trainingPaces, trimp, vdot } from "./coach-models.mjs";
 
 export const BASE = "https://personal.connectapi.garmin.com";
 export const TOKEN_PATH = "/personalapitoken-service/personal-api/personal-api-key/token";
@@ -128,6 +128,17 @@ export function normActivity(a) {
   };
 }
 
+/** Any other Garmin activity (gym, bike, swim, walk…) → a small row for the load, or null for runs and empty ones. */
+export function normOther(a) {
+  const type = String(a?.activityType?.typeKey ?? a?.activityTypeDTO?.typeKey ?? ""), kind = otherKind(type);
+  if (!kind) return null;
+  const start = String(a.startTimeLocal ?? a.startTimeGMT ?? "").replace(" ", "T");
+  const durS = n(a.movingDuration) ?? n(a.duration) ?? n(a.elapsedDuration);
+  if (!isDate(start.slice(0, 10)) || !(durS >= 300)) return null;
+  return { id: String(a.activityId), date: start.slice(0, 10), start, type, kind, durS: Math.round(durS), ...(n(a.distance) > 0 ? { distM: Math.round(n(a.distance)) } : {}),
+    avgHr: n(a.averageHR), maxHr: n(a.maxHR), te: n(a.aerobicTrainingEffect), ...(n(a.activeSets) ? { sets: n(a.activeSets) } : {}) };
+}
+
 const RACE_DISTS = [5000, 10000, 15000, 21097.5, MARATHON];
 /** Runs that were races: tagged in Garmin, or a standard distance run near the season's best VDOT at a hard heart rate. */
 export function detectRaces(runs, hrMax, notes = {}) {
@@ -210,7 +221,7 @@ const chunks = (from, to, size) => { const out = []; for (let a = from; a <= to;
 const hmsOut = (x) => { x = Math.round(x); const h = Math.floor(x / 3600), m = Math.floor((x % 3600) / 60), q = x % 60; return (h ? `${h}:${String(m).padStart(2, "0")}` : `${m}`) + `:${String(q).padStart(2, "0")}`; };
 
 /** The athlete state the lab shows and the coach explains. Pure: data in, numbers out. */
-export function athleteState({ profile, activities, wellness, raceNotes = {}, plannedKm = null, fit = {} }, today = ymd(Date.now())) {
+export function athleteState({ profile, activities, others = [], check = null, wellness, raceNotes = {}, plannedKm = null, fit = {} }, today = ymd(Date.now())) {
   const t0 = Date.parse(today);
   const runs = [...(activities ?? [])].sort((a, b) => a.start.localeCompare(b.start));
   const since = (days) => runs.filter((r) => Date.parse(r.date) > t0 - days * DAY && r.date <= today);
@@ -306,6 +317,15 @@ export function athleteState({ profile, activities, wellness, raceNotes = {}, pl
   // load: Banister TRIMP when there is HR and the profile has max/rest HR, else minutes × 1 (labelled)
   const hrOk = hr.max && hr.rest;
   const loads = runs.map((r) => ({ date: r.date, load: (hrOk && r.avgHr ? trimp((r.movingS ?? r.durS) / 60, r.avgHr, hr.rest, hr.max, p?.sex) : null) ?? (r.movingS ?? r.durS) / 60 }));
+  // the gym, the bike, the pool and long walks tire him too: same scale (TRIMP; the gym has a floor, see otherLoad)
+  const otherRows = (others ?? []).filter((o) => o.date <= today);
+  for (const o of otherRows) loads.push({ date: o.date, load: otherLoad(o, hrOk ? hr.rest : null, hrOk ? hr.max : null, p?.sex) });
+  const crossWindow = (days) => {
+    const xs = otherRows.filter((o) => Date.parse(o.date) > t0 - days * DAY);
+    const by = {};
+    for (const o of xs) { const k = (by[o.kind] ??= { kind: o.kind, n: 0, min: 0, load: 0 }); k.n++; k.min += o.durS / 60; k.load += otherLoad(o, hrOk ? hr.rest : null, hrOk ? hr.max : null, p?.sex); }
+    return Object.values(by).map((k) => ({ ...k, min: Math.round(k.min), load: Math.round(k.load) })).sort((a, b) => b.load - a.load);
+  };
   const chart = pmc(loads, today);
   const form = chart.at(-1) ?? null;
 
@@ -365,8 +385,10 @@ export function athleteState({ profile, activities, wellness, raceNotes = {}, pl
     goal: goalS ? { time: p.goal, vdot: Math.round(goalVdot * 10) / 10, ...(kPersonal ? { halfNeededS: projection?.goalHalfS ?? Math.round(goalS / (MARATHON / 21097.5) ** kPersonal), vdotPersonal: Math.round(vdot(21097.5, projection?.goalHalfS ?? goalS / (MARATHON / 21097.5) ** kPersonal) * 10) / 10 } : {}), paceS: goalS / (MARATHON / 1000), gapVdot: fitVdot ? Math.round((goalVdot - fitVdot) * 10) / 10 : null } : null,
     prediction,
     criticalSpeed: cs,
+    crossTraining: otherRows.length ? { week: crossWindow(7), month: crossWindow(28),
+      recent: otherRows.slice(-6).reverse().map((o) => ({ date: o.date, kind: o.kind, min: Math.round(o.durS / 60), avgHr: o.avgHr ?? null })) } : null,
     load: form ? { ctl: Math.round(form.ctl), atl: Math.round(form.atl), tsb: Math.round(form.tsb), basis: hrOk ? "trimp" : "minutes", last42: chart.slice(-42).map((r) => ({ date: r.date, ctl: Math.round(r.ctl), atl: Math.round(r.atl), tsb: Math.round(r.tsb) })) } : null,
-    readiness: { hrv, recovery: rec, garminVo2: vo2Day ? { value: wellness[vo2Day].vo2, date: vo2Day, change8w: vo2Then ? Math.round((wellness[vo2Day].vo2 - wellness[vo2Then].vo2) * 10) / 10 : null } : null, rhr: rhrToday, rhrMean: rhrMean && Math.round(rhrMean * 10) / 10, rhrUp: rhrToday && rhrMean ? rhrToday - rhrMean >= 5 : null },
+    readiness: { hrv, recovery: rec, check: check && check.date === today ? { ...check, verdict: checkVerdict(check) } : null, garminVo2: vo2Day ? { value: wellness[vo2Day].vo2, date: vo2Day, change8w: vo2Then ? Math.round((wellness[vo2Day].vo2 - wellness[vo2Then].vo2) * 10) / 10 : null } : null, rhr: rhrToday, rhrMean: rhrMean && Math.round(rhrMean * 10) / 10, rhrUp: rhrToday && rhrMean ? rhrToday - rhrMean >= 5 : null },
     guards: { nextLongRunMaxKm: Math.round((longRunCheck(1, longest30 || null)?.limitKm ?? 10) * 10) / 10 },
     recent: runs.slice(-10).reverse().map((r) => runOut(r, fit[r.id])),
     // quality sessions (reps found in the FIT file), newest first, and how he felt lately
@@ -382,6 +404,18 @@ export function athleteState({ profile, activities, wellness, raceNotes = {}, pl
     })(),
     fitCoverage: { read: Object.values(fit).filter((x) => !x.err).length, from: FIT_FROM },
   };
+}
+
+/** What he reads after the check: the verdict and today's session as it stands now. */
+export function checkReply(v, c, td) {
+  if (!v) return null;
+  const day = td ? `${ES_TYPE[td.type] ?? td.type}${td.km ? ` ${String(td.km).replace(".", ",")} km` : ""}` : null;
+  const ch = td?.adapted?.startsWith("check-");
+  const why = v.why.filter((k) => k !== "pain").map((k) => ({ legs: "piernas pesadas", mood: "sin ganas", sleep: "dormiste mal" })[k]).join(", ");
+  if (v.level === "stop") return `🔴 Con dolor, hoy no corras${ch ? ": dejé el día como descanso" : ""}. Si mañana sigue, o si te duele al caminar, consulta a un kinesiólogo.`;
+  if (v.level === "easy") return `🟠 Hoy suave${why ? ` (${why}${c.pain === 2 ? ", y una molestia" : ""})` : c.pain === 2 ? " por la molestia" : ""}${ch && day ? `: cambié la sesión a <b>${htmlEsc(day)}</b>` : day ? `: <b>${htmlEsc(day)}</b> sin forzar el ritmo` : ""}.${c.pain === 2 ? " Si la molestia sube mientras corres, para." : ""}`;
+  if (v.level === "trim") return `🟡 Ojo: ${why}.${ch && day ? ` Te saqué un tercio de las repeticiones: <b>${htmlEsc(day)}</b>.` : " Sale como está, pero si en el calentamiento no mejora, acórtalo."}`;
+  return `🟢 Todo en orden: sale tal como está${day ? `, <b>${htmlEsc(day)}</b>` : ""}.`;
 }
 
 const ES_DOW = ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"];
@@ -401,6 +435,7 @@ export function effortLine(ec) {
     : ec.verdict === "high" ? `${head}. Estás anotando más duro que lo que midió el reloj: si fue suave, pon 2–3 aunque te haya costado (eso va en "cómo te sentiste").`
     : `${head}. Bien calibrado.`;
 }
+const ES_KIND = { strength: "gimnasio", bike: "bici", swim: "natación", hike: "trekking", walk: "caminata", mobility: "movilidad", other: "otro" };
 const ES_HRV = { green: "verde", amber: "ámbar", red: "roja", unknown: "sin datos" };
 const mmss = (x) => `${Math.floor(x / 60)}:${String(Math.round(x % 60)).padStart(2, "0")}`;
 const htmlEsc = (x) => String(x ?? "").replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]);
@@ -416,7 +451,7 @@ export function morningText(o, s) {
     : x.kind === "strides" ? `${x.n} aceleraciones de ${x.sec} s al final` : x.kind === "run" && d.steps.length > 1 ? `${x.km} km ${name[x.pace] ?? x.pace} (${pace(x.pace)}/km)` : null).filter(Boolean);
   const lines = [`🏃 <b>Hoy, ${dd(d.date)}: ${ES_TYPE[d.type] ?? d.type}${d.km ? ` · ${d.km} km` : ""}</b>${d.pace ? ` a ${mmss(d.pace[0])}–${mmss(d.pace[1])}/km` : ""}`];
   for (const x of steps) lines.push(`• ${htmlEsc(x)}`);
-  if (d.adapted) lines.push(`⚠️ Ajustado hoy: ${{ "hrv-red": "VFC baja", "rhr-up": "FC en reposo alta", fatigue: "fatiga acumulada", "hrv-amber": "VFC algo baja", "recovery-red": "recuperación baja", "recovery-amber": "recuperación regular" }[d.adapted] ?? d.adapted}.`);
+  if (d.adapted) lines.push(`⚠️ Ajustado hoy: ${{ "hrv-red": "VFC baja", "rhr-up": "FC en reposo alta", fatigue: "fatiga acumulada", "hrv-amber": "VFC algo baja", "recovery-red": "recuperación baja", "recovery-amber": "recuperación regular", "check-pain": "dolor en tu chequeo", "check-easy": "tu chequeo", "check-trim": "tu chequeo" }[d.adapted] ?? d.adapted}.`);
   const r = s?.readiness, rec = r?.recovery;
   if (rec?.score != null) lines.push(`${{ green: "🟢", amber: "🟡", red: "🔴" }[rec.status]} Recuperación ${rec.score}/100: ${recoveryLine(rec)}`);
   else lines.push(`VFC ${ES_HRV[r?.hrv?.status ?? "unknown"]} · FC reposo ${r?.rhr ?? "–"}${r?.rhrUp ? " (alta)" : ""}`);
@@ -424,7 +459,9 @@ export function morningText(o, s) {
   if (v.tomorrow) lines.push(`Mañana: ${ES_TYPE[v.tomorrow.type] ?? v.tomorrow.type}${v.tomorrow.km ? ` ${v.tomorrow.km} km` : ""}`);
   const ec = s?.effortCheck?.week;
   if (ec && new Date(`${d.date}T00:00:00Z`).getUTCDay() === 1) lines.push(effortLine(ec));
-  lines.push(`Semana: ${v.week.doneKm} de ${v.week.plannedKm} km · faltan ${v.weeksToRace} semanas para ${htmlEsc(pl.race?.name)}`);
+  const gyms = (v.week.days ?? []).filter((x) => x.gym);
+  const others = (s?.crossTraining?.week ?? []).filter((x) => x.kind !== "strength" && x.kind !== "mobility" && x.min >= 20);
+  lines.push(`Semana: ${v.week.doneKm} de ${v.week.plannedKm} km${gyms.length ? ` · gimnasio ${gyms.filter((x) => x.gym.done).length} de ${gyms.length}` : ""}${others.length ? ` · además ${others.map((x) => `${ES_KIND[x.kind]} ${x.min} min`).join(", ")}` : ""} · faltan ${v.weeksToRace} semanas para ${htmlEsc(pl.race?.name)}`);
   return lines.join("\n");
 }
 
@@ -555,7 +592,7 @@ function athleteLab({ dir, Bad, key, review = null, fetchImpl = fetch, now = () 
     return (s.fitness?.backtest ?? []).filter((b) => b.id && !notes[b.id] && Math.abs(b.errPct) >= 4)
       .map((b) => ({ id: b.id, kind: "all-out", date: b.date, km: b.km, time: b.actual, predicted: b.predicted, errPct: b.errPct }));
   }
-  const stateNow = () => { const acts = read(f("activities"), []); return athleteState({ profile: read(f("profile"), null), activities: acts, wellness: read(f("wellness"), {}), raceNotes: read(f("racenotes"), {}), plannedKm: plannedKm(acts), fit: Object.fromEntries(Object.entries(read(f("fit"), {})).filter(([, x]) => x.err || x.v >= FIT_V)) }, dayNow()); };
+  const stateNow = () => { const acts = read(f("activities"), []); return athleteState({ profile: read(f("profile"), null), activities: acts, others: read(f("others"), []), check: checkToday(), wellness: read(f("wellness"), {}), raceNotes: read(f("racenotes"), {}), plannedKm: plannedKm(acts), fit: Object.fromEntries(Object.entries(read(f("fit"), {})).filter(([, x]) => x.err || x.v >= FIT_V)) }, dayNow()); };
   const prefsStored = () => cleanPrefs(read(f("prefs"), {}), read(f("profile"), null)?.daysPerWeek ?? 6);
   // the plan sees his own away days plus the calendar's blocks he did not ignore
   const calBlocks = () => { const c = read(f("calendar"), null); return c?.events ? blocks(c.events, dayNow(), { ignore: c.ignore ?? [] }) : []; };
@@ -595,16 +632,22 @@ function athleteLab({ dir, Bad, key, review = null, fetchImpl = fetch, now = () 
     }
     return plan;
   }
-  const planOut = () => { const plan = read(f("plan"), null) ?? replan(); return { plan, view: todayView(plan, dayNow()), log: read(f("planlog"), []).slice(-10).reverse(), prefs: prefsStored(), calendar: calendarOut() }; };
+  const planOut = () => {
+    const plan = read(f("plan"), null) ?? replan();
+    // a gym day is done when the watch has a strength session that day
+    const gymDays = new Set(read(f("others"), []).filter((o) => o.kind === "strength").map((o) => o.date));
+    for (const w of plan?.weeks ?? []) for (const d of w.days) if (d.gym && gymDays.has(d.date)) d.gym = { ...d.gym, done: true };
+    return { plan, view: todayView(plan, dayNow()), log: read(f("planlog"), []).slice(-10).reverse(), prefs: prefsStored(), calendar: calendarOut() }; };
 
   async function sync(days, { wellnessDays = days, mark = {} } = {}) {
     const to = now(), from = to - days * DAY;
     // activities: page through the search (newest first) until we pass `from`
     const byId = new Map(read(f("activities"), []).map((a) => [a.id, a]));
+    const oth = new Map(read(f("others"), []).map((a) => [a.id, a]));
     for (let start = 0; start < 5000; start += 100) {
       const page = await garmin.get("/activitylist-service/activities/search/activities", { start, limit: 100, startDate: ymd(from), endDate: ymd(to) });
       const list = Array.isArray(page) ? page : page?.activityList ?? page?.activities ?? [];
-      for (const a of list) { const r = normActivity(a); if (r) byId.set(r.id, r); }
+      for (const a of list) { const r = normActivity(a); if (r) byId.set(r.id, r); else { const o = normOther(a); if (o) oth.set(o.id, o); } }
       if (list.length < 100) break;
     }
     await readCalendar().catch(() => null);
@@ -619,7 +662,7 @@ function athleteLab({ dir, Bad, key, review = null, fetchImpl = fetch, now = () 
       mergeWellness(wellness, { hrv, summaries, sleep, vo2 });
     }
     const acts = [...byId.values()].sort((x, y) => x.start.localeCompare(y.start));
-    write(f("activities"), acts); write(f("wellness"), wellness); write(f("sync"), { ...read(f("sync"), {}), ...mark, at: new Date(now()).toISOString() }); zoneCache = null;
+    write(f("activities"), acts); write(f("others"), [...oth.values()].sort((x, y) => x.start.localeCompare(y.start))); write(f("wellness"), wellness); write(f("sync"), { ...read(f("sync"), {}), ...mark, at: new Date(now()).toISOString() }); zoneCache = null;
     try { replan(); } catch (e) { console.error("lab replan", e.message); }
     startFit();
     return status().garmin;
@@ -680,6 +723,37 @@ function athleteLab({ dir, Bad, key, review = null, fetchImpl = fetch, now = () 
     lines.push("", "¿Cómo te sentiste?");
     return { date: e.date, text: lines.join("\n"),
       buttons: [[["😌 Muy fácil", 1], ["🙂 Fácil", 2], ["😐 Justo", 3]], [["😮‍💨 Duro", 4], ["🥵 Muy duro", 5]]].map((row) => row.map(([text, n]) => ({ text, callback_data: `feel|${e.date}|${n}` }))) };
+  }
+  // ---------- the 10-second check before today's run (Telegram buttons): legs, mood, pain, and sleep if the watch missed it ----------
+  const CHECK_Q = { legs: ["🦵", ["Frescas", "Normales", "Pesadas"]], mood: ["🧠", ["Con ganas", "Normal", "Sin ganas"]], pain: ["🩹", ["Sin dolor", "Molestia", "Duele"]], sleep: ["😴", ["Dormí bien", "Regular", "Dormí mal"]] };
+  const checkToday = () => { const c = read(f("checks"), {})[dayNow()]; return c ? { date: dayNow(), ...c } : null; };
+  const checkButtons = (date, c) => (c.need ?? ["legs", "mood", "pain"]).map((k) => CHECK_Q[k][1].map((text, i) =>
+    ({ text: `${c[k] === i + 1 ? "✅" : CHECK_Q[k][0]} ${text}`, callback_data: `chk|${date}|${k}|${i + 1}` })));
+  /** Today's question, once, on a day with a run still to do: → { date, text, buttons } or null. */
+  function checkAsk() {
+    const today = dayNow(), td = planOut().view?.today;
+    if (!td || td.type === "rest" || td.type === "race" || td.away || td.doneKm > 0 || read(f("asks"), {}).check?.[today]) return null;
+    const all = read(f("checks"), {});
+    if (all[today]?.done) return null;
+    const need = ["legs", "mood", "pain", ...(recovery(read(f("wellness"), {}), today).missing?.includes("sleep") ? ["sleep"] : [])];
+    all[today] = { ...(all[today] ?? {}), need };
+    write(f("checks"), Object.fromEntries(Object.entries(all).sort().slice(-120)));
+    return { date: today, text: `⏱ <b>Chequeo de 10 segundos</b> antes de correr: toca una opción por fila.\n${need.map((k) => `${CHECK_Q[k][0]} ${{ legs: "piernas", mood: "ánimo", pain: "dolor", sleep: "sueño" }[k]}`).join(" · ")}`, buttons: checkButtons(today, all[today]) };
+  }
+  /** One tap. When every row is answered: the plan reads it (adaptPlan) and he gets what to do today. */
+  function setCheck(date, k, v) {
+    v = Number(v);
+    if (date !== dayNow()) throw new Bad("that check is from another day");
+    if (!CHECK_Q[k] || !(v >= 1 && v <= 3 && Number.isInteger(v))) throw new Bad("answer 1, 2 or 3 to legs, mood, pain or sleep");
+    const all = read(f("checks"), {}), c = { need: ["legs", "mood", "pain"], ...(all[date] ?? {}), [k]: v, at: new Date(now()).toISOString() };
+    const label = `${CHECK_Q[k][0]} ${CHECK_Q[k][1][v - 1].toLowerCase()}`;
+    const complete = c.need.every((x) => c[x]);
+    if (complete) c.done = true;
+    all[date] = c; write(f("checks"), all);
+    if (!complete) return { done: false, label, buttons: checkButtons(date, c) };
+    let td = null;
+    try { replan(); td = planOut().view?.today ?? null; } catch (e) { console.error("lab replan", e.message); }
+    return { done: true, label, verdict: checkVerdict(c), text: checkReply(checkVerdict(c), c, td) };
   }
   function markAsked(kind, day) { const a = read(f("asks"), {}); a[kind] = { ...(kind === "feel" ? a.feel : {}), [day]: new Date(now()).toISOString() }; write(f("asks"), a); }
   // ---------- today's wellness, as soon as Garmin has it (the morning message waits for it, up to 9:00) ----------
@@ -781,7 +855,8 @@ function athleteLab({ dir, Bad, key, review = null, fetchImpl = fetch, now = () 
   /** The whole history since 2022 once (races calibrate and test the predictions), then the last 10 days. */
   function catchUp() {
     const full = !read(f("sync"), {}).history;
-    const days = full ? Math.ceil((now() - Date.parse(HISTORY_FROM)) / DAY) : 10;
+    // the gym, bike and walks came later: once, the last 120 days of them
+    const days = full ? Math.ceil((now() - Date.parse(HISTORY_FROM)) / DAY) : existsSync(f("others")) ? 10 : 120;
     if (!syncing) syncing = sync(days, full ? { wellnessDays: 120, mark: { history: HISTORY_FROM } } : {}).finally(() => { syncing = null; });
     return syncing;
   }
@@ -829,7 +904,7 @@ function athleteLab({ dir, Bad, key, review = null, fetchImpl = fetch, now = () 
     /** The morning message (Telegram): today's session, tomorrow, readiness, and what the plan changed. HTML-safe. */
     morning: () => morningText(planOut(), stateNow()),
     morningReady: () => hasToday() || parts(now()).hm >= "09:00",
-    wellnessNow, recoveryAlert, feelAsk, markAsked, setFeel,
+    wellnessNow, recoveryAlert, feelAsk, markAsked, setFeel, checkAsk, setCheck,
     recoveryStatus: () => recovery(read(f("wellness"), {}), dayNow()).status,
     /** The timer's job: the Garmin catch-up, then the plan adapts. Quietly does nothing without a key or a race. */
     auto: async () => {
@@ -973,6 +1048,7 @@ export function labRoutes({ dataDir, Bad, owners, owner, key, review = null, max
     "POST /api/lab/home": async (b) => allow(b).home(),
     /** How a session felt, 1 (very easy) to 5 (very hard): the coach's review and the plan's reading take it in. */
     "POST /api/lab/feel": async (b) => allow(b).setFeel(b.date, b.n),
+    "POST /api/lab/check": async (b) => { const x = allow(b).setCheck(b.date, b.key, b.v); return { done: x.done, label: x.label, verdict: x.verdict ?? null }; },
     /** The plan's days for one week (its Monday), for the coach report: what was planned next to what he ran. */
     "POST /api/lab/week": async (b) => allow(b).week(b.from),
     "POST /api/lab/calendar": async (b) => allow(b).setCalendar(b),
