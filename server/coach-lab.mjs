@@ -35,7 +35,7 @@ import { blocks, cleanCalUrl, maskUrl, parseIcs } from "./calendar.mjs";
 import { safeFetch } from "./safe-fetch.mjs";
 import { weatherAt } from "./weather.mjs";
 import { adherence, planSnapshot, sessionsFor } from "./sessions.mjs";
-import { criticalSpeed, fadeModel, fitnessIndex, personalExponent, trainingBlock, hrMaxFrom, hrVo2max, hrvReadiness, longRunCheck, marathonEnsemble, pmc, raceTime, riegel, trainingPaces, trimp, vdot } from "./coach-models.mjs";
+import { criticalSpeed, fadeModel, fitnessIndex, personalExponent, trainingBlock, hrMaxFrom, hrVo2max, hrvReadiness, longRunCheck, recovery, marathonEnsemble, pmc, raceTime, riegel, trainingPaces, trimp, vdot } from "./coach-models.mjs";
 
 export const BASE = "https://personal.connectapi.garmin.com";
 export const TOKEN_PATH = "/personalapitoken-service/personal-api/personal-api-key/token";
@@ -44,6 +44,7 @@ const DIST = { "5k": 5000, "10k": 10000, half: 21097.5, marathon: MARATHON };
 const DAY = 86400_000;
 
 const ymd = (d) => new Date(d).toISOString().slice(0, 10);
+const addDay = (d, k) => ymd(Date.parse(`${d}T00:00:00Z`) + k * DAY);
 const HISTORY_FROM = "2022-01-01";
 const FIT_FROM = "2025-01-01"; // runs whose FIT file we read (plus every race)
 const n = (x) => (typeof x === "number" && Number.isFinite(x) ? x : typeof x === "string" && x.trim() !== "" && Number.isFinite(+x) ? +x : null);
@@ -144,8 +145,8 @@ export function detectRaces(runs, hrMax, notes = {}) {
   }).map(({ r }) => r);
 }
 
-/** Garmin wellness responses → { "YYYY-MM-DD": { hrv, rhr, sleepS, sleepScore } } merged into `into`. */
-export function mergeWellness(into, { hrv, summaries, sleep } = {}) {
+/** Garmin wellness responses → { "YYYY-MM-DD": { hrv, rhr, sleepS, sleepScore, bb, stress, vo2 } } merged into `into`. */
+export function mergeWellness(into, { hrv, summaries, sleep, vo2 } = {}) {
   const day = (d) => (into[d] ??= {});
   const list = (x, ...keys) => (Array.isArray(x) ? x : keys.map((k) => x?.[k]).find(Array.isArray) ?? []);
   for (const h of list(hrv, "hrvSummaries", "data")) {
@@ -160,6 +161,11 @@ export function mergeWellness(into, { hrv, summaries, sleep } = {}) {
     const bb = n(s?.bodyBattery?.maxValue), st = n(s?.stress?.avgLevel);
     if (bb > 0) day(d).bb = bb;
     if (st >= 0 && st != null) day(d).stress = st;
+  }
+  // Garmin's own VO2max estimate (running), on the days it changed
+  for (const m of list(vo2, "data")) {
+    const g = m?.generic ?? m, d = g?.calendarDate, v = n(g?.vo2MaxPreciseValue) ?? n(g?.vo2MaxValue);
+    if (isDate(d) && v > 0) day(d).vo2 = v;
   }
   for (const s of list(sleep, "data", "dailySleepSummaries", "sleepSummaries")) {
     const dto = s?.dailySleepDTO ?? s, d = dto?.calendarDate;
@@ -305,7 +311,12 @@ export function athleteState({ profile, activities, wellness, raceNotes = {}, pl
 
   // readiness: HRV vs baseline, plus resting HR vs its 30-day mean
   const days = Object.keys(wellness ?? {}).filter((d) => d <= today).sort();
-  const hrv = hrvReadiness(days.map((d) => wellness[d].hrv).filter(Boolean));
+  // HRV only counts when the watch measured it in the last 2 nights (it needs to be worn to sleep): old nights say nothing
+  const hrvDays = days.filter((d) => wellness[d].hrv > 0 && d >= addDay(today, -60));
+  const hrv = hrvDays.length && hrvDays.at(-1) >= addDay(today, -1) ? hrvReadiness(hrvDays.map((d) => wellness[d].hrv))
+    : { status: "unknown", reason: hrvDays.length ? `no HRV since ${hrvDays.at(-1)} (the watch measures it only when worn to sleep)` : "no HRV yet" };
+  const rec = recovery(wellness, today);
+  const vo2Day = days.filter((d) => wellness[d].vo2 > 0).at(-1);
   const rhrs = days.slice(-30).map((d) => wellness[d].rhr).filter(Boolean);
   const rhrToday = wellness?.[today]?.rhr ?? wellness?.[days.at(-1)]?.rhr ?? null;
   const rhrMean = rhrs.length ? rhrs.reduce((a, b) => a + b, 0) / rhrs.length : null;
@@ -354,7 +365,7 @@ export function athleteState({ profile, activities, wellness, raceNotes = {}, pl
     prediction,
     criticalSpeed: cs,
     load: form ? { ctl: Math.round(form.ctl), atl: Math.round(form.atl), tsb: Math.round(form.tsb), basis: hrOk ? "trimp" : "minutes", last42: chart.slice(-42).map((r) => ({ date: r.date, ctl: Math.round(r.ctl), atl: Math.round(r.atl), tsb: Math.round(r.tsb) })) } : null,
-    readiness: { hrv, rhr: rhrToday, rhrMean: rhrMean && Math.round(rhrMean * 10) / 10, rhrUp: rhrToday && rhrMean ? rhrToday - rhrMean >= 5 : null },
+    readiness: { hrv, recovery: rec, garminVo2: vo2Day ? { value: wellness[vo2Day].vo2, date: vo2Day } : null, rhr: rhrToday, rhrMean: rhrMean && Math.round(rhrMean * 10) / 10, rhrUp: rhrToday && rhrMean ? rhrToday - rhrMean >= 5 : null },
     guards: { nextLongRunMaxKm: Math.round((longRunCheck(1, longest30 || null)?.limitKm ?? 10) * 10) / 10 },
     recent: runs.slice(-10).reverse().map((r) => runOut(r, fit[r.id])),
     // quality sessions (reps found in the FIT file), newest first, and how he felt lately
@@ -366,6 +377,13 @@ export function athleteState({ profile, activities, wellness, raceNotes = {}, pl
 
 const ES_DOW = ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"];
 const ES_TYPE = { rest: "Descanso", easy: "Suave", long: "Tirada larga", threshold: "Umbral", intervals: "Series", marathon: "Ritmo maratón", race: "Carrera", run: "Corrida" };
+/** "dormiste 7 h 10 · Body Battery 87 · FC reposo 52 (+4) · estrés ayer 48" from coach-models.mjs recovery() parts. */
+export function recoveryLine(rec) {
+  const sign = (x) => (x > 0 ? `+${x}` : `${x}`);
+  return (rec?.parts ?? []).map((p) => p.key === "sleep" ? `dormiste ${Math.floor(p.value / 60)} h ${String(p.value % 60).padStart(2, "0")}`
+    : p.key === "hrv" ? `VFC ${p.value} ms (normal ${p.base})` : p.key === "rhr" ? `FC reposo ${p.value}${Math.abs(p.delta) >= 2 ? ` (${sign(Math.round(p.delta))})` : ""}`
+    : p.key === "bb" ? `Body Battery ${p.value}` : p.key === "stress" ? `estrés ayer ${p.value}${p.value - p.base >= 8 ? " (alto)" : ""}` : "").filter(Boolean).join(" · ");
+}
 const ES_HRV = { green: "verde", amber: "ámbar", red: "roja", unknown: "sin datos" };
 const mmss = (x) => `${Math.floor(x / 60)}:${String(Math.round(x % 60)).padStart(2, "0")}`;
 const htmlEsc = (x) => String(x ?? "").replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]);
@@ -381,9 +399,11 @@ export function morningText(o, s) {
     : x.kind === "strides" ? `${x.n} aceleraciones de ${x.sec} s al final` : x.kind === "run" && d.steps.length > 1 ? `${x.km} km ${name[x.pace] ?? x.pace} (${pace(x.pace)}/km)` : null).filter(Boolean);
   const lines = [`🏃 <b>Hoy, ${dd(d.date)}: ${ES_TYPE[d.type] ?? d.type}${d.km ? ` · ${d.km} km` : ""}</b>${d.pace ? ` a ${mmss(d.pace[0])}–${mmss(d.pace[1])}/km` : ""}`];
   for (const x of steps) lines.push(`• ${htmlEsc(x)}`);
-  if (d.adapted) lines.push(`⚠️ Ajustado hoy: ${{ "hrv-red": "VFC baja", "rhr-up": "FC en reposo alta", fatigue: "fatiga acumulada", "hrv-amber": "VFC algo baja" }[d.adapted] ?? d.adapted}.`);
-  const r = s?.readiness;
-  lines.push(`VFC ${ES_HRV[r?.hrv?.status ?? "unknown"]} · FC reposo ${r?.rhr ?? "–"}${r?.rhrUp ? " (alta)" : ""} · frescura ${s?.load?.tsb ?? "–"}`);
+  if (d.adapted) lines.push(`⚠️ Ajustado hoy: ${{ "hrv-red": "VFC baja", "rhr-up": "FC en reposo alta", fatigue: "fatiga acumulada", "hrv-amber": "VFC algo baja", "recovery-red": "recuperación baja", "recovery-amber": "recuperación regular" }[d.adapted] ?? d.adapted}.`);
+  const r = s?.readiness, rec = r?.recovery;
+  if (rec?.score != null) lines.push(`${{ green: "🟢", amber: "🟡", red: "🔴" }[rec.status]} Recuperación ${rec.score}/100: ${recoveryLine(rec)}`);
+  else lines.push(`VFC ${ES_HRV[r?.hrv?.status ?? "unknown"]} · FC reposo ${r?.rhr ?? "–"}${r?.rhrUp ? " (alta)" : ""}`);
+  lines.push(`Frescura ${s?.load?.tsb ?? "–"}${rec?.missing?.includes("sleep") ? " · duerme con el reloj para medir sueño y VFC" : ""}`);
   if (v.tomorrow) lines.push(`Mañana: ${ES_TYPE[v.tomorrow.type] ?? v.tomorrow.type}${v.tomorrow.km ? ` ${v.tomorrow.km} km` : ""}`);
   lines.push(`Semana: ${v.week.doneKm} de ${v.week.plannedKm} km · faltan ${v.weeksToRace} semanas para ${htmlEsc(pl.race?.name)}`);
   return lines.join("\n");
@@ -571,12 +591,13 @@ function athleteLab({ dir, Bad, key, review = null, fetchImpl = fetch, now = () 
     await readCalendar().catch(() => null);
     const wellness = read(f("wellness"), {});
     for (const [a, b] of chunks(Math.max(from, to - wellnessDays * DAY), to, 28)) {
-      const [hrv, summaries, sleep] = await Promise.all([
+      const [hrv, vo2, summaries, sleep] = await Promise.all([
         garmin.get(`/hrv-service/hrv/daily/${a}/${b}`).catch(() => null),
+        garmin.get(`/metrics-service/metrics/maxmet/daily/${a}/${b}`).catch(() => null),
         garmin.get("/usersummary-service/v2/dailysummaries", { startDate: a, endDate: b }).catch(() => null),
         garmin.get("/sleep-service/sleep/dailySleepSummariesByDate", { startDate: a, endDate: b }).catch(() => null),
       ]);
-      mergeWellness(wellness, { hrv, summaries, sleep });
+      mergeWellness(wellness, { hrv, summaries, sleep, vo2 });
     }
     const acts = [...byId.values()].sort((x, y) => x.start.localeCompare(y.start));
     write(f("activities"), acts); write(f("wellness"), wellness); write(f("sync"), { ...read(f("sync"), {}), ...mark, at: new Date(now()).toISOString() }); zoneCache = null;
@@ -598,7 +619,7 @@ function athleteLab({ dir, Bad, key, review = null, fetchImpl = fetch, now = () 
     return { last: recent[0] ? out(recent[0]) : null, recent: recent.slice(1).map((a) => ({ id: a.id, date: a.date, km: Math.round(a.distM / 100) / 10, s: Math.round(a.movingS ?? a.durS), avgHr: a.avgHr })),
       today: view?.today ?? null, tomorrow: view?.tomorrow ?? null, week: view ? { plannedKm: view.week.plannedKm, doneKm: view.week.doneKm, phase: view.week.phase } : null,
       weeksToRace: view?.weeksToRace ?? null, race: plan?.race ?? null, paces: plan?.paces ?? null, sync: read(f("sync"), null)?.at ?? null,
-      session: latestSession(), checked: read(f("peek"), null)?.at ?? null };
+      session: latestSession(), checked: read(f("peek"), null)?.at ?? null, recovery: recovery(read(f("wellness"), {}), dayNow()) };
   }
   // ---------- sessions: the plan's day against what he ran, scored (server/sessions.mjs) ----------
   const reviewKey = (e) => `${e.planned?.type}|${e.runs.map((r) => r.id).join(",")}|${e.score}`;

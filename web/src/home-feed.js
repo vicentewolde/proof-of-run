@@ -12,6 +12,11 @@ import { contacts, label, lookupName, openContacts } from "./contacts.js";
 import { openWeekReport } from "./week-report.js";
 
 const ES = {
+  "Recovery today": "Recuperación de hoy", "Ready to train hard": "Listo para entrenar fuerte", "Go easy on intensity": "Baja un poco la intensidad",
+  "Recover: easy or rest": "Recupera: suave o descanso", "Sleep": "Sueño", "HRV": "VFC", "Resting HR": "FC en reposo", "Body Battery": "Body Battery",
+  "Stress yesterday": "Estrés ayer", "normal {b}": "normal {b}", "{s} sleep score": "puntaje de sueño {s}",
+  "Wear your watch to sleep: sleep and HRV make this score much better.": "Duerme con el reloj: con sueño y VFC este puntaje es mucho más preciso.",
+  "Compared with your own last 30 days.": "Comparado con tus propios últimos 30 días.",
   "Your last run": "Tu última corrida", "Today": "Hoy", "Yesterday": "Ayer", "Before": "Antes",
   "Distance": "Distancia", "Time": "Tiempo", "Pace": "Ritmo", "Avg HR": "FC media", "Max": "máx.", "Cadence": "Cadencia", "Climb": "Desnivel",
   "Training effect": "Efecto", "Load": "Carga", "Felt": "Sensación", "Effort": "Esfuerzo", "Heart-rate zones": "Zonas de pulso",
@@ -81,7 +86,7 @@ export async function renderHomeFeed() {
     ctx.api(`/api/feed?a=${[me, ...friends()].join(",")}`).catch(() => null),
   ]);
   runBox.hidden = false;
-  runBox.innerHTML = lab?.last ? garminRun(lab) + sessionCard(lab.session) + todayCard(lab) : pub?.activities?.length ? plainRun(pub) : emptyRun(me);
+  runBox.innerHTML = lab?.last ? garminRun(lab) + sessionCard(lab.session) + recoveryCard(lab.recovery) + todayCard(lab) : pub?.activities?.length ? plainRun(pub) : emptyRun(me);
   if (feedBox) { feedBox.hidden = false; feedBox.innerHTML = feedHtml(feed?.items ?? [], me); hydrate(feedBox); }
   if (key && lab) {
     // a quick look at Garmin for runs not here yet (the server checks every 15 min too); new ones → draw again
@@ -148,6 +153,29 @@ function sessionCard(e) {
     ${repRow}
     ${parts ? `<div class="ss-parts">${parts}</div>` : ""}
     ${review}
+  </article>`;
+}
+// ---------- today's recovery (server/coach-models.mjs recovery()) ----------
+const REC = { hrv: "HRV", sleep: "Sleep", rhr: "Resting HR", bb: "Body Battery", stress: "Stress yesterday" };
+function recDetail(x) {
+  if (x.key === "sleep") return `${Math.floor(x.value / 60)} h ${String(x.value % 60).padStart(2, "0")}${x.sleepScore ? ` · ${t("{s} sleep score", { s: x.sleepScore })}` : ""}`;
+  if (x.key === "hrv") return `${x.value} ms · ${t("normal {b}", { b: x.base })}`;
+  if (x.key === "rhr") return `${x.value} ppm · ${t("normal {b}", { b: num(x.base) })}`;
+  return `${x.value} · ${t("normal {b}", { b: x.base })}`;
+}
+function recoveryCard(r) {
+  if (!r || r.score == null) return "";
+  const g = { green: "good", amber: "fair", red: "poor" }[r.status];
+  const verdict = { green: "Ready to train hard", amber: "Go easy on intensity", red: "Recover: easy or rest" }[r.status];
+  const parts = r.parts.map((x) => `<div class="ss-part"><span>${t(REC[x.key] ?? x.key)}</span><span class="ss-bar"><i class="ss-${x.score >= 75 ? "good" : x.score >= 50 ? "fair" : "poor"}" style="width:${x.score}%"></i></span><b>${x.score}</b><small>${esc(recDetail(x))}</small></div>`).join("");
+  return `<article class="td ss rc">
+    <div class="lr-top"><span class="hc-kicker">${t("Recovery today")}</span><span class="hint">${t("From your Garmin")}</span></div>
+    <div class="ss-head">
+      <div class="ss-score">${ring(r.score, g)}<b>${r.score}</b></div>
+      <div class="ss-what"><div class="td-title">${t(verdict)}</div><p class="td-sub">${t("Compared with your own last 30 days.")}</p></div>
+    </div>
+    <div class="ss-parts">${parts}</div>
+    ${r.missing?.includes("sleep") ? `<p class="hint">${t("Wear your watch to sleep: sleep and HRV make this score much better.")}</p>` : ""}
   </article>`;
 }
 const friends = () => contacts().filter((c) => c.kind !== "club").map((c) => c.address).slice(0, 39);

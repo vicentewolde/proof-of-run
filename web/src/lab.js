@@ -110,6 +110,9 @@ const ES = {
   "peak {k} km/week": "peak {k} km/semana", "weeks": "semanas",
   "Adjusted: HRV low, so easy today": "Ajustado: VFC baja, hoy suave", "Adjusted: resting HR up, so easy today": "Ajustado: FC en reposo alta, hoy suave",
   "Adjusted: accumulated fatigue, so easy": "Ajustado: fatiga acumulada, suave", "Adjusted: HRV slightly low, fewer reps": "Ajustado: VFC algo baja, menos repeticiones",
+  "Adjusted: low recovery, so easy today": "Ajustado: recuperación baja, hoy suave", "Adjusted: recovery so-so, fewer reps": "Ajustado: recuperación regular, menos repeticiones",
+  "Recovery {s}/100 (sleep, resting HR, Body Battery, stress): hard sessions of the next 2 days became easy.": "Recuperación {s}/100 (sueño, FC en reposo, Body Battery, estrés): las sesiones duras de los próximos 2 días pasaron a suaves.",
+  "Recovery {s}/100: a third fewer reps.": "Recuperación {s}/100: un tercio menos de repeticiones.",
   "Last week you ran {r} of {p} km planned: the plan holds the volume instead of piling up.": "La semana pasada corriste {r} de {p} km planificados: el plan mantiene el volumen en vez de acumular.",
   "Your fitness moved from VDOT {a} to {b}: paces updated.": "Tu nivel pasó de VDOT {a} a {b}: ritmos actualizados.",
   "Missed {t} on {d}: not made up, to protect recovery.": "Faltó {t} el {d}: no se recupera, para proteger la recuperación.",
@@ -444,7 +447,7 @@ function steps(pl, d) {
     return "";
   }).filter(Boolean);
 }
-const ADAPT = { "hrv-red": "Adjusted: HRV low, so easy today", "rhr-up": "Adjusted: resting HR up, so easy today", fatigue: "Adjusted: accumulated fatigue, so easy", "hrv-amber": "Adjusted: HRV slightly low, fewer reps" };
+const ADAPT = { "hrv-red": "Adjusted: HRV low, so easy today", "rhr-up": "Adjusted: resting HR up, so easy today", fatigue: "Adjusted: accumulated fatigue, so easy", "hrv-amber": "Adjusted: HRV slightly low, fewer reps", "recovery-red": "Adjusted: low recovery, so easy today", "recovery-amber": "Adjusted: recovery so-so, fewer reps" };
 function reasonText(r) {
   if (r.code === "short-week") return t("Last week you ran {r} of {p} km planned: the plan holds the volume instead of piling up.", { r: r.ran, p: r.planned });
   if (r.code === "fitness") return t("Your fitness moved from VDOT {a} to {b}: paces updated.", { a: r.from, b: r.to });
@@ -453,6 +456,8 @@ function reasonText(r) {
   if (r.code === "rhr-up") return t("Resting HR is above your usual: hard sessions of the next 2 days became easy.");
   if (r.code === "fatigue") return t("Form is {t}: the next hard session became easy.", { t: r.tsb });
   if (r.code === "hrv-amber") return t("HRV slightly low: a third fewer reps.");
+  if (r.code === "recovery-red") return t("Recovery {s}/100 (sleep, resting HR, Body Battery, stress): hard sessions of the next 2 days became easy.", { s: r.score });
+  if (r.code === "recovery-amber") return t("Recovery {s}/100: a third fewer reps.", { s: r.score });
   return r.code;
 }
 const TYPE = { long: "Long run", threshold: "Threshold", intervals: "Intervals", marathon: "Marathon pace", easy: "Easy", rest: "Rest", race: "Race", run: "Run" };

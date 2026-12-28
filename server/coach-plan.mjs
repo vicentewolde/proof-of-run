@@ -306,22 +306,25 @@ export function adaptPlan({ prev, state, profile, prefs, activities, today }) {
   for (const d of thisWeek.days) if (d.date < today && ["threshold", "intervals", "marathon", "long"].includes(d.type) && !(d.doneKm > 0)) why.push({ code: "missed", date: d.date, type: d.type });
 
   // readiness today: protect the next 2 days
-  const r = state.readiness ?? {}, hrv = r.hrv?.status, tsb = state.load?.tsb;
+  // recovery: HRV, sleep, resting HR, Body Battery and stress together (coach-models.mjs recovery())
+  const r = state.readiness ?? {}, hrv = r.hrv?.status, tsb = state.load?.tsb, rec = r.recovery?.status;
   const soon = plan.weeks.flatMap((w) => w.days).filter((d) => d.date >= today && d.date <= addDays(today, 1));
   const hardSoon = soon.filter((d) => ["threshold", "intervals", "marathon"].includes(d.type) && !(d.doneKm > 0));
-  if ((hrv === "red" || r.rhrUp) && hardSoon.length) {
-    for (const d of hardSoon) Object.assign(d, session("easy", r05(d.km * 0.7), plan.paces), { date: d.date, adapted: hrv === "red" ? "hrv-red" : "rhr-up" });
-    why.push({ code: hrv === "red" ? "hrv-red" : "rhr-up" });
+  if ((hrv === "red" || r.rhrUp || rec === "red") && hardSoon.length) {
+    const code = hrv === "red" ? "hrv-red" : r.rhrUp ? "rhr-up" : "recovery-red";
+    for (const d of hardSoon) Object.assign(d, session("easy", r05(d.km * 0.7), plan.paces), { date: d.date, adapted: code });
+    why.push({ code, ...(code === "recovery-red" ? { score: r.recovery.score } : {}) });
   } else if (tsb != null && tsb < -30 && hardSoon.length) {
     const d = hardSoon[0];
     Object.assign(d, session("easy", r05(d.km * 0.75), plan.paces), { date: d.date, adapted: "fatigue" });
     why.push({ code: "fatigue", tsb });
-  } else if (hrv === "amber") {
+  } else if (hrv === "amber" || rec === "amber") {
+    const code = hrv === "amber" ? "hrv-amber" : "recovery-amber";
     for (const d of hardSoon) {
       const rep = d.steps?.find((s) => s.kind === "reps");
-      if (rep && rep.n > 3) { const cut = Math.ceil(rep.n / 3); rep.n -= cut; d.km = r1(d.km - (cut * rep.distM) / 1000); d.adapted = "hrv-amber"; }
+      if (rep && rep.n > 3) { const cut = Math.ceil(rep.n / 3); rep.n -= cut; d.km = r1(d.km - (cut * rep.distM) / 1000); d.adapted = code; }
     }
-    if (hardSoon.some((d) => d.adapted)) why.push({ code: "hrv-amber" });
+    if (hardSoon.some((d) => d.adapted)) why.push({ code, ...(code === "recovery-amber" ? { score: r.recovery.score } : {}) });
   }
 
   // what changed in the next 14 days vs the stored plan

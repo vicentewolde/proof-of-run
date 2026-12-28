@@ -73,3 +73,24 @@ test("long-run guard and HRV readiness", () => {
   assert.equal(hrvReadiness([...base, ...Array(7).fill(60)]).status, "green");
   assert.equal(hrvReadiness([...base, ...Array(7).fill(40)]).status, "red");
 });
+
+test("recovery: today's signals against his own 30-day normal", async () => {
+  const { recovery } = await import("./coach-models.mjs");
+  const w = {};
+  for (let i = 1; i <= 30; i++) { const d = new Date(Date.UTC(2026, 11, 27 - i)).toISOString().slice(0, 10); w[d] = { rhr: 48, bb: 80, stress: 25 }; }
+  // a normal morning without sleep data: rhr, Body Battery, stress only
+  w["2026-12-27"] = { rhr: 48, bb: 82 };
+  let r = recovery(w, "2026-12-27");
+  assert.equal(r.status, "green"); assert.equal(r.score, 100); assert.deepEqual(r.missing, ["hrv", "sleep"]);
+  // a bad night: 5 h sleep, resting HR +6, Body Battery 45, a stressful day before
+  w["2026-12-26"].stress = 45;
+  w["2026-12-27"] = { rhr: 54, bb: 45, sleepS: 5 * 3600 };
+  r = recovery(w, "2026-12-27");
+  assert.equal(r.status, "red", JSON.stringify(r));
+  assert.equal(r.parts.find((p) => p.key === "sleep").score, 17);
+  // one signal is not enough
+  assert.equal(recovery({ "2026-12-27": { rhr: 50 } }, "2026-12-27").status, "unknown");
+  // old HRV (last measured 10 days ago) is ignored
+  for (let i = 10; i <= 40; i++) { const d = new Date(Date.UTC(2026, 11, 27 - i)).toISOString().slice(0, 10); (w[d] ??= {}).hrv = 60; }
+  assert.ok(!recovery(w, "2026-12-27").parts.some((p) => p.key === "hrv"));
+});

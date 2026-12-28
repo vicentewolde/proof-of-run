@@ -266,3 +266,49 @@ export function hrvReadiness(rmssd) {
   const status = w >= mean - swc ? "green" : w >= mean - 2 * swc ? "amber" : "red";
   return { status, week: w, baseline: mean, low: mean - swc, high: mean + swc };
 }
+
+/**
+ * Today's recovery from the watch's wellness days ({ "YYYY-MM-DD": { hrv, rhr, sleepS, sleepScore, bb, stress } }),
+ * like Garmin's Training Readiness but from the signals the Personal API gives, each against his own 30-day normal:
+ *   HRV (30)        last night's 7-day trend vs his 60-day baseline (hrvReadiness); only when measured in the last 2 nights
+ *   sleep (20)      last night: ≥ 7.5 h → 100, 4.5 h → 0; averaged with Garmin's sleep score when there is one
+ *   resting HR (20) today vs his 30-day mean: ≤ mean → 100, +8 bpm → 0
+ *   Body Battery(20) this morning's charge vs his 30-day mean (−3 points per unit below), capped by the charge itself
+ *   stress (10)     yesterday's average vs his 30-day mean (−4 per point above)
+ * A part without data is left out and the weights renormalised; fewer than 2 parts → status "unknown".
+ * Status: ≥ 70 green, ≥ 50 amber, else red. Sleep and HRV need the watch worn at night.
+ */
+export function recovery(wellness, today) {
+  const W = wellness ?? {}, clamp = (x) => Math.max(0, Math.min(100, Math.round(x)));
+  const add = (d, k) => { const t = new Date(`${d}T00:00:00Z`); t.setUTCDate(t.getUTCDate() + k); return t.toISOString().slice(0, 10); };
+  const yesterday = add(today, -1);
+  const past = Object.keys(W).filter((d) => d < today && d >= add(today, -30));
+  const mean = (k, upTo = today) => { const xs = past.filter((d) => d < upTo).map((d) => W[d][k]).filter((x) => x != null); return xs.length >= 7 ? xs.reduce((a, b) => a + b, 0) / xs.length : null; };
+  const parts = [], r1 = (x) => Math.round(x * 10) / 10;
+  // HRV: only measured nights of the last 60 days, and only if one of the last 2 nights has it
+  const hrvDays = Object.keys(W).filter((d) => d <= today && d >= add(today, -60) && W[d].hrv > 0).sort();
+  const lastHrv = hrvDays.at(-1);
+  if (lastHrv && lastHrv >= yesterday) {
+    const h = hrvReadiness(hrvDays.map((d) => W[d].hrv));
+    if (h.status !== "unknown") {
+      const z = (h.week - h.baseline) / Math.max(1e-6, h.high - h.baseline); // 0 = baseline, −1 = lower bound of normal
+      parts.push({ key: "hrv", w: 30, score: clamp(z >= 0 ? 100 : 100 + z * 30), value: W[lastHrv].hrv, base: Math.round(Math.exp(h.baseline)), status: h.status });
+    }
+  }
+  const t = W[today] ?? {};
+  if (t.sleepS > 0) {
+    let s = clamp(((t.sleepS / 3600 - 4.5) / 3) * 100);
+    if (t.sleepScore > 0) s = Math.round((s + t.sleepScore) / 2);
+    parts.push({ key: "sleep", w: 20, score: s, value: Math.round(t.sleepS / 60), sleepScore: t.sleepScore ?? null });
+  }
+  const rhrM = mean("rhr");
+  if (t.rhr > 0 && rhrM) parts.push({ key: "rhr", w: 20, score: clamp(100 - Math.max(0, t.rhr - rhrM) * 12.5), value: t.rhr, base: r1(rhrM), delta: r1(t.rhr - rhrM) });
+  const bbM = mean("bb");
+  if (t.bb > 0 && bbM) parts.push({ key: "bb", w: 20, score: Math.min(clamp(100 - Math.max(0, bbM - t.bb) * 3), clamp(t.bb * 1.25)), value: t.bb, base: Math.round(bbM) });
+  const stM = mean("stress", yesterday), st = W[yesterday]?.stress;
+  if (st != null && stM != null) parts.push({ key: "stress", w: 10, score: clamp(100 - Math.max(0, st - stM) * 4), value: st, base: Math.round(stM) });
+  const missing = ["hrv", "sleep"].filter((k) => !parts.some((p) => p.key === k));
+  if (parts.length < 2) return { status: "unknown", score: null, parts, missing };
+  const wsum = parts.reduce((a, p) => a + p.w, 0), score = Math.round(parts.reduce((a, p) => a + p.score * p.w, 0) / wsum);
+  return { status: score >= 70 ? "green" : score >= 50 ? "amber" : "red", score, parts, missing };
+}
