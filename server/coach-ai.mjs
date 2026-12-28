@@ -118,7 +118,7 @@ export function planWindow(w) {
   return { start: w.start, days: w.days, firstDay: `${WEEKDAYS[d.getUTCDay()]} ${w.start}` };
 }
 
-export function coachRoutes({ Bad, key }) {
+export function coachRoutes({ Bad, key, budget = null }) {
   const fail = (msg, status) => Object.assign(new Bad(msg), { status });
   const cache = new Map(); // request key -> { at, p }
   const hits = new Map(); // ip -> [timestamps]
@@ -139,6 +139,7 @@ export function coachRoutes({ Bad, key }) {
       signal: AbortSignal.timeout(60_000),
     }).catch((e) => { console.error("coach-ai fetch", e.name); throw fail("The AI coach did not answer. Try again in a minute.", 502); });
     const j = await r.json().catch(() => ({}));
+    budget?.record("public", MODEL, j?.usage);
     if (!r.ok) {
       console.error("coach-ai", r.status, j?.error?.type ?? "", String(j?.error?.message ?? "").slice(0, 200));
       throw fail(r.status === 429 || r.status === 529 ? "The AI coach is busy right now. Try again in a minute." : "The AI coach is not available right now.", 502);
@@ -181,6 +182,7 @@ export function coachRoutes({ Bad, key }) {
       if (!hit) {
         const ip = String(req?.headers?.["x-forwarded-for"] ?? "").split(",")[0].trim() || req?.socket?.remoteAddress || "?";
         const times = (hits.get(ip) ?? []).filter((t) => now - t < TEN_MIN);
+        if (budget?.check("public")) throw fail(lang === "es" ? "El plan con IA descansa hasta mañana. Prueba de nuevo entonces." : "The AI plan is resting until tomorrow. Try again then.", 429);
         if (times.length >= RATE) throw fail(lang === "es" ? "Ya pediste varios planes. Prueba de nuevo en unos minutos." : "You asked for several plans already. Try again in a few minutes.", 429);
         times.push(now); hits.set(ip, times);
         if (hits.size > 5000) for (const [k, v] of hits) if (!v.some((t) => now - t < TEN_MIN)) hits.delete(k);

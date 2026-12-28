@@ -21,6 +21,7 @@ import { duelRoutes } from "./duels.mjs";
 import { backerRoutes } from "./backers.mjs";
 import { coachRoutes } from "./coach-ai.mjs";
 import { chatRoutes, sessionReviewer } from "./coach-chat.mjs";
+import { aiBudget } from "./ai-budget.mjs";
 import { labRoutes } from "./coach-lab.mjs";
 import { bountyFor, bountyRoutes, runProblem, sawRun } from "./bounties.mjs";
 import { clubRoutes } from "./clubs.mjs";
@@ -317,15 +318,19 @@ Object.assign(api, duel.api);
 const bets = backerRoutes({ dataDir: DATA, need, isG, isC, noJudge: NO_JUDGE, known: (id) => Boolean(db.challenges[id] && !db.challenges[id].event) });
 Object.assign(api, bets.api);
 // AI coach: a day-by-day plan from Claude, from aggregated numbers only (server/coach-ai.mjs)
-Object.assign(api, coachRoutes({ Bad, key: () => process.env.ANTHROPIC_API_KEY || env.ANTHROPIC_API_KEY }));
+// what the AI costs the owner, and where it stops for everyone else (server/ai-budget.mjs); caps in USD from .env
+const envUsd = (k, d) => { const v = Number(process.env[k] || env[k]); return Number.isFinite(v) && v >= 0 ? v : d; };
+const aiSpend = aiBudget({ file: join(DATA, "ai-usage.json"), monthlyUsd: envUsd("AI_MONTHLY_USD", 10), personUsd: envUsd("AI_PERSON_MONTHLY_USD", 2), publicDailyUsd: envUsd("AI_PUBLIC_DAILY_USD", 0.5),
+  isOwner: (w) => !!w && w === (process.env.COACH_OWNER || env.COACH_OWNER) });
+Object.assign(api, coachRoutes({ Bad, key: () => process.env.ANTHROPIC_API_KEY || env.ANTHROPIC_API_KEY, budget: aiSpend }));
 // training lab: each runner's marathon coach on his own Garmin data, never Strava (server/coach-lab.mjs).
 // The .env is re-read on each use so a new GARMIN_PERSONAL_API_KEY works without a restart.
 const envNow = (k) => process.env[k] || (readFileSync(join(ROOT, ".env"), "utf8").match(new RegExp(`^\\s*${k}\\s*=\\s*(.*?)\\s*$`, "m"))?.[1] ?? null);
-const lab = labRoutes({ dataDir: DATA, Bad, owners: runner.owners, owner: () => envNow("COACH_OWNER"), key: () => envNow("GARMIN_PERSONAL_API_KEY"), review: sessionReviewer({ key: () => envNow("ANTHROPIC_API_KEY") }), maxAthletes: Number(envNow("LAB_MAX_ATHLETES")) || 20 });
+const lab = labRoutes({ dataDir: DATA, Bad, owners: runner.owners, owner: () => envNow("COACH_OWNER"), key: () => envNow("GARMIN_PERSONAL_API_KEY"), review: sessionReviewer({ key: () => envNow("ANTHROPIC_API_KEY"), budget: aiSpend }), maxAthletes: Number(envNow("LAB_MAX_ATHLETES")) || 20 });
 for (const k of Object.keys(lab)) if (k.includes(" /api/")) api[k] = lab[k];
 // each runner's passport and Home read his own Garmin runs (the watch's own record) instead of a Strava import
 runner.history.setLive((a) => lab.historyRows(a));
-const labChat = chatRoutes({ dataDir: DATA, Bad, allow: lab.allow, isOwner: lab.isOwner, daily: Number(envNow("LAB_CHAT_DAILY")) || 30, key: () => envNow("ANTHROPIC_API_KEY") });
+const labChat = chatRoutes({ dataDir: DATA, Bad, allow: lab.allow, isOwner: lab.isOwner, daily: Number(envNow("LAB_CHAT_DAILY")) || 30, key: () => envNow("ANTHROPIC_API_KEY"), budget: aiSpend });
 for (const k of Object.keys(labChat)) api[k] = labChat[k];
 // every lab adapts by itself: a short Garmin sync every 3 hours (and once 1 min after start), one runner after another
 const labAuto = async () => { for (const { address, lab: L } of lab.athletes()) await L.auto().catch((e) => console.error("lab auto-sync", address.slice(0, 6), e.message)); };

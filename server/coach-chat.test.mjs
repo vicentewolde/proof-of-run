@@ -48,3 +48,21 @@ test("chat: each runner talks to his own coach; non-owners get a daily cap", asy
   await assert.rejects(r["POST /api/lab/chat"]({ address: "B", message: "y otra" }), (e) => e.status === 429);
   for (let i = 0; i < 3; i++) await r["POST /api/lab/chat"]({ address: "A", message: `owner ${i}` }); // the owner has no cap
 });
+
+test("chat: real token usage is charged to the runner; past his monthly money the coach stops, the owner keeps going", async () => {
+  const { aiBudget } = await import("./ai-budget.mjs");
+  const root = mkdtempSync(join(tmpdir(), "chat-"));
+  const labA = { ...lab, dir: join(root, "a"), address: "A" }, labB = { ...lab, dir: join(root, "b"), address: "B" };
+  mkdirSync(labA.dir); mkdirSync(labB.dir);
+  // each answer: 50k output tokens on Opus 5.5 = $1
+  const fetchImpl = async () => ({ ok: true, status: 200, json: async () => ({ stop_reason: "end_turn", content: [{ type: "text", text: "ok" }], usage: { input_tokens: 0, output_tokens: 50_000 } }) });
+  const budget = aiBudget({ monthlyUsd: 100, personUsd: 2, isOwner: (w) => w === "A" });
+  const r = chatRoutes({ dataDir: root, Bad, allow: (b) => (b.address === "A" ? labA : labB), isOwner: (a) => a === "A", daily: 30, key: () => "k", budget, fetchImpl });
+  await r["POST /api/lab/chat"]({ address: "B", message: "1" });
+  await r["POST /api/lab/chat"]({ address: "B", message: "2" });
+  await assert.rejects(r["POST /api/lab/chat"]({ address: "B", message: "3" }), (e) => e.status === 429 && /allowance/.test(e.message));
+  for (let i = 0; i < 3; i++) await r["POST /api/lab/chat"]({ address: "A", message: `owner ${i}` });
+  const u = await r["POST /api/lab/ai-usage"]({ address: "A" });
+  assert.equal(u.usd, 5); assert.deepEqual(u.who.map((x) => [x.who, x.usd]), [["A", 3], ["B", 2]]);
+  await assert.rejects(r["POST /api/lab/ai-usage"]({ address: "B" }), (e) => e.status === 403);
+});

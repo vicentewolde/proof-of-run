@@ -19,6 +19,7 @@
 // thinking blocks replay unchanged; "New conversation" starts a fresh one (at most 60 messages per conversation).
 // Raw fetch like server/coach-ai.mjs (the server has no Anthropic SDK dependency). Key: ANTHROPIC_API_KEY, never logged.
 import { readFileSync, writeFileSync } from "node:fs";
+import { STOP_TEXT } from "./ai-budget.mjs";
 import { raceTime, trainingPaces } from "./coach-models.mjs";
 import { join } from "node:path";
 
@@ -134,12 +135,14 @@ export function coachTools(lab) {
  * allow(b) returns the signed-in runner's lab (server/coach-lab.mjs): each runner has his own coach, conversation and
  * interview in his lab folder. Everyone but the owner gets `daily` coach calls a day (the owner's API key pays them).
  */
-export function chatRoutes({ dataDir, Bad, lab: only, allow, isOwner = () => true, daily = 30, key, fetchImpl = fetch }) {
+export function chatRoutes({ dataDir, Bad, lab: only, allow, isOwner = () => true, daily = 30, key, budget = null, fetchImpl = fetch }) {
   const fail = (msg, status = 502) => Object.assign(new Bad(msg), { status });
   const coaches = new WeakMap();
   const coachFor = (b) => { const L = allow(b) ?? only; let c = coaches.get(L); if (!c) { c = coachOf(L); coaches.set(L, c); } return c; };
   /** One more coach call today for this runner, or a clear 429. */
   const spend = (b, c) => {
+    const stop = budget?.check(b?.address); // the month's money (server/ai-budget.mjs), before the daily count
+    if (stop) throw fail(STOP_TEXT[stop], 429);
     if (isOwner(b?.address)) return;
     const day = new Date().toISOString().slice(0, 10), u = c.usage();
     const used = u.day === day ? u.n : 0;
@@ -174,6 +177,7 @@ export function chatRoutes({ dataDir, Bad, lab: only, allow, isOwner = () => tru
       signal: AbortSignal.timeout(120_000),
     }).catch((e) => { console.error("coach-chat fetch", e.name); throw fail("The coach did not answer. Try again in a minute."); });
     const j = await r.json().catch(() => ({}));
+    budget?.record(lab.address, MODEL, j?.usage);
     if (!r.ok) {
       console.error("coach-chat", r.status, j?.error?.type ?? "", String(j?.error?.message ?? "").slice(0, 200));
       throw fail(r.status === 429 || r.status === 529 ? "The coach is busy right now. Try again in a minute." : "The coach is not available right now.");
@@ -226,6 +230,7 @@ export function chatRoutes({ dataDir, Bad, lab: only, allow, isOwner = () => tru
       signal: AbortSignal.timeout(120_000),
     }).catch((e) => { console.error("coach-interview fetch", e.name); throw fail("The coach did not answer. Try again in a minute."); });
     const j = await r.json().catch(() => ({}));
+    budget?.record(lab.address, MODEL, j?.usage);
     if (!r.ok) { console.error("coach-interview", r.status, j?.error?.type ?? "", String(j?.error?.message ?? "").slice(0, 200)); throw fail("The coach is not available right now."); }
     const use = (j.content ?? []).find((c) => c.type === "tool_use" && c.name === tool.name);
     if (!use) throw fail("The coach did not answer. Try again in a minute.");
@@ -298,6 +303,8 @@ export function chatRoutes({ dataDir, Bad, lab: only, allow, isOwner = () => tru
 
   return {
     "POST /api/lab/chat": async (b) => { const c = coachFor(b); spend(b, c); return c.chat(b); },
+    // the owner's view of what the AI cost this month (who → USD), from server/ai-budget.mjs
+    "POST /api/lab/ai-usage": async (b) => { allow(b); if (!isOwner(b?.address)) throw fail("only the owner sees the AI spend", 403); return budget?.summary() ?? null; },
     "POST /api/lab/chat/reset": async (b) => { coachFor(b).save([]); return { turns: 0 }; },
     "POST /api/lab/chat/history": async (b) => ({ messages: coachFor(b).visible().slice(-30) }),
     "POST /api/lab/interview/start": async (b) => { const c = coachFor(b); spend(b, c); return c.interviewStart(b); },
@@ -311,10 +318,10 @@ export function chatRoutes({ dataDir, Bad, lab: only, allow, isOwner = () => tru
  * Claude's short review of one finished session (server/sessions.mjs evaluate() + weather, readiness, his notes), in
  * Spanish (Chile, tú): 2–4 sentences, from the numbers given only. One call per session, cached by the lab.
  */
-export function sessionReviewer({ key, fetchImpl = fetch }) {
-  return async ({ session, weather, readiness, notes }) => {
+export function sessionReviewer({ key, budget = null, fetchImpl = fetch }) {
+  return async ({ session, weather, readiness, notes, who = null }) => {
     const apiKey = key();
-    if (!apiKey) return null;
+    if (!apiKey || budget?.check(who)) return null; // over budget: the session keeps its score, without the text
     const r = await fetchImpl("https://api.anthropic.com/v1/messages", {
       method: "POST",
       headers: { "content-type": "application/json", "x-api-key": apiKey, "anthropic-version": "2023-06-01" },
@@ -326,6 +333,7 @@ export function sessionReviewer({ key, fetchImpl = fetch }) {
       signal: AbortSignal.timeout(60_000),
     });
     const j = await r.json().catch(() => ({}));
+    budget?.record(who, MODEL, j?.usage);
     if (!r.ok) throw new Error(`review ${r.status} ${j?.error?.type ?? ""}`);
     return (j.content ?? []).filter((c) => c.type === "text").map((c) => c.text).join("\n").trim() || null;
   };

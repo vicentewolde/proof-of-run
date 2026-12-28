@@ -495,7 +495,7 @@ export function sessionKinds(acts, fit = {}, races = new Set()) {
  * One athlete's lab: his Garmin data, plan, calendar, coach notes, all in `dir`. The owner's lives in DATA_DIR/lab
  * (key from the .env); every other runner's in DATA_DIR/labs/<address> (the key he pasted, kept encrypted).
  */
-function athleteLab({ dir, Bad, key, review = null, fetchImpl = fetch, now = () => Date.now() }) {
+function athleteLab({ dir, Bad, key, who = null, review = null, fetchImpl = fetch, now = () => Date.now() }) {
   mkdirSync(dir, { recursive: true });
   const f = (name) => join(dir, `${name}.json`);
   const garmin = garminClient({ key, fetchImpl, now });
@@ -802,7 +802,7 @@ function athleteLab({ dir, Bad, key, review = null, fetchImpl = fetch, now = () 
         let readiness = null;
         try { readiness = stateNow().readiness ?? null; } catch { /* no state yet */ }
         try {
-          const text = await review({ session: e, weather: fit[set?.id]?.weather ?? null, readiness, notes: read(f("athlete"), { notes: [] }).notes ?? [] });
+          const text = await review({ session: e, weather: fit[set?.id]?.weather ?? null, readiness, notes: read(f("athlete"), { notes: [] }).notes ?? [], who });
           if (text) { const all = read(f("reviews"), {}); all[e.date] = { key: reviewKey(e), text: String(text).slice(0, 1200), at: new Date(now()).toISOString() }; write(f("reviews"), all); }
         } catch (err) { console.error("lab review", err.message); break; }
       }
@@ -881,7 +881,7 @@ function athleteLab({ dir, Bad, key, review = null, fetchImpl = fetch, now = () 
   }
 
   return {
-    dir, today: dayNow, daysAgo, zone: () => ({ ...zone() }), localNow: () => parts(now()), setTz,
+    dir, address: who, today: dayNow, daysAgo, zone: () => ({ ...zone() }), localNow: () => parts(now()), setTz,
     status, home, week, calendar, syncNow, catchUp, historyRows, sessions, peek, reviewPending,
     hasKey: () => !!key(), hasProfile: () => existsSync(f("profile")),
     saveProfile: (p) => { write(f("profile"), p); replan(); return { profile: p }; },
@@ -974,7 +974,7 @@ export function labRoutes({ dataDir, Bad, owners, owner, key, review = null, max
   function labOf(a) {
     if (!isG(a)) throw new Bad("address must be a Stellar account (G...)");
     let L = labs.get(a);
-    if (!L) { L = athleteLab({ dir: dirOf(a), Bad, key: isOwner(a) ? key : () => ownKey(a), review, fetchImpl, now }); labs.set(a, L); }
+    if (!L) { L = athleteLab({ dir: dirOf(a), Bad, key: isOwner(a) ? key : () => ownKey(a), who: a, review, fetchImpl, now }); labs.set(a, L); }
     return L;
   }
   /** Only an existing lab (no folder made): the passport history and the timers. */

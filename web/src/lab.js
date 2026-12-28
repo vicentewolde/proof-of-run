@@ -32,6 +32,8 @@ const ES = {
   "Garmin did not accept that key: create a new one in Garmin Connect": "Garmin no aceptó esa clave: crea una nueva en Garmin Connect",
   "the training lab is full on this server for now": "el laboratorio está lleno en este servidor por ahora",
   "You used all of today's coach messages. Back tomorrow!": "Usaste todos los mensajes al coach de hoy. ¡Vuelve mañana!",
+  "The AI coach reached this month's limit. It is back on the 1st; the plan, the scores and Telegram keep working.": "El coach con IA llegó al límite de este mes. Vuelve el día 1; el plan, los puntajes y Telegram siguen funcionando.",
+  "You used this month's AI coach allowance. It is back on the 1st; the plan, the scores and Telegram keep working.": "Usaste tu cupo de coach con IA de este mes. Vuelve el día 1; el plan, los puntajes y Telegram siguen funcionando.",
   "Sync Garmin": "Sincronizar Garmin", "Syncing…": "Sincronizando…",
   "Never synced": "Nunca sincronizado", "Last sync": "Última sincronización",
   "{r} runs · {d} days of sleep and HRV": "{r} carreras · {d} días de sueño y VFC",
