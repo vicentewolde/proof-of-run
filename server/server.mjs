@@ -334,18 +334,33 @@ setTimeout(labAuto, 60_000).unref?.(); setInterval(labAuto, 3 * 3600_000).unref?
 const labPeek = async () => { for (const { address, lab: L } of lab.athletes()) if (L.hasProfile()) await L.peek().catch((e) => console.error("lab peek", address.slice(0, 6), e.message)); };
 setInterval(labPeek, 15 * 60_000).unref?.();
 // …and texts each runner with a linked Telegram the day's session at 6:30 his local time, right after a fresh sync, once a day
+// Every 10 minutes, per runner, in his own time zone:
+//   from 6:30, the morning message, once his watch has today's wellness (resting HR, Body Battery) or at 9:00 anyway;
+//   after it, a red recovery that showed up later gets its own alert (once a day);
+//   7:00-22:30, "how did it feel?" with buttons after each finished session (once per session).
 const labMorning = async () => {
   if (typeof tgBot?.sendTo !== "function") return;
   for (const { address, lab: L } of lab.athletes()) {
-    const { day, hm } = L.localNow(); // 6:30 where he is (his phone's zone, or his watch's at the last run)
-    if (hm < "06:30") continue;
+    if (!L.hasProfile()) continue;
+    const { day, hm } = L.localNow(); // where he is (his phone's zone, or his watch's at the last run)
     const mark = join(L.dir, "morning.json");
-    let last = null; try { last = JSON.parse(readFileSync(mark, "utf8")).day; } catch { /* first time */ }
-    if (last === day || !L.hasProfile()) continue;
-    writeFileSync(mark, JSON.stringify({ day }));
-    await L.auto().catch((e) => console.error("lab morning sync", e.message));
-    const text = L.morning();
-    if (text) await tgBot.sendTo(address, text).catch((e) => console.error("lab morning send", e.message));
+    let last = {}; try { last = JSON.parse(readFileSync(mark, "utf8")); } catch { /* first time */ }
+    if (hm >= "06:30") {
+      await L.wellnessNow().catch((e) => console.error("lab wellness", e.message));
+      if (last.day !== day && L.morningReady()) {
+        writeFileSync(mark, JSON.stringify({ day, rec: L.recoveryStatus() }));
+        await L.auto().catch((e) => console.error("lab morning sync", e.message));
+        const text = L.morning();
+        if (text) await tgBot.sendTo(address, text).catch((e) => console.error("lab morning send", e.message));
+      } else if (last.day === day) {
+        const alert = L.recoveryAlert(last.rec);
+        if (alert) await tgBot.sendTo(address, alert).catch((e) => console.error("lab recovery alert", e.message));
+      }
+    }
+    if (hm >= "07:00" && hm <= "22:30") {
+      const ask = L.feelAsk();
+      if (ask) { L.markAsked("feel", ask.date); await tgBot.sendTo(address, ask.text, ask.buttons).catch((e) => console.error("lab feel ask", e.message)); }
+    }
   }
 };
 setInterval(() => labMorning().catch((e) => console.error("lab morning", e.message)), 10 * 60_000).unref?.();
@@ -364,6 +379,8 @@ const tix = ticketRoutes({ dataDir: DATA, need, isG, db, view, publicUrl: PUBLIC
 Object.assign(api, tix.api);
 // Telegram bot @RunOrPayChileBot: wallet ↔ chat link, commands, notifications (server/telegram.mjs)
 const tgBot = startTelegram({ api, db, view, env, dataDir: DATA, publicUrl: PUBLIC_URL, need, isG, noJudge: NO_JUDGE });
+// "how did it feel?" buttons after a session (labMorning above) land in that runner's lab
+if (tgBot?.hooks) tgBot.hooks.onFeel = (address, date, n) => lab.athletes().find((x) => x.address === address)?.lab.setFeel(date, n) ?? null;
 // AI agents (AgentPey, MCP clients): manifest at /.well-known/run-or-pay.json and /api/agent, MCP at /api/mcp;
 // read-only tools plus prepare_sponsor, which returns an unsigned transaction (server/agent.mjs)
 const agent = agentRoutes({ api, publicUrl: PUBLIC_URL, registry: REGISTRY, registries: REGISTRIES, usdcIssuer: USDC.getIssuer(), judge: () => judgeKey().publicKey(), stamps: stampsContract, Bad, explain });

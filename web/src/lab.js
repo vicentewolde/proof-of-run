@@ -110,6 +110,9 @@ const ES = {
   "peak {k} km/week": "peak {k} km/semana", "weeks": "semanas",
   "Adjusted: HRV low, so easy today": "Ajustado: VFC baja, hoy suave", "Adjusted: resting HR up, so easy today": "Ajustado: FC en reposo alta, hoy suave",
   "Adjusted: accumulated fatigue, so easy": "Ajustado: fatiga acumulada, suave", "Adjusted: HRV slightly low, fewer reps": "Ajustado: VFC algo baja, menos repeticiones",
+  "Garmin VO2max": "VO2max de Garmin", "in 8 wk": "en 8 sem.", "Garmin's number reads higher; compare how they move.": "El de Garmin suele marcar más alto; compara cómo se mueven.",
+  "Both going up: you are getting fitter.": "Los dos suben: estás en mejor forma.", "Both going down: check rest and volume.": "Los dos bajan: revisa descanso y volumen.", "Both steady.": "Los dos estables.",
+  "They disagree: Garmin looks at every run's heart rate, VDOT at your pace and races. Give it a few weeks.": "No coinciden: Garmin mira el pulso de cada corrida y el VDOT tu ritmo y tus carreras. Dale unas semanas.",
   "Adjusted: low recovery, so easy today": "Ajustado: recuperación baja, hoy suave", "Adjusted: recovery so-so, fewer reps": "Ajustado: recuperación regular, menos repeticiones",
   "Recovery {s}/100 (sleep, resting HR, Body Battery, stress): hard sessions of the next 2 days became easy.": "Recuperación {s}/100 (sueño, FC en reposo, Body Battery, estrés): las sesiones duras de los próximos 2 días pasaron a suaves.",
   "Recovery {s}/100: a third fewer reps.": "Recuperación {s}/100: un tercio menos de repeticiones.",
@@ -575,6 +578,15 @@ function raceDayCard(s) {
     <details class="lab-fold"><summary>${t("Finish time by training volume")}</summary><small>${pr.kAt.map((x) => `${x.km} km/${t("wk")} → ${clock(x.s)}`).join(" · ")}</small></details></div>`;
 }
 
+/** Garmin's VO2max next to the app's VDOT: different scales, so the 8-week trends are what is compared. */
+function vo2Line(s, tr) {
+  const g = s.readiness?.garminVo2, v = s.fitness?.vdot;
+  if (!g || !v) return "";
+  const dv = tr.length > 8 ? Math.round((tr.at(-1).vdot - tr.at(-9).vdot) * 10) / 10 : null, dg = g.change8w;
+  const sg = (x) => (x > 0 ? `+${x}` : `${x}`), dir = (x) => (x == null ? 0 : x >= 0.5 ? 1 : x <= -0.5 ? -1 : 0);
+  const verdict = dv == null || dg == null ? "" : dir(dv) === dir(dg) ? (dir(dv) > 0 ? t("Both going up: you are getting fitter.") : dir(dv) < 0 ? t("Both going down: check rest and volume.") : t("Both steady.")) : t("They disagree: Garmin looks at every run's heart rate, VDOT at your pace and races. Give it a few weeks.");
+  return `<p class="hint lab-vo2">${t("Garmin VO2max")} <b>${esc(g.value)}</b>${dg != null ? ` (${sg(dg)} ${t("in 8 wk")})` : ""} · VDOT <b>${esc(v)}</b>${dv != null ? ` (${sg(dv)} ${t("in 8 wk")})` : ""}. ${t("Garmin's number reads higher; compare how they move.")} ${verdict}</p>`;
+}
 function predictor(s) {
   const f = s.fitness;
   if (!f?.races) return "";
@@ -586,6 +598,7 @@ function predictor(s) {
   return `<div class="lab-card"><span class="label">${t("If you raced today")}</span>
     <div class="lab-paces">${cells.map(([k, v]) => `<span>${esc(k)}<b>${race(v)}</b></span>`).join("")}</div>
     ${mae !== null ? `<small>${t("Tested on your own races: average error {e} %.", { e: mae })}</small>` : ""}
+    ${vo2Line(s, tr)}
   </div>
   <details class="lab-fold"><summary>${t("How it is calculated")}</summary>
   <p class="hint">VDOT <b>${esc(f.vdot)}</b>${f.se ? ` ± ${esc(f.se)}` : ""} · ${f.source === "hr" ? t("From the heart rate and pace of {n} runs in the last 6 weeks, calibrated with {r} of your races.", { n: f.runsUsed, r: f.calibration.length }) : ""}

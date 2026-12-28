@@ -12,6 +12,8 @@ import { contacts, label, lookupName, openContacts } from "./contacts.js";
 import { openWeekReport } from "./week-report.js";
 
 const ES = {
+  "How did it feel?": "¿Cómo te sentiste?", "Very easy": "Muy fácil", "Easy": "Fácil", "Fair": "Justo", "Hard": "Duro", "Very hard": "Muy duro",
+  "You said it felt: {f}": "Dijiste que se sintió: {f}", "change": "cambiar", "Effort on your watch: {r}/10": "Esfuerzo en tu reloj: {r}/10", "Saved": "Anotado",
   "Recovery today": "Recuperación de hoy", "Ready to train hard": "Listo para entrenar fuerte", "Go easy on intensity": "Baja un poco la intensidad",
   "Recover: easy or rest": "Recupera: suave o descanso", "Sleep": "Sueño", "HRV": "VFC", "Resting HR": "FC en reposo", "Body Battery": "Body Battery",
   "Stress yesterday": "Estrés ayer", "normal {b}": "normal {b}", "{s} sleep score": "puntaje de sueño {s}",
@@ -152,8 +154,16 @@ function sessionCard(e) {
     <div class="ss-runs">${runs}</div>
     ${repRow}
     ${parts ? `<div class="ss-parts">${parts}</div>` : ""}
+    ${feelRow(e)}
     ${review}
   </article>`;
+}
+// ---------- how it felt: 1 very easy … 5 very hard (POST /api/lab/feel; also asked on Telegram) ----------
+const FEELS = [["😌", "Very easy"], ["🙂", "Easy"], ["😐", "Fair"], ["😮‍💨", "Hard"], ["🥵", "Very hard"]];
+function feelRow(e) {
+  if (e.watchRpe != null) return `<p class="hint">${t("Effort on your watch: {r}/10", { r: e.watchRpe })}</p>`;
+  if (e.feel) return `<p class="hint">${t("You said it felt: {f}", { f: `${FEELS[e.feel - 1][0]} ${t(FEELS[e.feel - 1][1]).toLowerCase()}` })} <button type="button" class="btn link" data-feel-edit="${esc(e.date)}">${t("change")}</button></p>`;
+  return `<div class="ss-feel" data-feel-date="${esc(e.date)}"><span class="field-l">${t("How did it feel?")}</span><div>${FEELS.map(([i, l], k) => `<button type="button" data-feel="${k + 1}" title="${esc(t(l))}"><span aria-hidden="true">${i}</span><small>${esc(t(l))}</small></button>`).join("")}</div></div>`;
 }
 // ---------- today's recovery (server/coach-models.mjs recovery()) ----------
 const REC = { hrv: "HRV", sleep: "Sleep", rhr: "Resting HR", bb: "Body Battery", stress: "Stress yesterday" };
@@ -291,6 +301,20 @@ async function onClick(e) {
   if (e.target.closest("[data-home-coach]")) { document.querySelector('#tabbar [data-tab="coach"]')?.click() ?? document.querySelector('[data-nav="coach"]')?.click(); return; }
   if (e.target.closest("[data-home-contacts]")) { openContacts(); return; }
   if (e.target.closest("[data-home-refresh]")) { refresh(true); return; }
+  const fe = e.target.closest("[data-feel-edit]");
+  if (fe) { fe.closest("p").outerHTML = feelRow({ date: fe.dataset.feelEdit, watchRpe: null, feel: null }); return; }
+  const fb = e.target.closest("[data-feel]");
+  if (fb) {
+    const box = fb.closest("[data-feel-date]"), me = ctx.me(), key = labKey(me);
+    if (!box || !key) return;
+    box.querySelectorAll("button").forEach((x) => (x.disabled = true));
+    try {
+      const r = await ctx.api("/api/lab/feel", { labKey: key, address: me, date: box.dataset.feelDate, n: Number(fb.dataset.feel), tz: TZ });
+      box.outerHTML = feelRow({ date: r.date, watchRpe: null, feel: r.feel });
+      reviewWait = false; setTimeout(() => { renderHomeFeed().catch(() => {}); }, 20_000); // the review is rewritten with it
+    } catch { box.querySelectorAll("button").forEach((x) => (x.disabled = false)); }
+    return;
+  }
   if (e.target.closest("[data-week-report]")) { openWeekReport({ api: ctx.api, me: ctx.me, labKey }); return; }
   const b = e.target.closest("[data-kudos]");
   if (!b || b.disabled) return;

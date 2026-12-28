@@ -222,9 +222,9 @@ export function createBot({ tg, file = null, url, botName = "RunOrPayChileBot", 
   const chatsOf = (addr) => Object.entries(store.chats).filter(([, c]) => c.addresses.includes(addr));
   const linked = () => [...new Set(Object.values(store.chats).flatMap((c) => c.addresses))];
 
-  async function send(chatId, text) {
+  async function send(chatId, text, extra = {}) {
     try {
-      await tg("sendMessage", { chat_id: Number(chatId), text, parse_mode: "HTML", link_preview_options: { is_disabled: true } });
+      await tg("sendMessage", { chat_id: Number(chatId), text, parse_mode: "HTML", link_preview_options: { is_disabled: true }, ...extra });
       return true;
     } catch (e) {
       if (e.code === 403) { delete store.chats[chatId]; save(); log("telegram: chat", chatId, "blocked the bot; unlinked"); }
@@ -258,7 +258,10 @@ export function createBot({ tg, file = null, url, botName = "RunOrPayChileBot", 
   }
 
   // ---- commands ----
+  // what other modules answer: hooks.onFeel(address, date, n) → { label } (the training lab's "how did it feel?")
+  const hooks = {};
   async function handleUpdate(u) {
+    if (u.callback_query) return callback(u.callback_query);
     const msg = u.message;
     if (!msg?.chat?.id || typeof msg.text !== "string") return;
     const chatId = String(msg.chat.id), lang = langOf(msg.from), es = lang === "es";
@@ -385,7 +388,7 @@ export function createBot({ tg, file = null, url, botName = "RunOrPayChileBot", 
     let warned = false;
     while (running) {
       try {
-        const ups = await tg("getUpdates", { offset: store.offset || undefined, timeout: 25, allowed_updates: ["message"] }, 40_000);
+        const ups = await tg("getUpdates", { offset: store.offset || undefined, timeout: 25, allowed_updates: ["message", "callback_query"] }, 40_000);
         warned = false;
         for (const u of ups) {
           store.offset = u.update_id + 1;
@@ -401,13 +404,27 @@ export function createBot({ tg, file = null, url, botName = "RunOrPayChileBot", 
   }
   const stop = () => { running = false; };
 
-  /** A message to every chat linked to this address (the training lab's morning session). */
-  async function sendTo(address, text) {
+  /** A message to every chat linked to this address (the training lab's morning session); `buttons` → inline keyboard. */
+  async function sendTo(address, text, buttons = null) {
     let ok = false;
-    for (const [chatId] of chatsOf(address)) ok = (await send(chatId, text)) || ok;
+    for (const [chatId] of chatsOf(address)) ok = (await send(chatId, text, buttons ? { reply_markup: { inline_keyboard: buttons } } : {})) || ok;
     return ok;
   }
-  return { store, link, status, unlink, handleUpdate, tick, setup, poll, stop, send, sendTo };
+  /** A tap on an inline button: "feel|YYYY-MM-DD|1..5" from the lab's question after a session. */
+  async function callback(q) {
+    const chatId = String(q.message?.chat?.id ?? ""), chat = store.chats[chatId];
+    const m = /^feel\|(\d{4}-\d{2}-\d{2})\|([1-5])$/.exec(q.data ?? "");
+    let label = null;
+    if (m && chat && hooks.onFeel) for (const a of chat.addresses ?? []) {
+      try { label = (await hooks.onFeel(a, m[1], Number(m[2])))?.label ?? label; } catch (e) { log("telegram: feel", e.message); }
+    }
+    await tg("answerCallbackQuery", { callback_query_id: q.id, text: label ? `Anotado: ${label}` : "No pude anotarlo" }).catch(() => {});
+    if (label && q.message) {
+      await tg("editMessageReplyMarkup", { chat_id: q.message.chat.id, message_id: q.message.message_id, reply_markup: { inline_keyboard: [] } }).catch(() => {});
+      await send(chatId, `Anotado: <b>${label}</b>. El coach lo toma en cuenta para tus próximas sesiones.`);
+    }
+  }
+  return { store, link, status, unlink, handleUpdate, tick, setup, poll, stop, send, sendTo, hooks };
 }
 
 /** A Bot API client. The token never appears in errors or logs. */

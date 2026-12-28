@@ -316,7 +316,8 @@ export function athleteState({ profile, activities, wellness, raceNotes = {}, pl
   const hrv = hrvDays.length && hrvDays.at(-1) >= addDay(today, -1) ? hrvReadiness(hrvDays.map((d) => wellness[d].hrv))
     : { status: "unknown", reason: hrvDays.length ? `no HRV since ${hrvDays.at(-1)} (the watch measures it only when worn to sleep)` : "no HRV yet" };
   const rec = recovery(wellness, today);
-  const vo2Day = days.filter((d) => wellness[d].vo2 > 0).at(-1);
+  const vo2Days = days.filter((d) => wellness[d].vo2 > 0), vo2Day = vo2Days.at(-1);
+  const vo2Then = vo2Day && vo2Days.filter((d) => d <= addDay(vo2Day, -56)).at(-1);
   const rhrs = days.slice(-30).map((d) => wellness[d].rhr).filter(Boolean);
   const rhrToday = wellness?.[today]?.rhr ?? wellness?.[days.at(-1)]?.rhr ?? null;
   const rhrMean = rhrs.length ? rhrs.reduce((a, b) => a + b, 0) / rhrs.length : null;
@@ -365,7 +366,7 @@ export function athleteState({ profile, activities, wellness, raceNotes = {}, pl
     prediction,
     criticalSpeed: cs,
     load: form ? { ctl: Math.round(form.ctl), atl: Math.round(form.atl), tsb: Math.round(form.tsb), basis: hrOk ? "trimp" : "minutes", last42: chart.slice(-42).map((r) => ({ date: r.date, ctl: Math.round(r.ctl), atl: Math.round(r.atl), tsb: Math.round(r.tsb) })) } : null,
-    readiness: { hrv, recovery: rec, garminVo2: vo2Day ? { value: wellness[vo2Day].vo2, date: vo2Day } : null, rhr: rhrToday, rhrMean: rhrMean && Math.round(rhrMean * 10) / 10, rhrUp: rhrToday && rhrMean ? rhrToday - rhrMean >= 5 : null },
+    readiness: { hrv, recovery: rec, garminVo2: vo2Day ? { value: wellness[vo2Day].vo2, date: vo2Day, change8w: vo2Then ? Math.round((wellness[vo2Day].vo2 - wellness[vo2Then].vo2) * 10) / 10 : null } : null, rhr: rhrToday, rhrMean: rhrMean && Math.round(rhrMean * 10) / 10, rhrUp: rhrToday && rhrMean ? rhrToday - rhrMean >= 5 : null },
     guards: { nextLongRunMaxKm: Math.round((longRunCheck(1, longest30 || null)?.limitKm ?? 10) * 10) / 10 },
     recent: runs.slice(-10).reverse().map((r) => runOut(r, fit[r.id])),
     // quality sessions (reps found in the FIT file), newest first, and how he felt lately
@@ -622,12 +623,76 @@ function athleteLab({ dir, Bad, key, review = null, fetchImpl = fetch, now = () 
       session: latestSession(), checked: read(f("peek"), null)?.at ?? null, recovery: recovery(read(f("wellness"), {}), dayNow()) };
   }
   // ---------- sessions: the plan's day against what he ran, scored (server/sessions.mjs) ----------
-  const reviewKey = (e) => `${e.planned?.type}|${e.runs.map((r) => r.id).join(",")}|${e.score}`;
+  const reviewKey = (e) => `${e.planned?.type}|${e.runs.map((r) => r.id).join(",")}|${e.score}${e.feel ? `|f${e.feel}` : ""}`;
   function sessions(from, to) {
-    const today = dayNow(), reviews = read(f("reviews"), {});
-    return sessionsFor({ planned: read(f("planned"), {}), activities: read(f("activities"), []), fit: read(f("fit"), {}), from, to, today })
-      .map((e) => (reviews[e.date]?.key === reviewKey(e) ? { ...e, review: reviews[e.date].text } : e));
+    const today = dayNow(), reviews = read(f("reviews"), {}), feels = read(f("feel"), {}), fit = read(f("fit"), {});
+    return sessionsFor({ planned: read(f("planned"), {}), activities: read(f("activities"), []), fit, from, to, today })
+      .map((e) => {
+        const set = e.runs.find((r) => r.role === "set") ?? e.runs[0], w = set && fit[set.id];
+        const x = { ...e, feel: feels[e.date]?.n ?? null, watchRpe: w && !w.err ? w.rpe ?? null : null };
+        return reviews[e.date]?.key === reviewKey(x) ? { ...x, review: reviews[e.date].text } : x;
+      });
   }
+  // ---------- how he felt (1 very easy … 5 very hard): asked after each session, in the app and on Telegram ----------
+  const FEEL_ES = ["", "muy fácil", "fácil", "justo", "duro", "muy duro"];
+  function setFeel(date, n) {
+    n = Number(n);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date ?? "") || date > dayNow() || date < daysAgo(7)) throw new Bad("date must be one of the last 7 days");
+    if (!(n >= 1 && n <= 5 && Number.isInteger(n))) throw new Bad("feel is 1 (very easy) to 5 (very hard)");
+    const all = read(f("feel"), {});
+    all[date] = { n, at: new Date(now()).toISOString() };
+    write(f("feel"), all);
+    reviewPending()?.catch?.(() => {}); // the review is written again with how it felt
+    return { date, feel: n, label: FEEL_ES[n] };
+  }
+  /** The newest finished session of the last 2 days with no feel yet (and no RPE typed on the watch), once. */
+  function feelAsk() {
+    const today = dayNow(), asks = read(f("asks"), {});
+    const e = [...sessions(daysAgo(1), today)].reverse().find((x) => x.runs.length && (x.status === "done" || x.status === "extra"));
+    if (!e || e.feel || e.watchRpe != null || asks.feel?.[e.date]) return null;
+    // wait for the coach's review, up to an hour after the session was first seen here
+    if (review && !e.review && e.status === "done") {
+      const seen = asks.seen?.[e.date];
+      if (!seen) { write(f("asks"), { ...asks, seen: { [e.date]: new Date(now()).toISOString() } }); return null; }
+      if (now() - Date.parse(seen) < 3600_000) return null;
+    }
+    const title = e.status === "extra" ? "Corrida extra" : `${ES_TYPE[e.planned?.type] ?? e.planned?.title ?? "Entrenamiento"}${e.planned?.km ? ` ${e.planned.km} km` : ""}`;
+    const lines = [`✅ <b>${htmlEsc(title)}</b>${e.score != null ? ` · ${e.score}/100` : ""}`];
+    if (e.review) lines.push(htmlEsc(e.review));
+    lines.push("", "¿Cómo te sentiste?");
+    return { date: e.date, text: lines.join("\n"),
+      buttons: [[["😌 Muy fácil", 1], ["🙂 Fácil", 2], ["😐 Justo", 3]], [["😮‍💨 Duro", 4], ["🥵 Muy duro", 5]]].map((row) => row.map(([text, n]) => ({ text, callback_data: `feel|${e.date}|${n}` }))) };
+  }
+  function markAsked(kind, day) { const a = read(f("asks"), {}); a[kind] = { ...(kind === "feel" ? a.feel : {}), [day]: new Date(now()).toISOString() }; write(f("asks"), a); }
+  // ---------- today's wellness, as soon as Garmin has it (the morning message waits for it, up to 9:00) ----------
+  const hasToday = () => { const t = read(f("wellness"), {})[dayNow()]; return !!(t && (t.bb > 0 || t.rhr > 0)); };
+  async function wellnessNow() {
+    const { hm } = parts(now()), last = read(f("asks"), {}).wellness?.at;
+    if (!key() || hasToday() || hm < "05:00" || hm > "13:00" || (last && now() - Date.parse(last) < 30 * 60_000)) return hasToday();
+    markAsked("wellness", "at");
+    const w = read(f("wellness"), {}), a = daysAgo(1), b = dayNow();
+    const [hrv, summaries, sleep] = await Promise.all([
+      garmin.get(`/hrv-service/hrv/daily/${a}/${b}`).catch(() => null),
+      garmin.get("/usersummary-service/v2/dailysummaries", { startDate: a, endDate: b }).catch(() => null),
+      garmin.get("/sleep-service/sleep/dailySleepSummariesByDate", { startDate: a, endDate: b }).catch(() => null),
+    ]);
+    mergeWellness(w, { hrv, summaries, sleep });
+    write(f("wellness"), w);
+    if (hasToday()) try { replan(); } catch (e) { console.error("lab replan", e.message); }
+    return hasToday();
+  }
+  /** A red recovery that showed up after the morning message (which already says it when it knew). Once a day. */
+  function recoveryAlert(morningRec) {
+    const today = dayNow(), asks = read(f("asks"), {});
+    if (asks.recovery?.[today] || morningRec === "red" || !hasToday()) return null;
+    const rec = recovery(read(f("wellness"), {}), today);
+    if (rec.status !== "red") return null;
+    markAsked("recovery", today);
+    const d = planOut().view?.today;
+    const plan = d?.adapted ? `Tu plan ya pasó ${ES_TYPE[planned(today)?.type] ?? "la sesión dura"} a suave.` : d && ["threshold", "intervals", "marathon", "long"].includes(d.type) ? "Si te sientes mal, cámbiala por un trote suave." : "Hoy mejor suave o descanso.";
+    return `🔴 <b>Recuperación ${rec.score}/100 hoy</b>\n${htmlEsc(recoveryLine(rec))}\n${plan}`;
+  }
+  const planned = (d) => read(f("planned"), {})[d] ?? null;
   /** The newest day with runs in the last 3 days (or today's session still to run). */
   function latestSession() {
     const today = dayNow(), xs = sessions(daysAgo(3), today);
@@ -745,6 +810,9 @@ function athleteLab({ dir, Bad, key, review = null, fetchImpl = fetch, now = () 
     saveInterview: (x) => write(f("interview"), x),
     /** The morning message (Telegram): today's session, tomorrow, readiness, and what the plan changed. HTML-safe. */
     morning: () => morningText(planOut(), stateNow()),
+    morningReady: () => hasToday() || parts(now()).hm >= "09:00",
+    wellnessNow, recoveryAlert, feelAsk, markAsked, setFeel,
+    recoveryStatus: () => recovery(read(f("wellness"), {}), dayNow()).status,
     /** The timer's job: the Garmin catch-up, then the plan adapts. Quietly does nothing without a key or a race. */
     auto: async () => {
       if (!key() || !existsSync(f("profile"))) return null;
@@ -885,6 +953,8 @@ export function labRoutes({ dataDir, Bad, owners, owner, key, review = null, max
     "POST /api/lab/prefs": async (b) => allow(b).savePrefs(b.prefs),
     /** Home: his last run as the watch saw it, the last 6 runs, today's session and the week (his alone: heart rate). */
     "POST /api/lab/home": async (b) => allow(b).home(),
+    /** How a session felt, 1 (very easy) to 5 (very hard): the coach's review and the plan's reading take it in. */
+    "POST /api/lab/feel": async (b) => allow(b).setFeel(b.date, b.n),
     /** The plan's days for one week (its Monday), for the coach report: what was planned next to what he ran. */
     "POST /api/lab/week": async (b) => allow(b).week(b.from),
     "POST /api/lab/calendar": async (b) => allow(b).setCalendar(b),

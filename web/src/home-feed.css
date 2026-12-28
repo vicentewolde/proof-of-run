@@ -93,3 +93,12 @@
 .ss-bar i.ss-fair { background: #ffb020; } .ss-bar i.ss-poor { background: #ff3b5c; }
 .ss-review { border-top: 1px solid var(--line); padding-top: 10px; display: grid; gap: 4px; }
 .ss-review p { margin: 0; color: var(--ink); line-height: 1.45; }
+/* how it felt (home-feed.js feelRow) */
+.ss-feel { display: grid; gap: 6px; }
+.ss-feel > div { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+.ss-feel button { display: grid; justify-items: center; gap: 2px; padding: 8px 2px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; color: var(--ink); font: inherit; cursor: pointer; min-width: 0; }
+.ss-feel button span { font-size: 1.3rem; line-height: 1; }
+.ss-feel button small { font-size: .68rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.ss-feel button:hover, .ss-feel button:focus-visible { border-color: var(--accent); }
+.ss-feel button:disabled { opacity: .5; }
+.lab-vo2 { margin-top: 8px; }
