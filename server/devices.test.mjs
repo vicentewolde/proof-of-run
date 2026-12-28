@@ -94,3 +94,16 @@ test("helpers", () => {
   assert.deepEqual([hit("k"), hit("k"), hit("k")], [true, true, false]);
   t = 11; assert.equal(hit("k"), true);
 });
+
+test("a code made on the server (link-phone) is claimed once, then gone", async () => {
+  const { d, dir } = setup();
+  const { createHash } = await import("node:crypto");
+  const { writeFileSync } = await import("node:fs");
+  const code = "abcdefghjkmn";
+  writeFileSync(join(dir, "devices-pending.json"), JSON.stringify({ [createHash("sha256").update(code).digest("hex")]: { address: B, expires: 1_800_000_600, lab: "k".repeat(32) } }));
+  const c = await d.api["POST /api/devices/claim"]({ code }, null, req());
+  assert.equal(c.address, B);
+  assert.equal(c.lab, "k".repeat(32));
+  assert.deepEqual(JSON.parse(readFileSync(join(dir, "devices-pending.json"), "utf8")), {});
+  await assert.rejects(d.api["POST /api/devices/claim"]({ code }, null, req()), /expired or was already used/);
+});

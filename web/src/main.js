@@ -1668,6 +1668,8 @@ async function claimPhone(code) {
   try {
     const d = await api("/api/devices/claim", { code, label: deviceLabel() });
     me = W.useDevice(d);
+    // a code made on the server (server/link-phone.mjs) also brings a 30-day key to his training lab
+    if (d.lab) try { localStorage.setItem(`rop-lab-${me}`, JSON.stringify({ key: d.lab, expires: Date.now() + 29 * 86400_000 })); } catch { /* private mode */ }
     toast(t("This phone is linked to {addr}. You can see your challenges and prove your runs here.", { addr: short(me) }), "ok", 8000);
     await enter();
     return true;

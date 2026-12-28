@@ -56,6 +56,7 @@ export function deviceRoutes({ dataDir, Bad, owners, now = () => Math.floor(Date
   const FILE = dataDir ? join(dataDir, "devices.json") : null;
   const store = FILE && existsSync(FILE) ? JSON.parse(readFileSync(FILE, "utf8")) : { devices: {} };
   store.devices ??= {};
+  const PENDING = dataDir ? join(dataDir, "devices-pending.json") : null; // { sha(code): { address, expires } }
   const save = () => { if (FILE) writeFileSync(FILE, JSON.stringify(store, null, 1), { mode: 0o600 }); };
   const pairs = new Map(); // sha(code) -> { address, expires }
   const fail = (msg, status = 400) => Object.assign(new Bad(msg), { status });
@@ -102,8 +103,14 @@ export function deviceRoutes({ dataDir, Bad, owners, now = () => Math.floor(Date
         if (!claimLimit(clientIp(req))) throw fail("too many tries: wait 10 minutes", 429);
         const c = normCode(code);
         if (c.length !== 12) throw fail("the code has 12 letters and digits");
-        const h = sha(c), p = pairs.get(h);
+        const h = sha(c);
+        let p = pairs.get(h);
         pairs.delete(h); // one use
+        // a code made on the server itself (server/link-phone.mjs), for a runner whose wallet cannot sign in on the phone
+        if (!p && PENDING) {
+          const pend = existsSync(PENDING) ? JSON.parse(readFileSync(PENDING, "utf8")) : {};
+          if (pend[h]) { p = pend[h]; delete pend[h]; writeFileSync(PENDING, JSON.stringify(pend), { mode: 0o600 }); }
+        }
         if (!p || p.expires <= now()) throw fail("this link expired or was already used: make a new one on your computer", 401);
         const t = now();
         const mine = Object.values(store.devices).filter((d) => d.address === p.address && live(d)).sort((a, b) => a.created - b.created);
@@ -113,7 +120,7 @@ export function deviceRoutes({ dataDir, Bad, owners, now = () => Math.floor(Date
         store.devices[id] = { id, address: p.address, hash: sha(token), label: cleanLabel(label), created: t, expires: t + DEVICE_TTL, lastSeen: t };
         for (const [k, d] of Object.entries(store.devices)) if (d.expires < t - 30 * 86400 || (d.revoked && d.revoked < t - 30 * 86400)) delete store.devices[k];
         save();
-        return { token, address: p.address, id, expires: t + DEVICE_TTL };
+        return { token, address: p.address, id, expires: t + DEVICE_TTL, ...(p.lab ? { lab: p.lab } : {}) };
       },
       "GET /api/devices/me": async (_b, _q, req) => {
         if (!meLimit(clientIp(req))) throw fail("too many requests", 429);
