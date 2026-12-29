@@ -280,7 +280,7 @@ function doneByDate(activities) {
  * readiness, hold the volume after a short week, and say what changed and why.
  * prev: the stored plan (or null). Returns { plan, changes: [{ date, from, to, why }] }.
  */
-export function adaptPlan({ prev, state, profile, prefs, activities, today }) {
+export function adaptPlan({ prev, state, profile, prefs, activities, today, planned }) {
   const done = doneByDate(activities);
   const why = [];
   // volume: after a week done under 75 % of plan, start from what was done + 10 %
@@ -300,6 +300,23 @@ export function adaptPlan({ prev, state, profile, prefs, activities, today }) {
 
   // mark what was done
   for (const w of plan.weeks) for (const d of w.days) if (d.date < today || done.has(d.date)) d.doneKm = done.has(d.date) ? r1(done.get(d.date)) : 0;
+
+  // a day already run (or gone) keeps the session it had then (`planned`, the snapshot sessions.mjs keeps), so the plan,
+  // the score and the coach's note all speak of the same session: a run that lands after the morning's adjustment must
+  // not bring back the session the adjustment replaced
+  if (planned) {
+    const oldDays = new Map((prev?.weeks ?? []).flatMap((w) => w.days).map((d) => [d.date, d]));
+    for (const w of plan.weeks) w.days = w.days.map((d) => {
+      const s = planned[d.date];
+      if (!s || !(d.date < today || d.doneKm > 0)) return d;
+      const { paces, ...sess } = s, o = oldDays.get(d.date);
+      const base = o && o.type === s.type ? o : { date: d.date, ...(d.past ? { past: true } : {}), ...(d.gym ? { gym: d.gym } : {}) };
+      const out = { ...base, ...sess, date: d.date, doneKm: d.doneKm };
+      if (!s.adapted) delete out.adapted;
+      if (!s.pace) delete out.pace;
+      return out;
+    });
+  }
 
   // missed hard sessions are not made up: just say so
   const thisWeek = plan.weeks[0];

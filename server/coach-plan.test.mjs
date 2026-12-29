@@ -90,3 +90,18 @@ test("the check before a run: pain → rest, heavy legs and a bad night → easy
   assert.equal(trim.type, "threshold"); assert.equal(trim.adapted, "check-trim"); assert.ok(reps(trim) < reps(base));
   assert.equal(day(run({ date: tue, verdict: { level: "go", why: [] } })).adapted, undefined);
 });
+
+test("a day already run keeps the session it had that morning: the run landing does not bring back what the adjustment replaced", () => {
+  const prefs = cleanPrefs({}, 6), tue = "2026-12-22", red = state({ readiness: { hrv: { status: "red" }, rhrUp: false } });
+  const { plan: morning } = adaptPlan({ prev: null, state: red, profile, prefs, activities: acts, today: tue });
+  const was = all(morning).find((d) => d.date === tue);
+  assert.equal(was.type, "easy"); assert.equal(was.adapted, "hrv-red");
+  const planned = { [tue]: { type: was.type, title: was.title, km: was.km, pace: was.pace, steps: was.steps, paces: morning.paces, adapted: was.adapted } };
+  const ran = [...acts, { date: tue, distM: 10000 }];
+  const later = (p) => all(adaptPlan({ prev: morning, state: red, profile, prefs, activities: ran, today: tue, planned: p }).plan).find((d) => d.date === tue);
+  assert.equal(later(undefined).type, "threshold", "without the snapshot the done day goes back to the base session");
+  const kept = later(planned);
+  assert.equal(kept.type, "easy"); assert.equal(kept.km, was.km); assert.equal(kept.adapted, "hrv-red"); assert.equal(kept.doneKm, 10);
+  const view = todayView(adaptPlan({ prev: morning, state: red, profile, prefs, activities: ran, today: tue, planned }).plan, tue);
+  assert.equal(view.today.type, "easy");
+});

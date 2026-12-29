@@ -618,7 +618,7 @@ function athleteLab({ dir, Bad, key, who = null, review = null, fetchImpl = fetc
     const profile = read(f("profile"), null);
     if (!profile) return null;
     const today = dayNow();
-    const { plan, changes } = adaptPlan({ prev: read(f("plan"), null), state: stateNow(), profile, prefs: prefsNow(), activities: read(f("activities"), []), today });
+    const { plan, changes } = adaptPlan({ prev: read(f("plan"), null), state: stateNow(), profile, prefs: prefsNow(), activities: read(f("activities"), []), today, planned: read(f("planned"), {}) });
     if (!plan) return null;
     write(f("plan"), plan);
     write(f("planned"), planSnapshot(read(f("planned"), {}), plan, read(f("activities"), []), today));
