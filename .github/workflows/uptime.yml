@@ -1,0 +1,51 @@
+# Is proofofrun.verning.cl up? Checked from GitHub every 10 minutes (free on a public repo), so it still works when
+# the server's own machine is off or offline. Only a change counts: the run FAILS once when the app goes down (GitHub
+# emails the owner about a failed workflow); later runs pass while it stays down. The last state lives in the Actions
+# cache between runs. With the Telegram secrets set, it also texts on going down and on coming back.
+# Optional secrets for a Telegram message too: TG_TOKEN (the bot's token) and TG_CHAT (the owner's chat id).
+name: uptime
+on:
+  schedule: [{ cron: "*/10 * * * *" }]
+  workflow_dispatch:
+permissions: { contents: read }
+concurrency: { group: uptime, cancel-in-progress: false }
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: last state
+        uses: actions/cache/restore@v4
+        with: { path: state, key: "uptime-${{ github.run_id }}", restore-keys: "uptime-" }
+      - name: check
+        id: check
+        env:
+          URL: https://proofofrun.verning.cl/
+          TG_TOKEN: ${{ secrets.TG_TOKEN }}
+          TG_CHAT: ${{ secrets.TG_CHAT }}
+        run: |
+          prev=$(cat state 2>/dev/null || echo up)
+          now=down
+          for i in 1 2 3; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 "$URL" || true)
+            [ "$code" = "200" ] && { now=up; break; }
+            sleep 30
+          done
+          echo "$now" > state
+          echo "was $prev, now $now (last answer $code)"
+          tell() { [ -n "$TG_TOKEN" ] && [ -n "$TG_CHAT" ] && curl -s -o /dev/null "https://api.telegram.org/bot${TG_TOKEN}/sendMessage" --data-urlencode "chat_id=${TG_CHAT}" --data-urlencode "text=$1" || true; }
+          if [ "$prev" = up ] && [ "$now" = down ]; then
+            tell "🔴 Proof of Run no responde (código $code, 3 intentos en 1 minuto). Revisa si el Dell está prendido y con internet."
+            echo "changed=down" >> "$GITHUB_OUTPUT"
+          elif [ "$prev" = down ] && [ "$now" = up ]; then
+            tell "✅ Proof of Run volvió: la app responde de nuevo."
+          fi
+      - name: save state
+        if: always()
+        uses: actions/cache/save@v4
+        with: { path: state, key: "uptime-${{ github.run_id }}" }
+      - name: down (this failure is the alert)
+        if: steps.check.outputs.changed == 'down'
+        run: |
+          echo "::error::Proof of Run (https://proofofrun.verning.cl) is not answering. Check that the Dell is on and online."
+          exit 1
