@@ -4,14 +4,14 @@
 # Left out on purpose:
 #   secrets (.env lives outside data/; .lab-secret, keys.json, any *key* file, devices-pending.json);
 #   what Garmin gives back in full (activities, wellness, fit, others) and per-sync scratch (peek, sync, morning);
-#   generated images (og/) and the ZK ceremony (large; back it up once, apart).
+#   generated images (og/) and the ZK ceremony (the proving keys were copied once into zk/, which this sync never touches).
 set -euo pipefail
 SRC="${DATA_DIR:-$(cd "$(dirname "$0")/.." && pwd)/server/data}"
 DST="${BACKUP_DIR:-$HOME/agentes/proof-of-run-backup}"
 [ -d "$SRC" ] && [ -d "$DST/.git" ] || { echo "backup: missing $SRC or $DST/.git" >&2; exit 1; }
 
 rsync -a --delete --prune-empty-dirs \
-  --exclude='.git/' --exclude='README.md' \
+  --exclude='.git/' --exclude='README.md' --exclude='zk/' \
   --exclude='.*' --exclude='*key*' --exclude='*secret*' --exclude='devices-pending.json' \
   --exclude='activities.json' --exclude='wellness.json' --exclude='fit.json' --exclude='others.json' \
   --exclude='peek.json' --exclude='sync.json' --exclude='morning.json' \
