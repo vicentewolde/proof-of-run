@@ -173,6 +173,9 @@ const ES = {
   "Your answer": "Tu respuesta", "Next": "Siguiente", "Back": "Atrás", "Skip": "Saltar", "Finish and adapt the plan": "Terminar y adaptar el plan",
   "Reading your answers and adapting the plan…": "Leyendo tus respuestas y adaptando el plan…",
   "What your coach understood": "Lo que entendió tu coach", "What the coach knows about you": "Lo que el coach sabe de ti", "Close": "Cerrar",
+  "Privacy: what the app keeps": "Privacidad: qué guarda la app", "Delete all my data": "Borrar todos mis datos", "Yes, delete everything": "Sí, borrar todo",
+  "This deletes your runs, sleep, plan, profile, coach chat and Garmin key from the server, unlinks Telegram and signs out your linked phones. It cannot be undone. What is on Stellar stays.": "Esto borra del servidor tus corridas, sueño, plan, perfil, chat con el coach y tu clave de Garmin, desvincula Telegram y cierra la sesión de tus teléfonos vinculados. No se puede deshacer. Lo que está en Stellar se queda.",
+  "Your data was deleted.": "Tus datos fueron borrados.",
   "Changed": "Cambió", "gym": "gim", "gym sessions": "gimnasio", "bike": "bici", "swim": "natación", "hike": "trekking", "walks": "caminatas", "mobility": "movilidad", "other sports": "otros deportes",
   "Also counted, last 4 weeks": "También cuenta en la carga, últimas 4 semanas",
   "Adjusted: pain in your check, rest today": "Ajustado: dolor en tu chequeo, hoy descanso", "Adjusted: your check, so easy today": "Ajustado: por tu chequeo, hoy suave", "Adjusted: your check, fewer reps": "Ajustado: por tu chequeo, menos repeticiones",
@@ -238,6 +241,9 @@ async function click(e) {
     if (what === "garmin-off") { b.closest(".lab-step").querySelector(".lab-off").hidden = false; }
     if (what === "garmin-off-no") { b.closest(".lab-off").hidden = true; }
     if (what === "garmin-off-yes") { st = await call("/api/lab/garmin", { apiKey: null }); await render(); }
+    if (what === "forget") { b.closest(".lab-step").querySelector(".lab-forget").hidden = false; }
+    if (what === "forget-no") { b.closest(".lab-forget").hidden = true; }
+    if (what === "forget-yes") { await call("/api/lab/forget"); note(t("Your data was deleted.")); setTimeout(() => location.reload(), 1500); }
     if (what === "sync") { b.textContent = t("Syncing…"); st.garmin = await call("/api/lab/sync", { days: 180 }); await render(); }
     if (what === "away-del") { const pf = lastPlan?.prefs; await call("/api/lab/prefs", { prefs: { away: (pf?.away ?? []).filter((_, i) => i !== Number(b.dataset.i)) } }); await fillPanes(false); }
     if (what === "cal-off") { await call("/api/lab/calendar", { url: null }); await fillPanes(false); }
@@ -376,7 +382,10 @@ async function render() {
   const when = g.lastSync ? new Date(g.lastSync).toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" }) : null;
   const off = g.own ? `<button type="button" class="btn link" data-lab="garmin-off">${t("Disconnect Garmin")}</button>
       <div class="lab-off" hidden><p>${t("Disconnect? Your runs stay; the lab stops syncing.")}</p>
-      <button type="button" class="btn" data-lab="garmin-off-yes">${t("Yes, disconnect")}</button> <button type="button" class="btn link" data-lab="garmin-off-no">${t("Cancel")}</button></div>` : "";
+      <button type="button" class="btn" data-lab="garmin-off-yes">${t("Yes, disconnect")}</button> <button type="button" class="btn link" data-lab="garmin-off-no">${t("Cancel")}</button></div>
+      <p class="hint"><a href="/privacidad" target="_blank" rel="noopener">${t("Privacy: what the app keeps")}</a> · <button type="button" class="btn link" data-lab="forget">${t("Delete all my data")}</button></p>
+      <div class="lab-forget" hidden><p class="lab-warn">${t("This deletes your runs, sleep, plan, profile, coach chat and Garmin key from the server, unlinks Telegram and signs out your linked phones. It cannot be undone. What is on Stellar stays.")}</p>
+      <button type="button" class="btn" data-lab="forget-yes">${t("Yes, delete everything")}</button> <button type="button" class="btn link" data-lab="forget-no">${t("Cancel")}</button></div>` : "";
   const garmin = `<section class="lab-step"><h3>${t("1 · Garmin")}</h3>
     ${g.configured ? `<p>${when ? `${t("Last sync")}: <b>${esc(when)}</b> · ${t("{r} runs · {d} days of sleep and HRV", { r: g.counts.runs, d: g.counts.days })}` : t("Never synced")}</p>
       ${g.error ? `<p class="lab-warn">${esc(g.error)}</p>` : ""}

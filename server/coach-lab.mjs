@@ -1028,6 +1028,16 @@ export function labRoutes({ dataDir, Bad, owners, owner, key, review = null, max
   return {
     "POST /api/lab/status": async (b) => statusOf(allow(b), b.address),
     "POST /api/lab/garmin": setGarmin,
+    /** "Delete all my data": his whole lab folder (runs, wellness, plan, profile, chat, answers, Garmin key), at once. */
+    "POST /api/lab/forget": async (b) => {
+      const a = b?.address;
+      if (!isG(a)) throw new Bad("address must be a Stellar account (G...)");
+      owners.check(b?.token, a);
+      if (isOwner(a)) throw new Bad("the owner's lab is the server's own: it cannot be deleted from the app");
+      rmSync(join(labsDir, a), { recursive: true, force: true });
+      labs.delete(a);
+      return { forgotten: true };
+    },
     "POST /api/lab/race-note": async (b) => {
       const L = allow(b);
       L.noteRace({ id: b?.id, allOut: b?.allOut, note: b?.note });

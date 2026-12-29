@@ -12,7 +12,7 @@ DST="${BACKUP_DIR:-$HOME/agentes/proof-of-run-backup}"
 
 rsync -a --delete --prune-empty-dirs \
   --exclude='.git/' --exclude='README.md' --exclude='zk/' \
-  --exclude='.*' --exclude='*key*' --exclude='*secret*' --exclude='devices-pending.json' \
+  --exclude='.*' --exclude='*key*' --exclude='*secret*' --exclude='devices-pending.json' --exclude='garmin.json' \
   --exclude='activities.json' --exclude='wellness.json' --exclude='fit.json' --exclude='others.json' \
   --exclude='peek.json' --exclude='sync.json' --exclude='morning.json' \
   --exclude='og/' --exclude='ceremony*/' \

@@ -391,6 +391,16 @@ Object.assign(api, tix.api);
 // Telegram bot @RunOrPayChileBot: wallet ↔ chat link, commands, notifications (server/telegram.mjs)
 const tgBot = startTelegram({ api, db, view, env, dataDir: DATA, publicUrl: PUBLIC_URL, need, isG, noJudge: NO_JUDGE });
 // "how did it feel?" buttons after a session (labMorning above) land in that runner's lab
+// "Delete all my data" also unlinks his Telegram and signs out his linked phones (the lab route deletes the folder)
+{
+  const forget = api["POST /api/lab/forget"], revoke = api["POST /api/devices/revoke"];
+  if (forget) api["POST /api/lab/forget"] = async (b, q, req) => {
+    const out = await forget(b, q, req);
+    try { tgBot?.unlink?.(b.address); } catch (e) { console.error("forget telegram", e.message); }
+    try { if (revoke) await revoke({ token: b.token, address: b.address }, q, req); } catch (e) { console.error("forget devices", e.message); }
+    return out;
+  };
+}
 if (tgBot?.hooks) tgBot.hooks.onFeel = (address, date, n) => lab.athletes().find((x) => x.address === address)?.lab.setFeel(date, n) ?? null;
 // …and so does the check before a run (legs, mood, pain): the plan reads it and answers what to do today
 if (tgBot?.hooks) tgBot.hooks.onCheck = (address, date, key, v) => lab.athletes().find((x) => x.address === address)?.lab.setCheck(date, key, v) ?? null;
@@ -546,6 +556,8 @@ createServer(async (req, res) => {
   if (cer.route(req, res, url)) return;
   // the page for companies, insurers, municipalities and clubs (web/orgs.html)
   if (req.method === "GET" && /^\/(empresas|orgs)\/?$/.test(url.pathname) && serveFile(res, join(ROOT, "web/dist/orgs.html"))) return;
+  // what the app keeps, who sees it, and how to delete it (web/privacy.html)
+  if (req.method === "GET" && /^\/(privacidad|privacy)\/?$/.test(url.pathname) && serveFile(res, join(ROOT, "web/dist/privacy.html"))) return;
   if (duel.route(req, res, url, { root: ROOT, publicUrl: PUBLIC_URL, registry: REGISTRY })) return;
   if (bnty.route(req, res, url, { root: ROOT, publicUrl: PUBLIC_URL, registry: REGISTRY }) || rank.route(req, res, url, { root: ROOT, publicUrl: PUBLIC_URL })) return;
   if (ogRoute(req, res, url, { dataDir: DATA, eventById })) return;

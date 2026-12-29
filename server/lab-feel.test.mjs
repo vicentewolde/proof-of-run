@@ -77,3 +77,16 @@ test("the check before a run: asked once on a run day, each tap ticks its row, t
   assert.equal(out.done, true); assert.equal(out.verdict.level, "easy");
   assert.match(out.text, /Hoy suave .*molestia/);
 });
+
+test("delete all my data: a runner's lab folder goes at once; the owner's cannot be deleted from the app", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "lab-"));
+  const R = "GBRPYHIL2CI3FNQ4BXLFMNDLFJUNPU2HY3ZMFSHONUCEOASW7QC7OX2H";
+  const r = labRoutes({ dataDir: dir, Bad: class extends Error {}, owners: { check: () => true }, owner: () => G, key: () => null, now: () => Date.now() });
+  mkdirSync(join(dir, "labs", R), { recursive: true });
+  writeFileSync(join(dir, "labs", R, "profile.json"), "{}");
+  writeFileSync(join(dir, "labs", R, "garmin.json"), "{}");
+  const { existsSync } = await import("node:fs");
+  assert.deepEqual(await r["POST /api/lab/forget"]({ token: "t", address: R }), { forgotten: true });
+  assert.equal(existsSync(join(dir, "labs", R)), false);
+  await assert.rejects(r["POST /api/lab/forget"]({ token: "t", address: G }), /owner/);
+});
