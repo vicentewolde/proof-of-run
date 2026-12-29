@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Proof of Run · Privacy</title>
+  <meta name="description" content="What Proof of Run keeps, where it comes from, who it goes to, who sees it and how to delete it.">
+  <meta name="theme-color" content="#050810">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Bebas+Neue&display=swap">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2339ff14'/%3E%3Cpath d='M9 22l5-12 4 7 2-3 3 8' stroke='%23050810' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <style>
+    :root { --bg: #050810; --panel: #0b1120; --ink: #e8edf7; --dim: #9aa6bd; --acc: #39ff14; --line: #1c2740; color-scheme: dark; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--ink); font: 400 17px/1.6 Barlow, system-ui, sans-serif; }
+    main { max-width: 720px; margin: 0 auto; padding: 32px max(16px, env(safe-area-inset-right)) 64px max(16px, env(safe-area-inset-left)); }
+    a { color: var(--acc); }
+    .brand { color: var(--ink); text-decoration: none; font-weight: 700; display: inline-flex; gap: 8px; align-items: center; }
+    .brand i { width: 22px; height: 22px; border-radius: 6px; background: var(--acc); display: inline-block; }
+    h1 { font: 400 clamp(2.4rem, 8vw, 3.4rem)/1 "Bebas Neue", Impact, sans-serif; letter-spacing: .02em; margin: 28px 0 8px; }
+    h2 { font: 400 1.7rem/1.1 "Bebas Neue", Impact, sans-serif; letter-spacing: .03em; color: var(--acc); margin: 36px 0 8px; }
+    .dim { color: var(--dim); font-size: .95rem; }
+    ul { padding-left: 1.2em; } li { margin: 4px 0; }
+    .box { background: var(--panel); border: 1px solid var(--line); border-left: 3px solid var(--acc); border-radius: 10px; padding: 14px 16px; margin: 16px 0; }
+    table { width: 100%; border-collapse: collapse; font-size: .95rem; } .scroll { overflow-x: auto; }
+    th, td { text-align: left; vertical-align: top; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+    th { color: var(--dim); font-weight: 600; }
+  </style>
+</head>
+<body>
+<main>
+  <a class="brand" href="/coach"><i aria-hidden="true"></i>Proof of Run</a>
+  <h1>Privacy</h1>
+  <p class="dim"><a href="/privacidad">Español</a> · Last updated: December 28, 2026 · Proof of Run is in a pilot with a small group of runners.</p>
+
+  <div class="box"><b>In short:</b> the app keeps what it needs to coach you and nothing more. Your GPS route never leaves your phone. We do not sell data or show ads. You can delete your data from the app whenever you want.</div>
+
+  <h2>Who runs the app</h2>
+  <p>Proof of Run is a product of Verning, a running project from Santiago, Chile, created by Vicente Wolde. It is not yet an incorporated company. It runs on our own server in Chile. For any question about your data, write to Vicente directly.</p>
+
+  <h2>How you sign in</h2>
+  <p>With a Stellar wallet or a passkey (Face ID or fingerprint). We do not ask for your email, phone number or a password. Your identifier is a Stellar address (G…); you can add a display name if you want.</p>
+
+  <h2>What we keep</h2>
+  <div class="scroll"><table>
+    <tr><th>Data</th><th>Source</th><th>Why</th></tr>
+    <tr><td>A summary of each run: date, distance, time, pace, heart rate, cadence, elevation, heart-rate zones, the effort you rate on the watch</td><td>Garmin, with your permission</td><td>Fitness, the plan and session scores</td></tr>
+    <tr><td>Other activities (gym, bike, swim, walks): duration and heart rate</td><td>Garmin</td><td>Your training load</td></tr>
+    <tr><td>Sleep, HRV, resting heart rate, Body Battery, stress, VO2max</td><td>Garmin</td><td>Daily recovery and adapting the plan</td></tr>
+    <tr><td>Laps and intervals of each session (FIT file)</td><td>Garmin</td><td>Checking the session against the plan</td></tr>
+    <tr><td>Your profile: goal race, target time, best times, training days</td><td>You</td><td>Building the plan</td></tr>
+    <tr><td>How a session felt, the pre-run check, your interview answers and the coach chat</td><td>You</td><td>So the coach knows you</td></tr>
+    <tr><td>Your Telegram chat (chat number, username, language)</td><td>When you link Telegram</td><td>Sending you the day's session and alerts</td></tr>
+    <tr><td>Your calendar's secret address (if you link it)</td><td>You</td><td>Knowing which days you cannot run</td></tr>
+  </table></div>
+  <p><b>What we do not keep:</b> your GPS route (challenges are proven on your phone and only the proof is sent), or your Strava activities (read in your browser, never through our server). Garmin credentials are stored encrypted and are never shown or logged.</p>
+
+  <h2>Who receives it</h2>
+  <ul>
+    <li><b>Anthropic (Claude)</b>, the coach's AI: when you use the chat or the interview, and for the note on each session, it receives your training and recovery numbers, your notes and your messages. Anthropic does not use data it receives through its API to train its models. We do not train any model on your data. Strava data is never sent to the AI.</li>
+    <li><b>Open-Meteo</b>, for the weather of each run: it receives only a point rounded to about 11 km and the date, never the route.</li>
+    <li><b>Telegram</b>: the messages the bot sends you.</li>
+    <li><b>Netlify and Tailscale</b>: they carry the website's traffic to our server through an encrypted tunnel. They do not store your data.</li>
+    <li><b>GitHub</b>: keeps the nightly backup in a private repository (see below).</li>
+    <li><b>Stellar (a public blockchain)</b>: if you create or complete a challenge, your address, the proven km, the amount and the proof become public and permanent. Never the route, and never Garmin data.</li>
+  </ul>
+  <p>Nothing else is shared or sold, and there is no advertising or third-party analytics.</p>
+
+  <h2>Who sees it</h2>
+  <ul>
+    <li><b>You</b>, in the app.</li>
+    <li><b>Vicente</b>, as the server's operator, can access stored data. He looks at it only to fix problems.</li>
+    <li><b>Your club's coach</b>, if you join a club: your goal for the week, how you are doing and your streak, not your health data.</li>
+    <li><b>Anyone</b>: the public ranking and your challenges show your address or display name and your km. Your Garmin running summary (km per year, best times) appears on your public passport only if you turn that option on in the Coach.</li>
+  </ul>
+
+  <h2>Where and for how long</h2>
+  <p>On a server in Chile. Every night a backup copy goes to a private GitHub repository, without credentials and without data Garmin can provide again. Your data is kept while you use the app or until you delete it.</p>
+
+  <h2>How to delete your data</h2>
+  <p>In the app: <b>Coach → Garmin → Delete all my data</b>. Once you confirm, we delete at once your whole lab (runs, wellness, plan, profile, chat, answers and your Garmin credentials), your Telegram link and your linked phones. What is on the Stellar blockchain cannot be deleted. Earlier backup copies stay in the private history; if you want them deleted too, ask Vicente and he will do it.</p>
+  <p>You can also disconnect only Garmin, or unlink Telegram, without deleting anything else.</p>
+
+  <h2>Changes</h2>
+  <p>If this page changes in anything important, we will tell you in the app or on Telegram before it applies.</p>
+
+  <p class="dim">Training data from Garmin Connect is used with each runner's permission. Garmin and Garmin Connect are trademarks of Garmin Ltd. or its subsidiaries.</p>
+</main>
+</body>
+</html>

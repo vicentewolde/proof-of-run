@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Proof of Run · Adaptive marathon coach</title>
+  <meta name="description" content="Proof of Run by Verning: an adaptive marathon coach that reads your Garmin training, sleep and recovery and adjusts your plan every morning.">
+  <meta name="theme-color" content="#050810">
+  <meta property="og:title" content="Proof of Run · Adaptive marathon coach">
+  <meta property="og:description" content="Your plan adapts every morning to your Garmin training, sleep and recovery.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Bebas+Neue&display=swap">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2339ff14'/%3E%3Cpath d='M9 22l5-12 4 7 2-3 3 8' stroke='%23050810' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <style>
+    :root { --bg: #050810; --panel: #0b1120; --ink: #e8edf7; --dim: #9aa6bd; --acc: #39ff14; --line: #1c2740; color-scheme: dark; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--ink); font: 400 17px/1.6 Barlow, system-ui, sans-serif; }
+    main { max-width: 960px; margin: 0 auto; padding: 28px max(16px, env(safe-area-inset-right)) 64px max(16px, env(safe-area-inset-left)); }
+    a { color: var(--acc); }
+    nav { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .brand { color: var(--ink); text-decoration: none; font-weight: 700; display: inline-flex; gap: 8px; align-items: center; }
+    .brand i { width: 22px; height: 22px; border-radius: 6px; background: var(--acc); display: inline-block; }
+    .brand small { color: var(--dim); font-weight: 500; }
+    .hero { padding: 48px 0 24px; max-width: 720px; }
+    h1 { font: 400 clamp(2.8rem, 9vw, 4.6rem)/.95 "Bebas Neue", Impact, sans-serif; letter-spacing: .02em; margin: 0 0 16px; text-wrap: balance; }
+    h1 em { color: var(--acc); font-style: normal; }
+    .lead { font-size: 1.2rem; color: var(--ink); }
+    h2 { font: 400 2rem/1.05 "Bebas Neue", Impact, sans-serif; letter-spacing: .03em; color: var(--acc); margin: 48px 0 12px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; }
+    .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; min-width: 0; }
+    .card b { display: block; font-size: 1.05rem; margin-bottom: 4px; }
+    .card p { margin: 0; color: var(--dim); }
+    ol.steps { padding-left: 1.3em; } ol.steps li { margin: 8px 0; }
+    .box { background: var(--panel); border: 1px solid var(--line); border-left: 3px solid var(--acc); border-radius: 10px; padding: 14px 18px; }
+    .dim { color: var(--dim); font-size: .95rem; }
+    footer { margin-top: 56px; padding-top: 18px; border-top: 1px solid var(--line); color: var(--dim); font-size: .92rem; display: flex; gap: 16px; flex-wrap: wrap; }
+  </style>
+</head>
+<body>
+<main>
+  <nav>
+    <a class="brand" href="/coach"><i aria-hidden="true"></i>Proof of Run <small>by Verning</small></a>
+    <a href="/privacy">Privacy</a>
+  </nav>
+
+  <section class="hero">
+    <h1>A marathon coach that <em>reads your recovery</em> every morning</h1>
+    <p class="lead">Proof of Run builds your plan to race day from your own Garmin training, then adapts it each day to how you slept, your heart-rate variability and how hard the last sessions were. Built in Santiago, Chile, for runners and running clubs.</p>
+    <p class="dim">Free pilot with our first running club. Spanish and English.</p>
+  </section>
+
+  <h2>What it does</h2>
+  <div class="grid">
+    <div class="card"><b>A plan that adapts</b><p>Weeks to race day with base, build, specific and taper phases. Paces come from your current fitness, not from a goal you hope for. After a short week the volume holds instead of piling up.</p></div>
+    <div class="card"><b>Daily recovery</b><p>Sleep, HRV, resting heart rate, Body Battery and stress, each against your own 30-day normal. When recovery is low, the next hard session turns easy.</p></div>
+    <div class="card"><b>Every session scored</b><p>Laps and intervals from your watch are matched to what the plan asked: reps, pace, distance. A short written review tells you what went well and the one thing to adjust.</p></div>
+    <div class="card"><b>Honest race predictions</b><p>Fitness from heart rate and pace of your recent runs, calibrated to your own races, with the error it had on each of them. Marathon times follow your personal fade and your real weekly volume.</p></div>
+    <div class="card"><b>The whole week counts</b><p>Gym, bike, swim and long walks are part of your training load, so a hard gym day is not invisible to the plan.</p></div>
+    <div class="card"><b>A 10-second check</b><p>Before each run: legs, mood, pain. Pain turns the day into rest; heavy legs and a bad night make it easy. You get the day's session and the check on Telegram.</p></div>
+  </div>
+
+  <h2>How it works</h2>
+  <ol class="steps">
+    <li><b>Connect Garmin.</b> One step, only your own data, and you can disconnect or delete everything at any time.</li>
+    <li><b>Tell it your race.</b> Goal race and date, the days you can train, your best recent times.</li>
+    <li><b>Train.</b> Each morning the plan reads your night and your last sessions and gives you today's session, in the app and on Telegram.</li>
+    <li><b>Learn.</b> After each run you see your score, the coach's note and how your fitness and race predictions move.</li>
+  </ol>
+
+  <h2>Your data</h2>
+  <div class="box">
+    <p>Your Garmin data is used only to coach you. It is never sold, never used for advertising and never shown to other people unless you choose to share a summary on your public profile. GPS routes are not stored. An AI model (Anthropic's Claude) reads your training numbers only when you use the coach chat and to write each session's note; your data is not used to train it. You can delete all your data from the app in one step. <a href="/privacy">Read the privacy policy</a>.</p>
+  </div>
+
+  <h2>Who we are</h2>
+  <p>Verning is a running project from Santiago, Chile. Proof of Run is its first product, built by Vicente Wolde, a marathon runner who wanted a coach that listens to his watch. It runs today as a free pilot with a running club, and grows by invitation.</p>
+
+  <footer>
+    <span>Proof of Run · Verning · Santiago, Chile</span>
+    <a href="/privacy">Privacy</a>
+    <a href="/privacidad">Privacidad (ES)</a>
+    <span>Training data from Garmin Connect, with each runner's permission.</span>
+  </footer>
+</main>
+</body>
+</html>

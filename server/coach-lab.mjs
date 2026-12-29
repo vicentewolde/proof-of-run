@@ -1003,7 +1003,7 @@ export function labRoutes({ dataDir, Bad, owners, owner, key, review = null, max
       throw Object.assign(new Bad("the training lab is full on this server for now"), { status: 403 });
     return labOf(a);
   }
-  const statusOf = (L, a) => { const s = L.status(); return { ...s, garmin: { ...s.garmin, own: !isOwner(a) } }; };
+  const statusOf = (L, a) => { const s = L.status(); return { ...s, garmin: { ...s.garmin, own: !isOwner(a), public: read(join(L.dir, "public.json"), {}).garmin === true } }; };
 
   /** He pastes his Garmin Personal API key: Garmin must accept it before it is kept; null forgets it. */
   async function setGarmin(b) {
@@ -1028,6 +1028,8 @@ export function labRoutes({ dataDir, Bad, owners, owner, key, review = null, max
   return {
     "POST /api/lab/status": async (b) => statusOf(allow(b), b.address),
     "POST /api/lab/garmin": setGarmin,
+    /** Show (or hide) his Garmin running summary on his public passport. Off until he turns it on. */
+    "POST /api/lab/public": async (b) => { const L = allow(b); write(join(L.dir, "public.json"), { garmin: b.garmin === true, at: new Date(now()).toISOString() }); return { garmin: b.garmin === true }; },
     /** "Delete all my data": his whole lab folder (runs, wellness, plan, profile, chat, answers, Garmin key), at once. */
     "POST /api/lab/forget": async (b) => {
       const a = b?.address;
@@ -1087,7 +1089,8 @@ export function labRoutes({ dataDir, Bad, owners, owner, key, review = null, max
     labOf: existing,
     isOwner,
     /** His Garmin runs as passport history rows (server/history.mjs), races flagged; cached until the next sync. */
-    historyRows: (a) => existing(a)?.historyRows() ?? null,
+    // the public passport shows his Garmin summary only if he chose to (lab/public.json {garmin: true})
+    historyRows: (a) => { const L = existing(a); return L && read(join(L.dir, "public.json"), {}).garmin === true ? L.historyRows() : null; },
     /** The owner's lab, for the tests and old callers. */
     owner: () => (owner() ? labOf(owner()) : null),
   };

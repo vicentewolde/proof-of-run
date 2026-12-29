@@ -557,7 +557,10 @@ createServer(async (req, res) => {
   // the page for companies, insurers, municipalities and clubs (web/orgs.html)
   if (req.method === "GET" && /^\/(empresas|orgs)\/?$/.test(url.pathname) && serveFile(res, join(ROOT, "web/dist/orgs.html"))) return;
   // what the app keeps, who sees it, and how to delete it (web/privacy.html)
-  if (req.method === "GET" && /^\/(privacidad|privacy)\/?$/.test(url.pathname) && serveFile(res, join(ROOT, "web/dist/privacy.html"))) return;
+  if (req.method === "GET" && /^\/privacidad\/?$/.test(url.pathname) && serveFile(res, join(ROOT, "web/dist/privacy.html"))) return;
+  if (req.method === "GET" && /^\/privacy\/?$/.test(url.pathname) && serveFile(res, join(ROOT, "web/dist/privacy-en.html"))) return;
+  // the coach's public page in English (web/coach.html)
+  if (req.method === "GET" && /^\/coach\/?$/.test(url.pathname) && serveFile(res, join(ROOT, "web/dist/coach.html"))) return;
   if (duel.route(req, res, url, { root: ROOT, publicUrl: PUBLIC_URL, registry: REGISTRY })) return;
   if (bnty.route(req, res, url, { root: ROOT, publicUrl: PUBLIC_URL, registry: REGISTRY }) || rank.route(req, res, url, { root: ROOT, publicUrl: PUBLIC_URL })) return;
   if (ogRoute(req, res, url, { dataDir: DATA, eventById })) return;

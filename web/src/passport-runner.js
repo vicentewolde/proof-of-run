@@ -398,6 +398,7 @@ export function createRunner({ address, lang }) {
         ${others ? `<p class="hint">${esc(others)}</p>` : ""}
         ${years.length ? `<h3 class="pp-sub">${esc(t.hYears)}</h3><div class="rp-years">${years.map((y) => `<div class="rp-year"><span>${y.year}</span><span class="rp-bar"><i style="width:${Math.max(1.5, (100 * y.run_km) / max)}%"></i></span><b>${num(Math.round(y.run_km))}</b></div>`).join("")}</div>` : ""}
         ${h.longest ? `<p class="hint">${esc(t.hLongest)}: ${esc(km(h.longest.m))} km · ${esc(dur(h.longest.s))} · ${esc(day(h.longest.date))}</p>` : ""}
+        ${g ? `<p class="hint rp-garmin-attr">${lang === "en" ? "Data from Garmin Connect, shown because the runner chose to share it." : "Datos de Garmin Connect, visibles porque el corredor eligió compartirlos."}</p>` : ""}
         ${h.races?.length ? `<h3 class="pp-sub">${esc(t.hRaces)}</h3><div class="rp-races">${h.races.slice(0, 24).map((r) => `<div class="rp-race"><span class="hint">${esc(day(r.date))}</span><b>${esc(distLabel(r.m))}</b><span>${esc(dur(r.s))}</span></div>`).join("")}</div>` : ""}
         <p class="hint">${esc(g ? t.gSynced(day(h.importedAt)) : t.hImported(day(h.importedAt)))}${h.athlete ? ` · Strava: ${esc(h.athlete)}` : ""}</p>`;
     } else body = `<p class="hint">${esc(t.hEmpty)}</p>`;

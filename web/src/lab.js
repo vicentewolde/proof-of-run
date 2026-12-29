@@ -173,6 +173,8 @@ const ES = {
   "Your answer": "Tu respuesta", "Next": "Siguiente", "Back": "Atrás", "Skip": "Saltar", "Finish and adapt the plan": "Terminar y adaptar el plan",
   "Reading your answers and adapting the plan…": "Leyendo tus respuestas y adaptando el plan…",
   "What your coach understood": "Lo que entendió tu coach", "What the coach knows about you": "Lo que el coach sabe de ti", "Close": "Cerrar",
+  "Show my Garmin running summary (km per year, best times) on my public passport": "Mostrar mi resumen de Garmin (km por año, mejores tiempos) en mi pasaporte público",
+  "Training data from Garmin Connect, with your permission.": "Datos de entrenamiento de Garmin Connect, con tu permiso.",
   "Privacy: what the app keeps": "Privacidad: qué guarda la app", "Delete all my data": "Borrar todos mis datos", "Yes, delete everything": "Sí, borrar todo",
   "This deletes your runs, sleep, plan, profile, coach chat and Garmin key from the server, unlinks Telegram and signs out your linked phones. It cannot be undone. What is on Stellar stays.": "Esto borra del servidor tus corridas, sueño, plan, perfil, chat con el coach y tu clave de Garmin, desvincula Telegram y cierra la sesión de tus teléfonos vinculados. No se puede deshacer. Lo que está en Stellar se queda.",
   "Your data was deleted.": "Tus datos fueron borrados.",
@@ -241,6 +243,7 @@ async function click(e) {
     if (what === "garmin-off") { b.closest(".lab-step").querySelector(".lab-off").hidden = false; }
     if (what === "garmin-off-no") { b.closest(".lab-off").hidden = true; }
     if (what === "garmin-off-yes") { st = await call("/api/lab/garmin", { apiKey: null }); await render(); }
+    if (what === "public") { st.garmin.public = (await call("/api/lab/public", { garmin: !st.garmin.public })).garmin; await render(); }
     if (what === "forget") { b.closest(".lab-step").querySelector(".lab-forget").hidden = false; }
     if (what === "forget-no") { b.closest(".lab-forget").hidden = true; }
     if (what === "forget-yes") { await call("/api/lab/forget"); note(t("Your data was deleted.")); setTimeout(() => location.reload(), 1500); }
@@ -390,7 +393,9 @@ async function render() {
     ${g.configured ? `<p>${when ? `${t("Last sync")}: <b>${esc(when)}</b> · ${t("{r} runs · {d} days of sleep and HRV", { r: g.counts.runs, d: g.counts.days })}` : t("Never synced")}</p>
       ${g.error ? `<p class="lab-warn">${esc(g.error)}</p>` : ""}
       ${g.own ? `<p class="hint">${t("The key expires on the date you chose in Garmin: create a new one then and paste it here.")}</p>` : ""}
-      <button type="button" class="btn" data-lab="sync">${t("Sync Garmin")}</button>${off}`
+      <button type="button" class="btn" data-lab="sync">${t("Sync Garmin")}</button>${off}
+      <p class="hint"><label class="lab-public"><input type="checkbox" data-lab="public" ${g.public ? "checked" : ""}> ${t("Show my Garmin running summary (km per year, best times) on my public passport")}</label></p>
+      <p class="hint lab-garmin-attr">${t("Training data from Garmin Connect, with your permission.")}</p>`
     : g.own ? `<p class="lab-warn">${t("Connect your Garmin: your own key, only for your data.")}</p><ol class="lab-howto">
       <li>${t("Open Garmin Connect on the web (link below) and sign in.")}</li>
       <li>${t("Choose “Create key”, accept Garmin's terms and pick one year.")}</li>

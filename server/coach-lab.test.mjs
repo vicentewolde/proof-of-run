@@ -185,6 +185,9 @@ test("routes: every runner has his own lab, with his own Garmin key (kept encryp
   const g = await r["POST /api/lab/sync"]({ ...him, days: 30 });
   assert.equal(g.counts.runs, 1);
   assert.ok(calls.every(([, a]) => a !== "ApiKey owner-key"), "his lab never uses the owner's key");
+  assert.equal(r.historyRows(OTHER), null, "the public passport shows nothing from Garmin until he chooses to");
+  assert.deepEqual(await r["POST /api/lab/public"]({ ...him, garmin: true }), { garmin: true });
+  assert.equal((await r["POST /api/lab/status"](him)).garmin.public, true);
   assert.equal(r.historyRows(OTHER).rows.length, 1); assert.equal(r.historyRows(OWNER), null, "the owner's lab is apart");
   assert.equal((await r["POST /api/lab/status"]({ token: "ok", address: OWNER })).garmin.counts.runs, 0);
   await assert.rejects(r["POST /api/lab/garmin"]({ token: "ok", address: OWNER, apiKey: "x".repeat(20) }), /\.env/);
