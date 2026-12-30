@@ -121,7 +121,7 @@ body:has(#app:not([hidden])) .tabbar { display: grid; }
 .btn.sm { border-radius: 10px; }
 
 /* one tab at a time */
-body[data-tab="home"] #app > :is(section, .next-strip):not(#hero, #homeRun, #homeFeed) { display: none; } /* last run, today, live challenges, friends */ /* the hero already swipes through every live challenge */
+body[data-tab="home"] #app > :is(section, .next-strip):not(#hero, #homeRun, #homeDay, #homeFeed) { display: none; } /* last run, today, live challenges, friends */ /* the hero already swipes through every live challenge */
 body[data-tab="challenges"] #app > :is(section, .next-strip):not(#mine, #create, #coachSec) { display: none; }
 body[data-tab="coach"] #app > :is(section, .next-strip):not(#coachSec) { display: none; }
 body[data-tab="coach"] #coachSec .sec-head { display: none; }
@@ -243,10 +243,15 @@ body:not([data-tab="home"]):not([data-tab="challenges"]) .auto-bar { display: no
   .tabbar svg { width: 20px; height: 20px; }
   body[data-tab="home"] #app { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; grid-auto-flow: row dense; column-gap: 22px; }
   body[data-tab="home"] #app > * { grid-column: 1 / -1; }
-  body[data-tab="home"] #app > #homeRun { grid-column: 1; grid-row: 1 / span 3; margin: 0; }
-  body[data-tab="home"] #app > #hero { grid-column: 2; grid-row: 1; margin: 0; }
-  body[data-tab="home"] #app > .next-strip { grid-column: 2; grid-row: 2; margin: 0; }
-  body[data-tab="home"] #app > #homeFeed { grid-column: 2; grid-row: 3; margin: 0; }
+  /* left: the last run and how it went; right, top to bottom: today and recovery, live challenges, friends.
+     The last row takes the slack, so the right column stays packed at the top instead of spreading out. */
+  body[data-tab="home"] #app { grid-template-rows: auto auto auto minmax(0, 1fr); }
+  body[data-tab="home"] #app > #homeRun { grid-column: 1; grid-row: 1 / span 4; margin: 0; }
+  body[data-tab="home"] #app > #homeDay { grid-column: 2; grid-row: 1; margin: 0; }
+  body[data-tab="home"] #app > #hero { grid-column: 2; grid-row: 2; margin: 0; }
+  body[data-tab="home"] #app > .next-strip { grid-column: 2; grid-row: 3; margin: 0; }
+  body[data-tab="home"] #app > #homeFeed { grid-column: 2; grid-row: 4; margin: 0; align-self: start; }
+  body[data-tab="home"] #app > #homeDay[hidden] + #hero { grid-row: 1; }
   body[data-tab="home"] #app { padding-top: 22px; row-gap: 16px; }
   body[data-tab="home"] .next-strip { flex-wrap: wrap; }
   .hc, .hc-empty { padding: 22px 26px 22px; gap: 12px; }
@@ -255,6 +260,7 @@ body:not([data-tab="home"]):not([data-tab="challenges"]) .auto-bar { display: no
   .hc-title { font-size: 1.9rem; }
   .hc .btn.wide { padding: 13px; }
   #mine .list { display: grid; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); gap: 16px; }
+  #mine .done-fold { grid-column: 1 / -1; } /* the finished ones fold across both columns, and lay out in two inside */
 }
 
 /* ---------- phone ---------- */

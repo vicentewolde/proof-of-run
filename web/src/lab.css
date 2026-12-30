@@ -182,3 +182,43 @@
 .lab-kat li { display: flex; justify-content: space-between; gap: 8px; color: var(--muted); border-bottom: 1px solid var(--line); padding: 4px 0; }
 .lab-kat b { color: var(--ink); font: 700 13px var(--mono); }
 @media (max-width: 520px) { .lab-paces { grid-template-columns: 1fr 1fr; } }
+
+/* computer (#ux-desktop): wide screens use two columns instead of stretching each list across the whole width */
+@media (min-width: 900px) {
+  .lab { padding: 18px 22px; gap: 14px; }
+  .lab-pane[data-pane="plan"], .lab-pane[data-pane="progress"] { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; grid-auto-flow: row dense; gap: 14px; }
+  .lab-pane[data-pane="plan"] > *, .lab-pane[data-pane="progress"] > * { grid-column: 1 / -1; }
+  /* Plan: the week on the left, paces and the season stacked on the right; then adjustments | days off */
+  .lab-pane[data-pane="plan"] > .lab-card:nth-child(2) { grid-column: 1; grid-row: span 2; }
+  .lab-pane[data-pane="plan"] > .lab-card:nth-child(3), .lab-pane[data-pane="plan"] > .lab-card:nth-child(4) { grid-column: 2; }
+  .lab-pane[data-pane="plan"] > .lab-card:nth-child(5) { grid-column: 1; }
+  .lab-pane[data-pane="plan"] > .lab-card:nth-child(6) { grid-column: 2; }
+  .lab-pane[data-pane="plan"] > .lab-iv { grid-column: 1 / -1; }
+  .lab-paces { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  /* Progress: race day next to "if you raced today" */
+  .lab-pane[data-pane="progress"] > .lab-hero { grid-column: 1; }
+  .lab-pane[data-pane="progress"] > .lab-hero + .lab-card { grid-column: 2; }
+  .lab-session b { font-size: 1.6rem; }
+  .lab-steps { font-size: .92rem; }
+  .lab-week { font-size: 14px; }
+  .lab-week li { padding: 5px 6px; }
+}
+@media (min-width: 900px) {
+  /* tables and bar rows keep their columns together instead of spreading over the whole card */
+  .lab-table { width: auto; min-width: 55%; }
+  .lab-table th, .lab-table td { padding-right: 28px; }
+  .lab-eff { grid-template-columns: 230px minmax(0, 380px) auto; justify-content: start; }
+  .lab .hint, .lab-card small, .lab-fold small { font-size: .84rem; }
+}
+@media (min-width: 900px) {
+  .lab .lab-eff { grid-template-columns: 230px minmax(0, 380px) auto; justify-content: start; }
+  .lab-wos { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 32px; }
+  .lab-wos > li:nth-child(2) { border-top: 0; }
+  .lab-wos .lab-table { width: 100%; min-width: 0; }
+}
+@media (min-width: 900px) {
+  /* settings: short answers (a time, a date) do not need 750 px wide boxes */
+  .lab-pane[data-pane="settings"] .lab-form { max-width: 640px; }
+  /* the chat gets the screen's height instead of a short scroll box */
+  .lab-msgs { max-height: min(62vh, 680px); }
+}

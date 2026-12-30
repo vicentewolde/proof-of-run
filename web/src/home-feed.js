@@ -68,7 +68,10 @@ export function setupHomeFeed(c) {
   if (!app || $("homeRun")) return;
   const run = Object.assign(document.createElement("section"), { id: "homeRun", className: "home-run", hidden: true });
   const feed = Object.assign(document.createElement("section"), { id: "homeFeed", className: "home-feed", hidden: true });
+  // today's session and recovery: their own block, so on a computer they sit in the right column next to the run
+  const day = Object.assign(document.createElement("section"), { id: "homeDay", className: "home-run", hidden: true });
   ($("hero") ?? $("nextStrip") ?? app.querySelector(".account"))?.before(run);
+  run.after(day);
   ($("nextStrip") ?? app.querySelector(".account"))?.after(feed);
   document.addEventListener("click", onClick);
 }
@@ -88,7 +91,9 @@ export async function renderHomeFeed() {
     ctx.api(`/api/feed?a=${[me, ...friends()].join(",")}`).catch(() => null),
   ]);
   runBox.hidden = false;
-  runBox.innerHTML = lab?.last ? garminRun(lab) + sessionCard(lab.session) + recoveryCard(lab.recovery) + todayCard(lab) : pub?.activities?.length ? plainRun(pub) : emptyRun(me);
+  runBox.innerHTML = lab?.last ? garminRun(lab) + sessionCard(lab.session) : pub?.activities?.length ? plainRun(pub) : emptyRun(me);
+  const dayBox = $("homeDay");
+  if (dayBox) { const h = lab?.last ? todayCard(lab) + recoveryCard(lab.recovery) : ""; dayBox.hidden = !h; dayBox.innerHTML = h; }
   if (feedBox) { feedBox.hidden = false; feedBox.innerHTML = feedHtml(feed?.items ?? [], me); hydrate(feedBox); }
   if (key && lab) {
     // a quick look at Garmin for runs not here yet (the server checks every 15 min too); new ones → draw again
