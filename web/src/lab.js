@@ -183,7 +183,7 @@ const ES = {
   "Adjusted: pain in your check, rest today": "Ajustado: dolor en tu chequeo, hoy descanso", "Adjusted: your check, so easy today": "Ajustado: por tu chequeo, hoy suave", "Adjusted: your check, fewer reps": "Ajustado: por tu chequeo, menos repeticiones",
   "You reported pain in today's check: today became rest.": "Anotaste dolor en el chequeo de hoy: el día quedó como descanso.",
   "Today's check (legs, mood, sleep): today became easy.": "Tu chequeo de hoy (piernas, ánimo, sueño): hoy pasó a suave.",
-  "Today's check: a third fewer reps.": "Tu chequeo de hoy: un tercio menos de repeticiones.", "Nothing in the preferences changed.": "No cambió ninguna preferencia.",
+  "Today's check: a third fewer reps.": "Tu chequeo de hoy: un tercio menos de repeticiones.", "Nothing in the preferences changed.": "No cambió ninguna preferencia.", "Recovery {s}/100": "Recuperación {s}/100",
 };
 const DOW = lang === "es" ? ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"] : ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const t = (k, v = {}) => { let s = lang === "es" ? ES[k] ?? k : k; for (const [a, b] of Object.entries(v)) s = s.split(`{${a}}`).join(String(b)); return s; };
@@ -475,7 +475,8 @@ function steps(pl, d) {
     if (x.kind === "cooldown") return `${x.km} km ${t("cool-down")}`;
     if (x.kind === "reps") return t("{n} × {d} m at {p}, {r} jog between", { n: x.n, d: x.distM, p: PACE(pl, x.pace) + "/km", r: x.restS >= 120 ? `${x.restS / 60} min` : `${x.restS} s` });
     if (x.kind === "strides") return t("{n} strides of {s} s", { n: x.n, s: x.sec });
-    if (x.kind === "run") return x.pace === "easy" ? t("{k} km easy", { k: x.km }) + ` (${PACE(pl, "easy")}/km)` : t("{k} km at {p}", { k: x.km, p: `${PACE(pl, x.pace)}/km (${t(x.pace)})` }) + (x.pace === "marathon" && pl.goalPaceS ? ` · ${t("goal pace")} ${pace(pl.goalPaceS)}` : "");
+    // an easy day shows the same range as its headline: a day already run keeps its morning paces (d.pace), not today's
+    if (x.kind === "run") return x.pace === "easy" ? t("{k} km easy", { k: x.km }) + ` (${d.type === "easy" && d.pace ? `${pace(d.pace[0])}–${pace(d.pace[1])}` : PACE(pl, "easy")}/km)` : t("{k} km at {p}", { k: x.km, p: `${PACE(pl, x.pace)}/km (${t(x.pace)})` }) + (x.pace === "marathon" && pl.goalPaceS ? ` · ${t("goal pace")} ${pace(pl.goalPaceS)}` : "");
     if (x.kind === "race") return `${x.km} km`;
     return "";
   }).filter(Boolean);
@@ -530,7 +531,10 @@ function planParts(o) {
   const season = `<div class="lab-card"><span class="label">${t("Season")} · ${t("peak {k} km/week", { k: pl.peakKm })} · ${esc(pl.weeks.length)} ${t("weeks")}</span>
     <div class="lab-season" role="img" aria-label="${pl.weeks.map((w) => w.targetKm).join(", ")} km">${pl.weeks.map((w) => `<i class="ph-${esc(w.phase)}${w.start === wk.start ? " is-now" : ""}" style="height:${Math.max(4, (w.targetKm / max) * 100)}%" title="${esc(w.start)} · ${esc(w.targetKm)} km · ${esc(t(w.phase))}"></i>`).join("")}</div>
     <div class="lab-legend">${["base", "build", "specific", "taper"].map((p) => `<span class="ph-${p}"><i></i>${t(p)}</span>`).join("")}</div></div>`;
-  const log = o.log?.length ? `<ul class="lab-log">${o.log.map((e) => `<li><span>${esc(dm(e.day))}</span><div>${e.reasons.map((r) => `<p>${esc(reasonText(r))}</p>`).join("")}${e.changes.slice(0, 4).map((c) => `<p class="hint">${esc(t("{d}: {a} → {b}", { d: dm(c.date), a: `${t(TYPE[c.from.type] ?? c.from.type)} ${c.from.km ?? 0} km`, b: `${t(TYPE[c.to.type] ?? c.to.type)} ${c.to.km ?? 0} km` }))}</p>`).join("")}</div></li>`).join("")}</ul>`
+  // a change that leaves the day as it was (same type, same km) is noise: only real changes are listed
+  const same = (c) => c.from.type === c.to.type && (c.from.km ?? 0) === (c.to.km ?? 0);
+  const logs = (o.log ?? []).map((e) => ({ ...e, changes: e.changes.filter((c) => !same(c)) })).filter((e) => e.reasons.length || e.changes.length);
+  const log = logs.length ? `<ul class="lab-log">${logs.map((e) => `<li><span>${esc(dm(e.day))}</span><div>${e.reasons.map((r) => `<p>${esc(reasonText(r))}</p>`).join("")}${e.changes.slice(0, 4).map((c) => `<p class="hint">${esc(t("{d}: {a} → {b}", { d: dm(c.date), a: `${t(TYPE[c.from.type] ?? c.from.type)} ${c.from.km ?? 0} km`, b: `${t(TYPE[c.to.type] ?? c.to.type)} ${c.to.km ?? 0} km` }))}</p>`).join("")}</div></li>`).join("")}</ul>`
     : `<p class="hint">${t("No adjustments yet: the plan adapts after each Garmin sync (every 3 hours).")}</p>`;
   const pf = o.prefs;
   const dayOpts = (sel) => DOW.map((n, i) => `<option value="${i}"${sel === i ? " selected" : ""}>${n}</option>`).join("");
@@ -566,11 +570,13 @@ function planParts(o) {
 
 /** Today: what to run, whether to run it hard, and one thing the coach wants to know. Nothing else. */
 function todayView(s, p) {
-  const r = s.readiness, hrv = r.hrv?.status ?? "unknown";
+  // the recovery score (sleep, resting HR, Body Battery, stress) as on Telegram; HRV alone only when there is no score
+  const r = s.readiness, rec = r.recovery?.score != null ? r.recovery : null, hrv = rec?.status ?? r.hrv?.status ?? "unknown";
   const advice = { green: "Train as planned.", amber: "Keep it easy today.", red: "Rest or very easy.", unknown: "Needs 14 days of HRV from the watch." }[hrv];
+  const chip = rec ? `${t("Recovery {s}/100", { s: esc(rec.score) })} · ${t(advice)}` : `${t(advice)}${r.rhr ? ` · ${t("resting HR")} ${esc(r.rhr)}` : ""}`;
   return `${p.empty ?? p.sessions}
     <div class="lab-strip">
-      <span class="lab-chip is-${hrv}" title="${t("Readiness")}"><i></i>${t(advice)}${r.rhr ? ` · ${t("resting HR")} ${esc(r.rhr)}` : ""}</span>
+      <span class="lab-chip is-${hrv}" title="${t("Readiness")}"><i></i>${chip}</span>
       ${s.race ? `<span class="lab-chip">${t("{w} weeks to {r}", { w: Math.floor(s.race.weeks), r: esc(s.race.name) })}</span>` : ""}
     </div>
     ${p.weekBar ?? ""}
@@ -609,7 +615,7 @@ function raceDayCard(s) {
     <div class="lab-hero-row"><div><b>${clock(pr.ifFitnessNow)}</b><small>${t("following the plan, with today's fitness")}</small></div>
       ${pr.ifBestFitness ? `<div><b>${clock(pr.ifBestFitness.s)}</b><small>${t("if you get back to your level of {d}", { d: esc(pr.ifBestFitness.from.date.slice(0, 7)) })}</small></div>` : ""}</div>
     ${pr.goalHalfS ? `<p>${t("Goal {g}: you need to be able to run a {h} half marathon by then.", { g: `<b>${esc(s.goal?.time ?? "")}</b>`, h: `<b>${clock(pr.goalHalfS)}</b>` })}</p>` : ""}
-    <details class="lab-fold"><summary>${t("Finish time by training volume")}</summary><small>${pr.kAt.map((x) => `${x.km} km/${t("wk")} → ${clock(x.s)}`).join(" · ")}</small></details></div>`;
+    <details class="lab-fold"><summary>${t("Finish time by training volume")}</summary><ul class="lab-kat">${pr.kAt.map((x) => `<li><span>${x.km} km/${t("wk")}</span><b>${clock(x.s)}</b></li>`).join("")}</ul></details></div>`;
 }
 
 /** Garmin's VO2max next to the app's VDOT: different scales, so the 8-week trends are what is compared. */
