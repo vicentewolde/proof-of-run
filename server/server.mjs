@@ -127,9 +127,20 @@ function view(id, maxAge = 4_000) {
   if (hit && Date.now() - hit.at < maxAge) return hit.p;
   const p = viewFresh(id);
   viewCache.set(String(id), { at: Date.now(), p });
-  p.catch(() => viewCache.delete(String(id)));
+  p.then((v) => lastView.set(String(id), { at: Date.now(), v }), () => viewCache.delete(String(id)));
   return p;
 }
+// The escrow read (Trustless Work) takes ~1.7 s per challenge, so a list of 12 took ~4 s. Lists answer with the last
+// good view (the judge refreshes every one each 30 s) and refresh it in the background; anything that changes a
+// challenge through this server forgets it, so the runner never sees an old state right after acting.
+const lastView = new Map(); // id -> { at, v }
+function viewQuick(id) {
+  const hit = lastView.get(String(id));
+  if (!hit || Date.now() - hit.at > 90_000) return view(id);
+  if (Date.now() - hit.at > 4_000) view(id).catch(() => {});
+  return Promise.resolve(hit.v);
+}
+const forgetView = (id) => { if (id == null) { lastView.clear(); viewCache.clear(); } else { lastView.delete(String(id)); viewCache.delete(String(id)); } };
 async function mapLimit(items, n, fn) {
   const out = new Array(items.length);
   let i = 0;
@@ -190,7 +201,9 @@ const api = {
   /** Any signed Trustless Work transaction goes back through Trustless Work. */
   "POST /api/tw/send": async ({ signedXdr }) => {
     need(typeof signedXdr === "string" && signedXdr.length < 100_000, "signedXdr required");
-    return call("POST", "/helper/send-transaction", { signedXdr });
+    const r = await call("POST", "/helper/send-transaction", { signedXdr });
+    forgetView(); // a funding, release or dispute just changed some escrow
+    return r;
   },
 
   /** Step 4 (after the runner signs `open` in the registry): remember it so the judge watches it. */
@@ -215,7 +228,7 @@ const api = {
   "GET /api/challenges": async (_b, q) => {
     const who = q.get("address");
     const ids = Object.keys(db.challenges);
-    const out = await mapLimit(ids.sort((a, b) => b - a).slice(0, 30), 8, (id) => view(id).catch((e) => ({ id: Number(id), error: e.message })));
+    const out = await mapLimit(ids.sort((a, b) => b - a).slice(0, 30), 8, (id) => viewQuick(id).catch((e) => ({ id: Number(id), error: e.message })));
     return out.filter((x) => !who || x.runner === who || x.witness === who);
   },
 
@@ -266,6 +279,7 @@ const api = {
       tx.sign(kp);
       return send(tx.toXDR());
     });
+    forgetView(id);
     judgeSoon(id);
     sawRun(id, r.value, pub.meters); // the order brand bounties pay in, and each run's metres ("single run")
     recent = null;
@@ -415,7 +429,7 @@ const busy = new Set();
 async function judgeOne(id) {
   if (busy.has(id)) return;
   busy.add(id);
-  try { await judge(id, (...a) => console.log(new Date().toISOString(), ...a)); } catch (e) { console.error("judge", id, e.message); } finally { busy.delete(id); }
+  try { await judge(id, (...a) => console.log(new Date().toISOString(), ...a)); } catch (e) { console.error("judge", id, e.message); } finally { busy.delete(id); forgetView(id); }
 }
 const judgeSoon = (id) => { if (NO_JUDGE) return; if (db.challenges[id]?.event) return checkinSoon(id); setTimeout(() => judgeOne(id), 3000); };
 async function judgeAll() {
@@ -444,6 +458,7 @@ if (!NO_JUDGE) {
   // keep the public board warm so the landing page loads it at once
   setInterval(() => api["GET /api/recent"]().catch(() => {}), 50_000);
   setTimeout(() => api["GET /api/recent"]().catch(() => {}), 2_000);
+  setTimeout(() => mapLimit(Object.keys(db.challenges), 8, (id) => view(id).catch(() => {})), 1_000); // warm the lists
 }
 
 // ---------- the public page of one challenge: /c/<id> ----------
