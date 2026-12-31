@@ -74,6 +74,7 @@ export function setupHomeFeed(c) {
   run.after(day);
   ($("nextStrip") ?? app.querySelector(".account"))?.after(feed);
   document.addEventListener("click", onClick);
+  stayFresh();
 }
 
 const labKey = (me) => { try { const k = JSON.parse(localStorage.getItem(`rop-lab-${me}`) ?? "null"); return k && k.expires > Date.now() + 60_000 ? k.key : null; } catch { return null; } };
@@ -90,6 +91,7 @@ export async function renderHomeFeed() {
     ctx.api(`/api/activities?address=${me}&limit=7`).catch(() => null),
     ctx.api(`/api/feed?a=${[me, ...friends()].join(",")}`).catch(() => null),
   ]);
+  shown = lab ? sig(lab) : null; drawnAt = Date.now();
   runBox.hidden = false;
   runBox.innerHTML = lab?.last ? garminRun(lab) + sessionCard(lab.session) : pub?.activities?.length ? plainRun(pub) : emptyRun(me);
   const dayBox = $("homeDay");
@@ -104,6 +106,16 @@ export async function renderHomeFeed() {
   }
 }
 let refreshing = false, reviewWait = false;
+// what Home shows now: the last run, its review and the last sync; a change means Home is out of date
+let shown = null, drawnAt = 0;
+const sig = (lab) => `${lab.last?.id ?? ""}|${lab.session?.review ? 1 : 0}|${lab.sync ?? ""}`;
+/** Home open on the phone: back from another app, or every 5 min while it stays open, catch what arrived meanwhile. */
+function stayFresh() {
+  const onHome = () => !document.hidden && $("homeRun") && !$("homeRun").hidden && $("homeRun").offsetParent !== null;
+  const check = () => { if (onHome() && Date.now() - drawnAt > 60_000) refresh(false); };
+  document.addEventListener("visibilitychange", check);
+  setInterval(check, 5 * 60_000);
+}
 async function refresh(force) {
   const me = ctx?.me(), key = me && labKey(me);
   if (!key || refreshing) return;
@@ -115,6 +127,16 @@ async function refresh(force) {
   try {
     const r = await ctx.api("/api/lab/refresh", { labKey: key, address: me, force, tz: TZ });
     if (r.fresh > 0) { reviewWait = false; refreshing = false; await renderHomeFeed(); note(t("New run from Garmin")); return; }
+    // the server may already have it (its own check every 15 min): draw again whenever what it has is newer than the screen
+    if (force || shown !== null) {
+      const lab = await ctx.api("/api/lab/home", { labKey: key, address: me, tz: TZ }).catch(() => null);
+      if (lab && sig(lab) !== shown) {
+        const newRun = (lab.last?.id ?? "") !== (shown ?? "").split("|")[0];
+        refreshing = false; await renderHomeFeed();
+        if (force) note(t(newRun ? "New run from Garmin" : "Up to date with Garmin"));
+        return;
+      }
+    }
     if (force) note(t("Up to date with Garmin"));
   } catch (e) { if (force) note(t(e.message) || t("Garmin is not answering right now. Try again in a minute.")); }
   finally { refreshing = false; const b = document.querySelector("[data-home-refresh]"); if (b) b.disabled = false; }
