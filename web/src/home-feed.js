@@ -14,7 +14,9 @@ import { openWeekReport } from "./week-report.js";
 const ES = {
   "How did it feel?": "¿Cómo te sentiste?", "Very easy": "Muy fácil", "Easy": "Fácil", "Fair": "Justo", "Hard": "Duro", "Very hard": "Muy duro",
   "You said it felt: {f}": "Dijiste que se sintió: {f}", "change": "cambiar", "Effort on your watch: {r}/10": "Esfuerzo en tu reloj: {r}/10", "Saved": "Anotado",
-  "Recovery today": "Recuperación de hoy", "Ready to train hard": "Listo para entrenar fuerte", "Go easy on intensity": "Baja un poco la intensidad",
+  "Recovery today": "Recuperación de hoy",
+  "You slept without your watch: no sleep or HRV last night, so this morning's resting HR and Body Battery do not count against you.": "Dormiste sin reloj: sin sueño ni VFC de anoche, el pulso en reposo y la Body Battery de esta mañana no cuentan en contra.",
+  "Recovery came out low, but your session stays as planned: go by feel. If it is low again tomorrow, the plan adjusts.": "Tu recuperación salió baja, pero tu sesión se mantiene: hazla por sensaciones. Si mañana sigue baja, el plan se ajusta.", "Ready to train hard": "Listo para entrenar fuerte", "Go easy on intensity": "Baja un poco la intensidad",
   "Recover: easy or rest": "Recupera: suave o descanso", "Sleep": "Sueño", "HRV": "VFC", "Resting HR": "FC en reposo", "Body Battery": "Body Battery",
   "Stress yesterday": "Estrés ayer", "normal {b}": "normal {b}", "{s} sleep score": "puntaje de sueño {s}",
   "Wear your watch to sleep: sleep and HRV make this score much better.": "Duerme con el reloj: con sueño y VFC este puntaje es mucho más preciso.",
@@ -201,6 +203,8 @@ function recDetail(x) {
   return `${x.value} · ${t("normal {b}", { b: x.base })}`;
 }
 function recoveryCard(r) {
+  const noWatch = r?.noWatch ? `<p class="hint">${t("You slept without your watch: no sleep or HRV last night, so this morning's resting HR and Body Battery do not count against you.")}</p>` : "";
+  if (r?.noWatch && r.score == null) return `<article class="td ss rc"><div class="lr-top"><span class="hc-kicker">${t("Recovery today")}</span><span class="hint">${t("From your Garmin")}</span></div>${noWatch}</article>`;
   if (!r || r.score == null) return "";
   const g = { green: "good", amber: "fair", red: "poor" }[r.status];
   const verdict = { green: "Ready to train hard", amber: "Go easy on intensity", red: "Recover: easy or rest" }[r.status];
@@ -212,7 +216,7 @@ function recoveryCard(r) {
       <div class="ss-what"><div class="td-title">${t(verdict)}</div><p class="td-sub">${t("Compared with your own last 30 days.")}</p></div>
     </div>
     <div class="ss-parts">${parts}</div>
-    ${r.missing?.includes("sleep") ? `<p class="hint">${t("Wear your watch to sleep: sleep and HRV make this score much better.")}</p>` : ""}
+    ${noWatch || (r.missing?.includes("sleep") ? `<p class="hint">${t("Wear your watch to sleep: sleep and HRV make this score much better.")}</p>` : "")}
   </article>`;
 }
 const friends = () => contacts().filter((c) => c.kind !== "club").map((c) => c.address).slice(0, 39);
@@ -298,6 +302,7 @@ function todayCard(h) {
     ${paceTxt || detail ? `<p class="td-sub">${esc([detail, paceTxt].filter(Boolean).join(" · "))}</p>` : ""}
     ${d.gym ? `<p class="td-gym">${esc(t("+ gym {m} min", { m: d.gym.min }))}${d.gym.done ? " ✓" : ""}</p>` : ""}
     ${d.away ? `<p class="hint">${t("away")}: ${esc(d.away)}</p>` : ""}
+    ${d.caution && !done ? `<p class="hint">${t("Recovery came out low, but your session stays as planned: go by feel. If it is low again tomorrow, the plan adjusts.")}</p>` : ""}
     ${wk ? `<div class="td-week"><span class="field-l">${t("This week")}</span><span class="td-bar"><i style="width:${pct.toFixed(0)}%"></i></span><b>${num(wk.doneKm)} / ${num(wk.plannedKm)} km</b></div>` : ""}
     ${tm ? `<p class="hint">${t("Tomorrow")}: ${esc(tm.type === "rest" ? t("Rest") : `${t(tm.title ?? tm.type)} ${num(tm.km)} km`)}${tm.gym ? ` ${esc(t("+ gym {m} min", { m: tm.gym.min }))}` : ""}</p>` : ""}
     <button type="button" class="btn dark wide" data-home-coach="1">${t("Open the coach")}</button>

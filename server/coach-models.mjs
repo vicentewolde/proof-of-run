@@ -296,21 +296,25 @@ export function recovery(wellness, today) {
     }
   }
   const t = W[today] ?? {};
+  // a night without the watch (it bothers some runners): no sleep and no HRV. Garmin then takes the resting HR from the
+  // day (higher) and Body Battery never recharges, so both would read as a bad night that did not happen: leave them out
+  const noWatch = !(t.sleepS > 0) && !(t.hrv > 0) && (t.rhr > 0 || t.bb > 0);
   if (t.sleepS > 0) {
     let s = clamp(((t.sleepS / 3600 - 4.5) / 3) * 100);
     if (t.sleepScore > 0) s = Math.round((s + t.sleepScore) / 2);
     parts.push({ key: "sleep", w: 20, score: s, value: Math.round(t.sleepS / 60), sleepScore: t.sleepScore ?? null });
   }
   const rhrM = mean("rhr");
-  if (t.rhr > 0 && rhrM) parts.push({ key: "rhr", w: 20, score: clamp(100 - Math.max(0, t.rhr - rhrM) * 12.5), value: t.rhr, base: r1(rhrM), delta: r1(t.rhr - rhrM) });
+  if (!noWatch && t.rhr > 0 && rhrM) parts.push({ key: "rhr", w: 20, score: clamp(100 - Math.max(0, t.rhr - rhrM) * 12.5), value: t.rhr, base: r1(rhrM), delta: r1(t.rhr - rhrM) });
   const bbM = mean("bb");
-  if (t.bb > 0 && bbM) parts.push({ key: "bb", w: 20, score: Math.min(clamp(100 - Math.max(0, bbM - t.bb) * 3), clamp(t.bb * 1.25)), value: t.bb, base: Math.round(bbM) });
+  if (!noWatch && t.bb > 0 && bbM) parts.push({ key: "bb", w: 20, score: Math.min(clamp(100 - Math.max(0, bbM - t.bb) * 3), clamp(t.bb * 1.25)), value: t.bb, base: Math.round(bbM) });
   const stM = mean("stress", yesterday), st = W[yesterday]?.stress;
   if (st != null && stM != null) parts.push({ key: "stress", w: 10, score: clamp(100 - Math.max(0, st - stM) * 4), value: st, base: Math.round(stM) });
   const missing = ["hrv", "sleep"].filter((k) => !parts.some((p) => p.key === k));
-  if (parts.length < 2) return { status: "unknown", score: null, parts, missing };
+  const nw = noWatch ? { noWatch: true } : {};
+  if (parts.length < 2) return { status: "unknown", score: null, parts, missing, ...nw };
   const wsum = parts.reduce((a, p) => a + p.w, 0), score = Math.round(parts.reduce((a, p) => a + p.score * p.w, 0) / wsum);
-  return { status: score >= 70 ? "green" : score >= 50 ? "amber" : "red", score, parts, missing };
+  return { status: score >= 70 ? "green" : score >= 50 ? "amber" : "red", score, parts, missing, ...nw };
 }
 
 /**

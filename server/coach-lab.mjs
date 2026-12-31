@@ -336,6 +336,9 @@ export function athleteState({ profile, activities, others = [], check = null, w
   const hrv = hrvDays.length && hrvDays.at(-1) >= addDay(today, -1) ? hrvReadiness(hrvDays.map((d) => wellness[d].hrv))
     : { status: "unknown", reason: hrvDays.length ? `no HRV since ${hrvDays.at(-1)} (the watch measures it only when worn to sleep)` : "no HRV yet" };
   const rec = recovery(wellness, today);
+  // yesterday's morning too: the plan changes today's session only when two mornings in a row look bad (coach-plan.mjs)
+  const yday = addDay(today, -1), recY = recovery(wellness, yday);
+  const worn = (d) => wellness?.[d] && (wellness[d].sleepS > 0 || wellness[d].hrv > 0);
   const vo2Days = days.filter((d) => wellness[d].vo2 > 0), vo2Day = vo2Days.at(-1);
   const vo2Then = vo2Day && vo2Days.filter((d) => d <= addDay(vo2Day, -56)).at(-1);
   const rhrs = days.slice(-30).map((d) => wellness[d].rhr).filter(Boolean);
@@ -388,7 +391,9 @@ export function athleteState({ profile, activities, others = [], check = null, w
     crossTraining: otherRows.length ? { week: crossWindow(7), month: crossWindow(28),
       recent: otherRows.slice(-6).reverse().map((o) => ({ date: o.date, kind: o.kind, min: Math.round(o.durS / 60), avgHr: o.avgHr ?? null })) } : null,
     load: form ? { ctl: Math.round(form.ctl), atl: Math.round(form.atl), tsb: Math.round(form.tsb), basis: hrOk ? "trimp" : "minutes", last42: chart.slice(-42).map((r) => ({ date: r.date, ctl: Math.round(r.ctl), atl: Math.round(r.atl), tsb: Math.round(r.tsb) })) } : null,
-    readiness: { hrv, recovery: rec, check: check && check.date === today ? { ...check, verdict: checkVerdict(check) } : null, garminVo2: vo2Day ? { value: wellness[vo2Day].vo2, date: vo2Day, change8w: vo2Then ? Math.round((wellness[vo2Day].vo2 - wellness[vo2Then].vo2) * 10) / 10 : null } : null, rhr: rhrToday, rhrMean: rhrMean && Math.round(rhrMean * 10) / 10, rhrUp: rhrToday && rhrMean ? rhrToday - rhrMean >= 5 : null },
+    readiness: { hrv, recovery: rec, check: check && check.date === today ? { ...check, verdict: checkVerdict(check) } : null, garminVo2: vo2Day ? { value: wellness[vo2Day].vo2, date: vo2Day, change8w: vo2Then ? Math.round((wellness[vo2Day].vo2 - wellness[vo2Then].vo2) * 10) / 10 : null } : null, rhr: rhrToday, rhrMean: rhrMean && Math.round(rhrMean * 10) / 10, rhrUp: rhrToday && rhrMean && worn(today) ? rhrToday - rhrMean >= 5 : null,
+      yesterday: { recovery: recY.status, hrvRed: hrvDays.filter((d) => d <= yday).length >= 1 && hrvDays.filter((d) => d <= yday).at(-1) >= addDay(yday, -1) ? hrvReadiness(hrvDays.filter((d) => d <= yday).map((d) => wellness[d].hrv)).status === "red" : false,
+        rhrUp: wellness?.[yday]?.rhr && rhrMean && worn(yday) ? wellness[yday].rhr - rhrMean >= 5 : false } },
     guards: { nextLongRunMaxKm: Math.round((longRunCheck(1, longest30 || null)?.limitKm ?? 10) * 10) / 10 },
     recent: runs.slice(-10).reverse().map((r) => runOut(r, fit[r.id])),
     // quality sessions (reps found in the FIT file), newest first, and how he felt lately
@@ -452,10 +457,12 @@ export function morningText(o, s) {
   const lines = [`🏃 <b>Hoy, ${dd(d.date)}: ${ES_TYPE[d.type] ?? d.type}${d.km ? ` · ${d.km} km` : ""}</b>${d.pace ? ` a ${mmss(d.pace[0])}–${mmss(d.pace[1])}/km` : ""}`];
   for (const x of steps) lines.push(`• ${htmlEsc(x)}`);
   if (d.adapted) lines.push(`⚠️ Ajustado hoy: ${{ "hrv-red": "VFC baja", "rhr-up": "FC en reposo alta", fatigue: "fatiga acumulada", "hrv-amber": "VFC algo baja", "recovery-red": "recuperación baja", "recovery-amber": "recuperación regular", "check-pain": "dolor en tu chequeo", "check-easy": "tu chequeo", "check-trim": "tu chequeo" }[d.adapted] ?? d.adapted}.`);
+  if (d.caution && !d.adapted) lines.push("⚠️ Tu recuperación salió baja, pero mantenemos la sesión que tenías: hazla por sensaciones. Si mañana sigue baja, el plan la ajusta.");
   const r = s?.readiness, rec = r?.recovery;
+  if (rec?.noWatch) lines.push("😴 Dormiste sin reloj: sin sueño ni VFC, el pulso en reposo y la Body Battery de esta mañana no cuentan en contra.");
   if (rec?.score != null) lines.push(`${{ green: "🟢", amber: "🟡", red: "🔴" }[rec.status]} Recuperación ${rec.score}/100: ${recoveryLine(rec)}`);
   else lines.push(`VFC ${ES_HRV[r?.hrv?.status ?? "unknown"]} · FC reposo ${r?.rhr ?? "–"}${r?.rhrUp ? " (alta)" : ""}`);
-  lines.push(`Frescura ${s?.load?.tsb ?? "–"}${rec?.missing?.includes("sleep") ? " · duerme con el reloj para medir sueño y VFC" : ""}`);
+  lines.push(`Frescura ${s?.load?.tsb ?? "–"}${rec?.missing?.includes("sleep") && !rec?.noWatch ? " · duerme con el reloj para medir sueño y VFC" : ""}`);
   if (v.tomorrow) lines.push(`Mañana: ${ES_TYPE[v.tomorrow.type] ?? v.tomorrow.type}${v.tomorrow.km ? ` ${v.tomorrow.km} km` : ""}`);
   const ec = s?.effortCheck?.week;
   if (ec && new Date(`${d.date}T00:00:00Z`).getUTCDay() === 1) lines.push(effortLine(ec));

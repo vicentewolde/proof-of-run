@@ -78,10 +78,15 @@ test("recovery: today's signals against his own 30-day normal", async () => {
   const { recovery } = await import("./coach-models.mjs");
   const w = {};
   for (let i = 1; i <= 30; i++) { const d = new Date(Date.UTC(2026, 11, 27 - i)).toISOString().slice(0, 10); w[d] = { rhr: 48, bb: 80, stress: 25 }; }
-  // a normal morning without sleep data: rhr, Body Battery, stress only
-  w["2026-12-27"] = { rhr: 48, bb: 82 };
+  // a normal morning with sleep but no HRV: sleep, rhr, Body Battery, stress
+  w["2026-12-27"] = { rhr: 48, bb: 82, sleepS: 7.5 * 3600 };
   let r = recovery(w, "2026-12-27");
-  assert.equal(r.status, "green"); assert.equal(r.score, 100); assert.deepEqual(r.missing, ["hrv", "sleep"]);
+  assert.equal(r.status, "green"); assert.equal(r.score, 100); assert.deepEqual(r.missing, ["hrv"]);
+  // a night without the watch: no sleep, no HRV; the daytime resting HR and the flat Body Battery do not count against him
+  w["2026-12-27"] = { rhr: 54, bb: 45 };
+  r = recovery(w, "2026-12-27");
+  assert.equal(r.status, "unknown", JSON.stringify(r)); assert.equal(r.noWatch, true);
+  assert.ok(!r.parts.some((p) => p.key === "rhr" || p.key === "bb"));
   // a bad night: 5 h sleep, resting HR +6, Body Battery 45, a stressful day before
   w["2026-12-26"].stress = 45;
   w["2026-12-27"] = { rhr: 54, bb: 45, sleepS: 5 * 3600 };

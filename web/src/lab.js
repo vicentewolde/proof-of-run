@@ -124,7 +124,9 @@ const ES = {
   "Garmin VO2max": "VO2max de Garmin", "in 8 wk": "en 8 sem.", "Garmin's number reads higher; compare how they move.": "El de Garmin suele marcar más alto; compara cómo se mueven.",
   "Both going up: you are getting fitter.": "Los dos suben: estás en mejor forma.", "Both going down: check rest and volume.": "Los dos bajan: revisa descanso y volumen.", "Both steady.": "Los dos estables.",
   "They disagree: Garmin looks at every run's heart rate, VDOT at your pace and races. Give it a few weeks.": "No coinciden: Garmin mira el pulso de cada corrida y el VDOT tu ritmo y tus carreras. Dale unas semanas.",
-  "Adjusted: low recovery, so easy today": "Ajustado: recuperación baja, hoy suave", "Adjusted: recovery so-so, fewer reps": "Ajustado: recuperación regular, menos repeticiones",
+  "Adjusted: low recovery, so easy today": "Ajustado: recuperación baja, hoy suave",
+  "Recovery low: kept as planned, go by feel": "Recuperación baja: se mantiene, hazla por sensaciones",
+  "Recovery came out low{s} this morning, but today's session was already set: it stays, go by feel. It changes only if tomorrow is low too.": "Tu recuperación salió baja{s} esta mañana, pero la sesión de hoy ya estaba fijada: se mantiene, hazla por sensaciones. Solo cambia si mañana también sale baja.", "Adjusted: recovery so-so, fewer reps": "Ajustado: recuperación regular, menos repeticiones",
   "Recovery {s}/100 (sleep, resting HR, Body Battery, stress): hard sessions of the next 2 days became easy.": "Recuperación {s}/100 (sueño, FC en reposo, Body Battery, estrés): las sesiones duras de los próximos 2 días pasaron a suaves.",
   "Recovery {s}/100: a third fewer reps.": "Recuperación {s}/100: un tercio menos de repeticiones.",
   "Last week you ran {r} of {p} km planned: the plan holds the volume instead of piling up.": "La semana pasada corriste {r} de {p} km planificados: el plan mantiene el volumen en vez de acumular.",
@@ -492,6 +494,7 @@ function reasonText(r) {
   if (r.code === "hrv-amber") return t("HRV slightly low: a third fewer reps.");
   if (r.code === "recovery-red") return t("Recovery {s}/100 (sleep, resting HR, Body Battery, stress): hard sessions of the next 2 days became easy.", { s: r.score });
   if (r.code === "recovery-amber") return t("Recovery {s}/100: a third fewer reps.", { s: r.score });
+  if (r.code === "held") return t("Recovery came out low{s} this morning, but today's session was already set: it stays, go by feel. It changes only if tomorrow is low too.", { s: r.score != null ? ` (${r.score}/100)` : "" });
   if (r.code === "check-pain") return t("You reported pain in today's check: today became rest.");
   if (r.code === "check-easy") return t("Today's check (legs, mood, sleep): today became easy.");
   if (r.code === "check-trim") return t("Today's check: a third fewer reps.");
@@ -507,6 +510,7 @@ function sessionCard(pl, d, label) {
     ${d.pace ? `<span class="lab-pace">${pace(d.pace[0])}–${pace(d.pace[1])} /km</span>` : ""}
     ${st.length > 1 || d.type !== "easy" ? `<ul class="lab-steps">${st.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
     ${d.adapted ? `<small class="lab-adapted">${esc(t(ADAPT[d.adapted] ?? d.adapted))}</small>` : ""}
+    ${d.caution && !d.adapted ? `<small class="lab-adapted">${t("Recovery low: kept as planned, go by feel")}</small>` : ""}
     ${d.away ? `<small class="lab-adapted">${t("away")}: ${esc(d.away)}</small>` : ""}
     ${d.steps?.some((x) => x.kind === "strides") ? `<details class="lab-what"><summary>${t("What are strides?")}</summary><p>${t("Short accelerations at the end of an easy run: about 20 seconds each, building up to a fast but relaxed pace (around your 5K pace, never all-out), then walk or jog a minute. They train form and economy without tiring you.")}</p></details>` : ""}
     ${d.gym ? gymCard(d.gym) : ""}

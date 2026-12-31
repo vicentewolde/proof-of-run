@@ -92,7 +92,7 @@ test("the check before a run: pain → rest, heavy legs and a bad night → easy
 });
 
 test("a day already run keeps the session it had that morning: the run landing does not bring back what the adjustment replaced", () => {
-  const prefs = cleanPrefs({}, 6), tue = "2026-12-22", red = state({ readiness: { hrv: { status: "red" }, rhrUp: false } });
+  const prefs = cleanPrefs({}, 6), tue = "2026-12-22", red = state({ readiness: { hrv: { status: "red" }, rhrUp: false, yesterday: { hrvRed: true } } });
   const { plan: morning } = adaptPlan({ prev: null, state: red, profile, prefs, activities: acts, today: tue });
   const was = all(morning).find((d) => d.date === tue);
   assert.equal(was.type, "easy"); assert.equal(was.adapted, "hrv-red");
@@ -104,4 +104,27 @@ test("a day already run keeps the session it had that morning: the run landing d
   assert.equal(kept.type, "easy"); assert.equal(kept.km, was.km); assert.equal(kept.adapted, "hrv-red"); assert.equal(kept.doneKm, 10);
   const view = todayView(adaptPlan({ prev: morning, state: red, profile, prefs, activities: ran, today: tue, planned }).plan, tue);
   assert.equal(view.today.type, "easy");
+});
+
+test("one bad morning does not change today's hard session (he is ready for it): only tomorrow's; two in a row change today", () => {
+  const prefs = cleanPrefs({}, 6), tue = "2026-12-22";
+  const base = all(adaptPlan({ prev: null, state: state({}), profile, prefs, activities: acts, today: tue }).plan);
+  const hard = (d) => ["threshold", "intervals", "marathon"].includes(d.type);
+  const today0 = base.find((d) => d.date === tue);
+  assert.ok(hard(today0), "the fixture has a hard session on " + tue);
+  // one red morning: today keeps its session with a caution note; the reason says it was held
+  const one = adaptPlan({ prev: null, state: state({ readiness: { recovery: { status: "red", score: 40 }, yesterday: { recovery: "green" } } }), profile, prefs, activities: acts, today: tue });
+  const t1 = all(one.plan).find((d) => d.date === tue);
+  assert.equal(t1.type, today0.type); assert.equal(t1.km, today0.km); assert.equal(t1.caution, true); assert.equal(t1.adapted, undefined);
+  assert.ok(one.plan.updated.reasons.some((r) => r.code === "held"));
+  // a second red morning: today becomes easy
+  const two = adaptPlan({ prev: null, state: state({ readiness: { recovery: { status: "red", score: 40 }, yesterday: { recovery: "red" } } }), profile, prefs, activities: acts, today: tue });
+  const t2 = all(two.plan).find((d) => d.date === tue);
+  assert.equal(t2.type, "easy"); assert.equal(t2.adapted, "recovery-red");
+  // a hard session tomorrow changes after one red morning: he learns it a day ahead
+  const mon = "2026-12-21";
+  if (hard(base.find((d) => d.date === tue))) {
+    const t3 = all(adaptPlan({ prev: null, state: state({ readiness: { recovery: { status: "red", score: 40 }, yesterday: {} } }), profile, prefs, activities: acts, today: mon }).plan).find((d) => d.date === tue);
+    assert.equal(t3.type, "easy"); assert.equal(t3.adapted, "recovery-red");
+  }
 });

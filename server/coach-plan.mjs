@@ -322,15 +322,21 @@ export function adaptPlan({ prev, state, profile, prefs, activities, today, plan
   const thisWeek = plan.weeks[0];
   for (const d of thisWeek.days) if (d.date < today && ["threshold", "intervals", "marathon", "long"].includes(d.type) && !(d.doneKm > 0)) why.push({ code: "missed", date: d.date, type: d.type });
 
-  // readiness today: protect the next 2 days
+  // readiness: protect the next 2 days, but not overnight. Today's session was announced last night and he got ready
+  // for it: one bad morning changes only tomorrow (and today gets a note to go by feel); two bad mornings in a row
+  // change today too. His own 10-second check below still changes today at once: that is his call, not a reading.
   // recovery: HRV, sleep, resting HR, Body Battery and stress together (coach-models.mjs recovery())
-  const r = state.readiness ?? {}, hrv = r.hrv?.status, tsb = state.load?.tsb, rec = r.recovery?.status;
+  const r = state.readiness ?? {}, hrv = r.hrv?.status, tsb = state.load?.tsb, rec = r.recovery?.status, y = r.yesterday ?? {};
   const soon = plan.weeks.flatMap((w) => w.days).filter((d) => d.date >= today && d.date <= addDays(today, 1));
   const hardSoon = soon.filter((d) => ["threshold", "intervals", "marathon"].includes(d.type) && !(d.doneKm > 0));
+  const badY = y.hrvRed || y.rhrUp || y.recovery === "red", soSoY = badY || y.recovery === "amber";
+  const held = [];
+  const may = (d, streak) => { if (d.date !== today || streak) return true; d.caution = true; held.push(d); return false; };
   if ((hrv === "red" || r.rhrUp || rec === "red") && hardSoon.length) {
     const code = hrv === "red" ? "hrv-red" : r.rhrUp ? "rhr-up" : "recovery-red";
-    for (const d of hardSoon) Object.assign(d, session("easy", r05(d.km * 0.7), plan.paces), { date: d.date, adapted: code });
-    why.push({ code, ...(code === "recovery-red" ? { score: r.recovery.score } : {}) });
+    let n = 0;
+    for (const d of hardSoon) if (may(d, badY)) { Object.assign(d, session("easy", r05(d.km * 0.7), plan.paces), { date: d.date, adapted: code }); n++; }
+    if (n) why.push({ code, ...(code === "recovery-red" ? { score: r.recovery.score } : {}) });
   } else if (tsb != null && tsb < -30 && hardSoon.length) {
     const d = hardSoon[0];
     Object.assign(d, session("easy", r05(d.km * 0.75), plan.paces), { date: d.date, adapted: "fatigue" });
@@ -339,10 +345,11 @@ export function adaptPlan({ prev, state, profile, prefs, activities, today, plan
     const code = hrv === "amber" ? "hrv-amber" : "recovery-amber";
     for (const d of hardSoon) {
       const rep = d.steps?.find((s) => s.kind === "reps");
-      if (rep && rep.n > 3) { const cut = Math.ceil(rep.n / 3); rep.n -= cut; d.km = r1(d.km - (cut * rep.distM) / 1000); d.adapted = code; }
+      if (rep && rep.n > 3 && may(d, soSoY)) { const cut = Math.ceil(rep.n / 3); rep.n -= cut; d.km = r1(d.km - (cut * rep.distM) / 1000); d.adapted = code; }
     }
     if (hardSoon.some((d) => d.adapted)) why.push({ code, ...(code === "recovery-amber" ? { score: r.recovery.score } : {}) });
   }
+  if (held.length) why.push({ code: "held", score: r.recovery?.score ?? null });
 
   // his 10-second check before today's run (Telegram): pain → no run; heavy legs and more → easy; one bad answer → fewer reps
   const v = r.check?.verdict, td = plan.weeks.flatMap((w) => w.days).find((d) => d.date === today);
