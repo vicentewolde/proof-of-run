@@ -121,6 +121,10 @@ test("one bad morning does not change today's hard session (he is ready for it):
   const two = adaptPlan({ prev: null, state: state({ readiness: { recovery: { status: "red", score: 40 }, yesterday: { recovery: "red" } } }), profile, prefs, activities: acts, today: tue });
   const t2 = all(two.plan).find((d) => d.date === tue);
   assert.equal(t2.type, "easy"); assert.equal(t2.adapted, "recovery-red");
+  // the session it replaced is kept: if he runs it anyway, it is scored as that one
+  assert.equal(t2.orig.type, today0.type); assert.equal(t2.orig.km, today0.km);
+  assert.deepEqual(t2.orig.steps, today0.steps);
+  assert.equal(t1.orig, undefined, "a held day has nothing to keep");
   // a hard session tomorrow changes after one red morning: he learns it a day ahead
   const mon = "2026-12-21";
   if (hard(base.find((d) => d.date === tue))) {

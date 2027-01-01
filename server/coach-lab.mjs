@@ -683,9 +683,19 @@ function athleteLab({ dir, Bad, key, who = null, review = null, fetchImpl = fetc
         avgHr: a.avgHr, maxHr: a.maxHr, cadence: a.cadence ? Math.round(a.cadence) : null, elev: Math.round(a.elevGain ?? 0), te: a.te, load: a.trainingLoad ? Math.round(a.trainingLoad) : null,
         vo2max: a.vo2max, zones: a.zones, race: !!a.race, rpe: x.rpe ?? null, feel: x.feel ?? null, kind: x.kind ?? null, workout: x.workout ?? null, weather: x.weather ?? null, profile: x.profile ?? null };
     };
-    const recent = acts.slice(-7).reverse();
+    // the day counts, not each watch activity: a warm-up saved apart is part of the same day's km
+    const recent = acts.slice(-20).reverse(), lastOne = recent[0];
+    const byDay = new Map();
+    for (const a of recent) {
+      if (a.distM < 300) continue;
+      const d = byDay.get(a.date) ?? byDay.set(a.date, { date: a.date, id: a.id, km: 0, s: 0, hrS: 0, n: 0 }).get(a.date), s = a.movingS ?? a.durS;
+      d.km += a.distM / 1000; d.s += s; d.n++; if (a.avgHr) d.hrS += a.avgHr * s;
+    }
+    const days = [...byDay.values()].map((d) => ({ id: d.id, date: d.date, km: Math.round(d.km * 10) / 10, s: Math.round(d.s), avgHr: d.hrS ? Math.round(d.hrS / d.s) : null, n: d.n }));
+    const lastDay = lastOne ? days.find((d) => d.date === lastOne.date) : null;
     const { plan, view } = planOut();
-    return { last: recent[0] ? out(recent[0]) : null, recent: recent.slice(1).map((a) => ({ id: a.id, date: a.date, km: Math.round(a.distM / 100) / 10, s: Math.round(a.movingS ?? a.durS), avgHr: a.avgHr })),
+    return { last: lastOne ? { ...out(lastOne), ...(lastDay?.n > 1 ? { day: { km: lastDay.km, s: lastDay.s, n: lastDay.n } } : {}) } : null,
+      recent: days.filter((d) => d.date !== lastOne?.date).slice(0, 6),
       today: view?.today ?? null, tomorrow: view?.tomorrow ?? null, week: view ? { plannedKm: view.week.plannedKm, doneKm: view.week.doneKm, phase: view.week.phase } : null,
       weeksToRace: view?.weeksToRace ?? null, race: plan?.race ?? null, paces: plan?.paces ?? null, sync: read(f("sync"), null)?.at ?? null,
       session: latestSession(), checked: read(f("peek"), null)?.at ?? null, recovery: recovery(read(f("wellness"), {}), dayNow()) };
@@ -824,7 +834,8 @@ function athleteLab({ dir, Bad, key, who = null, review = null, fetchImpl = fetc
     const list = Array.isArray(page) ? page : page?.activityList ?? page?.activities ?? [];
     const fresh = list.map(normActivity).filter((r) => r && !known.has(r.id));
     write(f("peek"), { at: new Date(now()).toISOString(), fresh: fresh.length });
-    if (!fresh.length) return { fresh: 0 };
+    // nothing new, but a session re-judged (e.g. as the workout it was) still needs its note: one call, only if missing
+    if (!fresh.length) { reviewPending()?.catch?.(() => {}); return { fresh: 0 }; }
     if (!syncing) syncing = sync(3).finally(() => { syncing = null; });
     await syncing;
     const after = (async () => { await (fitting ?? null); await reviewPending(); })().catch((e) => console.error("lab peek", e.message));

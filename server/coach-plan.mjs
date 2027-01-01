@@ -312,7 +312,7 @@ export function adaptPlan({ prev, state, profile, prefs, activities, today, plan
       const { paces, ...sess } = s, o = oldDays.get(d.date);
       const base = o && o.type === s.type ? o : { date: d.date, ...(d.past ? { past: true } : {}), ...(d.gym ? { gym: d.gym } : {}) };
       const out = { ...base, ...sess, date: d.date, doneKm: d.doneKm };
-      if (!s.adapted) delete out.adapted;
+      if (!s.adapted) { delete out.adapted; delete out.orig; }
       if (!s.pace) delete out.pace;
       return out;
     });
@@ -332,20 +332,23 @@ export function adaptPlan({ prev, state, profile, prefs, activities, today, plan
   const badY = y.hrvRed || y.rhrUp || y.recovery === "red", soSoY = badY || y.recovery === "amber";
   const held = [];
   const may = (d, streak) => { if (d.date !== today || streak) return true; d.caution = true; held.push(d); return false; };
+  // the session as it was before an adjustment: if he runs it anyway, it is scored as that one (sessions.mjs)
+  const keep = (d) => { if (!d.orig) d.orig = structuredClone({ type: d.type, title: d.title, km: d.km, pace: d.pace ?? null, steps: d.steps ?? [] }); };
   if ((hrv === "red" || r.rhrUp || rec === "red") && hardSoon.length) {
     const code = hrv === "red" ? "hrv-red" : r.rhrUp ? "rhr-up" : "recovery-red";
     let n = 0;
-    for (const d of hardSoon) if (may(d, badY)) { Object.assign(d, session("easy", r05(d.km * 0.7), plan.paces), { date: d.date, adapted: code }); n++; }
+    for (const d of hardSoon) if (may(d, badY)) { keep(d); Object.assign(d, session("easy", r05(d.km * 0.7), plan.paces), { date: d.date, adapted: code }); n++; }
     if (n) why.push({ code, ...(code === "recovery-red" ? { score: r.recovery.score } : {}) });
   } else if (tsb != null && tsb < -30 && hardSoon.length) {
     const d = hardSoon[0];
+    keep(d);
     Object.assign(d, session("easy", r05(d.km * 0.75), plan.paces), { date: d.date, adapted: "fatigue" });
     why.push({ code: "fatigue", tsb });
   } else if (hrv === "amber" || rec === "amber") {
     const code = hrv === "amber" ? "hrv-amber" : "recovery-amber";
     for (const d of hardSoon) {
       const rep = d.steps?.find((s) => s.kind === "reps");
-      if (rep && rep.n > 3 && may(d, soSoY)) { const cut = Math.ceil(rep.n / 3); rep.n -= cut; d.km = r1(d.km - (cut * rep.distM) / 1000); d.adapted = code; }
+      if (rep && rep.n > 3 && may(d, soSoY)) { keep(d); const cut = Math.ceil(rep.n / 3); rep.n -= cut; d.km = r1(d.km - (cut * rep.distM) / 1000); d.adapted = code; }
     }
     if (hardSoon.some((d) => d.adapted)) why.push({ code, ...(code === "recovery-amber" ? { score: r.recovery.score } : {}) });
   }
@@ -355,6 +358,7 @@ export function adaptPlan({ prev, state, profile, prefs, activities, today, plan
   const v = r.check?.verdict, td = plan.weeks.flatMap((w) => w.days).find((d) => d.date === today);
   if (v && v.level !== "go" && td && td.type !== "rest" && td.type !== "race" && !(td.doneKm > 0)) {
     const hard = ["threshold", "intervals", "marathon"].includes(td.type);
+    if (hard || td.type === "long") keep(td);
     if (v.level === "stop") { Object.assign(td, session("rest", 0, plan.paces), { date: td.date, adapted: "check-pain" }); delete td.pace; delete td.gym; }
     else if (v.level === "easy" && hard) Object.assign(td, session("easy", r05(td.km * 0.8), plan.paces), { date: td.date, adapted: "check-easy" });
     else if (v.level === "easy" && td.type === "long") Object.assign(td, session("long", r05(td.km * 0.8), plan.paces), { date: td.date, adapted: "check-easy" });
@@ -363,6 +367,7 @@ export function adaptPlan({ prev, state, profile, prefs, activities, today, plan
       if (rep && rep.n > 2) { const cut = Math.ceil(rep.n / 3); rep.n -= cut; td.km = r1(td.km - (cut * rep.distM) / 1000); td.adapted = "check-trim"; }
     }
     if (td.adapted?.startsWith("check-")) why.push({ code: td.adapted, why: v.why });
+    if (!td.adapted) delete td.orig;
   }
 
   // what changed in the next 14 days vs the stored plan

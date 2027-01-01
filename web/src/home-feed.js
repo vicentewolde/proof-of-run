@@ -40,7 +40,9 @@ const ES = {
   "excellent": "Excelente", "good": "Bien", "fair": "Regular", "poor": "Por mejorar",
   "Reps": "Series", "Rep length": "Largo de series", "Even reps": "Series parejas", "Warm-up & cool-down": "Calentamiento y enfriamiento", "Aerobic drift": "Deriva aeróbica",
   "warmup": "Calentamiento", "set": "Serie", "cooldown": "Enfriamiento", "run": "Corrida",
-  "faster": "más rápido", "slower": "más lento", "target": "objetivo", "{n} activities, one session": "{n} actividades, una sesión",
+  "faster": "más rápido", "slower": "más lento", "target": "objetivo", "{n} activities, one session": "{n} actividades, una sesión", "Day total": "Total del día", "{n} activities": "{n} actividades",
+  "The plan had eased this day to an easy run; you ran the original session, so it is scored as that one.": "El plan había cambiado este día a un rodaje suave; hiciste la sesión original, así que se evalúa como esa.",
+  "You ran a workout on an easy day: scored as the plan's {w} session.": "Hiciste series en un día suave: se evalúa como la sesión {w} de tu plan.",
   "AI coach": "Coach IA", "The coach is reviewing your session…": "El coach está revisando tu sesión…", "Reading your watch data…": "Leyendo los datos del reloj…",
   "Planned for {d}, done this day": "Planificada para el {d}, hecha este día", "Refresh": "Actualizar", "Looking for new runs in Garmin…": "Buscando corridas nuevas en Garmin…",
   "New run from Garmin": "Corrida nueva desde Garmin", "Up to date with Garmin": "Al día con Garmin", "Garmin is not answering right now. Try again in a minute.": "Garmin no responde ahora. Intenta en un minuto.",
@@ -169,7 +171,9 @@ function sessionCard(e) {
   const runs = e.runs.map((r) => `<span class="ss-run"><b>${t(r.role)}</b> ${num(r.km)} km · ${pace(r.paceS)} /km</span>`).join("");
   const repRow = e.reps?.length ? `<div class="ss-reps">${e.reps.map((r, i) => `<span><small>${i + 1}</small>${pace(r.paceS)}</span>`).join("")}</div>` : "";
   const parts = (e.parts ?? []).map((x) => `<div class="ss-part"><span>${t(PART[x.key] ?? x.key)}</span><span class="ss-bar"><i class="ss-${x.score >= 90 ? "excellent" : x.score >= 75 ? "good" : x.score >= 60 ? "fair" : "poor"}" style="width:${x.score}%"></i></span><b>${x.score}</b><small>${esc(partDetail(x))}</small></div>`).join("");
-  const moved = e.movedFrom ? `<p class="hint">${esc(t("Planned for {d}, done this day", { d: dayLabel(e.movedFrom) }))}</p>` : "";
+  const moved = e.movedFrom ? `<p class="hint">${esc(t("Planned for {d}, done this day", { d: dayLabel(e.movedFrom) }))}</p>`
+    : e.ranOriginal ? `<p class="hint">${esc(t("The plan had eased this day to an easy run; you ran the original session, so it is scored as that one."))}</p>`
+    : e.likeDate ? `<p class="hint">${esc(t("You ran a workout on an easy day: scored as the plan's {w} session.", { w: want || t(p.title ?? p.type) }))}</p>` : "";
   const review = e.review ? `<div class="ss-review"><span class="field-l">${t("AI coach")}</span><p>${esc(e.review)}</p></div>`
     : e.partial ? `<p class="hint">${t("Reading your watch data…")}</p>` : e.score != null ? `<p class="hint">${t("The coach is reviewing your session…")}</p>` : "";
   return `<article class="td ss">
@@ -253,13 +257,21 @@ function garminRun(h) {
       <div><b>${clock(r.s)}</b><span>${t("Time")}</span></div>
       <div><b>${pace(r.paceS)}</b><span>/km</span></div>
     </div>
+    ${r.day ? `<p class="lr-day">${t("Day total")}: <b>${num(r.day.km)} km</b> · ${clock(r.day.s)} · ${t("{n} activities", { n: r.day.n })}</p>` : ""}
+    ${r.workout?.reps?.length ? `<p class="lr-day">${t("Reps")}: <b>${r.workout.reps.length} × ${repDist(r.workout.reps)}</b> · ${r.workout.reps.map((x) => pace(x.paceS ?? x.timeS / (x.distM / 1000))).join(" · ")} /km</p>` : ""}
     ${elevSvg(r.profile)}
     <dl class="lr-facts">${facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join("")}</dl>
     ${zonesBar(r.zones)}
     <div class="lr-foot"><span class="hint">${t("From your Garmin")}${h.sync ? ` · ${esc(ago(Date.parse(h.sync)))}` : ""} <span id="homeSyncNote" aria-live="polite"></span></span><button type="button" class="btn sm" data-home-refresh="1">↻ ${t("Refresh")}</button><a class="btn link" href="https://connect.garmin.com/modern/activity/${encodeURIComponent(r.id)}" target="_blank" rel="noopener">${t("Open in Garmin Connect ↗")}</a></div>
-    ${before.length ? `<div class="lr-before"><div class="field-l">${t("Before")}</div>${before.map((x) => `<div class="lr-row"><span>${esc(dayLabel(x.date))}</span><b>${num(x.km)} km</b><span>${clock(x.s)}</span><span>${pace(x.s / x.km)} /km</span>${x.avgHr ? `<span class="hint">${x.avgHr} ppm</span>` : "<span></span>"}</div>`).join("")}</div>` : ""}
+    ${before.length ? `<div class="lr-before"><div class="field-l">${t("Before")}</div>${before.map((x) => `<div class="lr-row"><span>${esc(dayLabel(x.date))}</span><b>${num(x.km)} km${x.n > 1 ? `<small> · ${x.n}</small>` : ""}</b><span>${clock(x.s)}</span><span>${pace(x.s / x.km)} /km</span>${x.avgHr ? `<span class="hint">${x.avgHr} ppm</span>` : "<span></span>"}</div>`).join("")}</div>` : ""}
     ${reportBtn()}
   </article>`;
+}
+// the reps' typical length, rounded the way a runner says it: 1600 m, 400 m, 1 km
+function repDist(reps) {
+  const m = [...reps.map((x) => x.distM)].sort((a, b) => a - b)[Math.floor(reps.length / 2)];
+  const r = m >= 1000 ? Math.round(m / 100) * 100 : Math.round(m / 50) * 50;
+  return r >= 1000 && r % 1000 === 0 ? `${r / 1000} km` : `${r} m`;
 }
 function plainRun(p) {
   const runs = p.activities.filter((a) => a.m >= 500);

@@ -5,7 +5,9 @@
 //   is kept in lab/planned.json from the moment it is today or ahead; it freezes once he has run that day.
 // sessionsFor(): one entry per day from `from` to `to`: { date, status, planned, km, runs: [{ role }], parts, score }.
 //   status: done | missed | pending (today, not yet) | extra (ran on a rest day / no plan) | moved (the session was run
-//   another day close by: then that day carries it, with movedFrom).
+//   another day close by: then that day carries it, with movedFrom). A workout on a day planned easy is judged as the
+//   key session it was: the day's own one before the morning eased it (ranOriginal), or the plan's key session whose
+//   reps look like his (likeDate).
 // Score parts (each 0–100, weighted by the session's type; a part without data is left out and the rest re-weighted):
 //   volume (km vs plan), reps (how many), repDist (their length), pace (vs the plan's pace range), consistency (the
 //   spread of the rep paces), warmCool (warm-up + cool-down km), decoupling (long run: Pa:HR from the FIT file).
@@ -29,7 +31,7 @@ export function planSnapshot(prev, plan, activities, today) {
   for (const w of plan?.weeks ?? []) for (const d of w.days) {
     if (d.date < today || d.past) continue;
     if (ran.has(d.date) && out[d.date]) continue;
-    out[d.date] = { type: d.type, title: d.title, km: d.km ?? 0, pace: d.pace ?? null, steps: d.steps ?? [], paces: plan.paces ?? null, ...(d.adapted ? { adapted: d.adapted } : {}) };
+    out[d.date] = { type: d.type, title: d.title, km: d.km ?? 0, pace: d.pace ?? null, steps: d.steps ?? [], paces: plan.paces ?? null, ...(d.adapted ? { adapted: d.adapted } : {}), ...(d.adapted && d.orig ? { orig: d.orig } : {}) };
   }
   const cut = ymd(Date.parse(today) - 120 * DAY);
   for (const k of Object.keys(out)) if (k < cut) delete out[k];
@@ -129,7 +131,11 @@ export function evaluate(p, runs, fit = {}) {
     if (wPlan + cPlan > 0 && setRun) {
       let w = runs.filter((a) => roles.get(a.id) === "warmup").reduce((a, r) => a + r.distM / 1000, 0);
       let c = runs.filter((a) => roles.get(a.id) === "cooldown").reduce((a, r) => a + r.distM / 1000, 0);
-      if (runs.length === 1 && reps?.length) { const left = km - reps.reduce((a, r) => a + r.distM, 0) / 1000; w = c = Math.max(0, left) / 2; }
+      // what the set's own activity ran around the reps goes to the side that has no activity of its own (both: half each)
+      if (reps?.length) {
+        const left = Math.max(0, setRun.distM - reps.reduce((a, r) => a + r.distM, 0)) / 1000;
+        if (!w && !c) w = c = left / 2; else if (!c) c = left; else if (!w) w = left;
+      }
       const sc = ((wPlan ? Math.min(1, w / wPlan) : 1) + (cPlan ? Math.min(1, c / cPlan) : 1)) / 2;
       add("warmCool", lin(sc, 0.4, 0, 0.9, 100), { done: [r1(w), r1(c)], target: [wPlan, cPlan] });
     }
@@ -169,23 +175,67 @@ export function sessionsFor({ planned = {}, activities = [], fit = {}, from, to,
     if (!p || p.type === "rest") continue;
     out.set(d, { date: d, status: d < today ? "missed" : d === today ? "pending" : "planned", planned: { type: p.type, title: p.title, km: p.km, pace: p.pace ?? null, steps: p.steps ?? [] }, km: 0, runs: [], parts: [], score: d < today ? 0 : null });
   }
-  // a key session run a day or two off: a workout on a day planned easy/rest, next to a key day left empty
+  // a workout on a day planned easy/rest/nothing is judged as the key session it was, not as an easy run:
+  //   1. the day's own session before the morning's adjustment eased it (he ran what he had got ready for);
+  //   2. a key session planned a day or two off and left empty (moved);
+  //   3. else the key session of the plan (±21 days) whose reps look most like his, at that day's paces.
   for (const d of days) {
     const e = out.get(d);
     if (!e || !e.runs.length || (e.planned && QUALITY.has(e.planned.type))) continue;
-    const isWorkout = (byDate.get(d) ?? []).some((a) => WORKOUT_KINDS.test(fitOf(fit, a)?.kind ?? ""));
+    const dayRuns = byDate.get(d) ?? [];
+    const isWorkout = dayRuns.some((a) => WORKOUT_KINDS.test(fitOf(fit, a)?.kind ?? ""));
     if (!isWorkout) continue;
+    const mine = planned[d];
+    if (mine?.orig && QUALITY.has(mine.orig.type)) {
+      const r = evaluate({ ...mine.orig, paces: mine.orig.paces ?? mine.paces }, dayRuns, fit);
+      if (r) { out.set(d, { date: d, ...r, ranOriginal: true, eased: mine.adapted ?? true }); continue; }
+    }
+    let done = false;
     for (const k of [-1, 1, -2, 2]) {
       const o = ymd(Date.parse(d) + k * DAY), oe = out.get(o), p = planned[o];
       if (!p || !QUALITY.has(p.type) || (oe && oe.runs.length) || o > today) continue;
-      const moved = evaluate(p, byDate.get(d), fit);
+      const moved = evaluate(p, dayRuns, fit);
       if (!moved) break;
       out.set(d, { date: d, ...moved, movedFrom: o });
       if (oe) out.set(o, { ...oe, status: "moved", movedTo: d, score: null });
+      done = true;
       break;
     }
+    if (done) continue;
+    const like = likeSession(planned, d, dayRuns, fit);
+    if (like) { const r = evaluate(like.p, dayRuns, fit); if (r) out.set(d, { date: d, ...r, likeDate: like.date, ...(e.planned ? { insteadOf: e.planned } : {}) }); }
   }
   return days.map((d) => out.get(d)).filter(Boolean);
+}
+
+/**
+ * The plan's key session (±21 days of `d`, nearest first) whose rep step matches the reps his watch read that day: the
+ * same rep length (±20 %) and about the same count (±2). Its paces are that day's, so the target is his fitness then.
+ * → { date, p } or null.
+ */
+export function likeSession(planned, d, runs, fit) {
+  const sets = runs.map((a) => fitOf(fit, a)?.workout?.reps).filter((r) => r?.length);
+  if (!sets.length) return null;
+  const paces = planned[d]?.paces ?? null;
+  let best = null;
+  for (const [date, p] of Object.entries(planned)) {
+    const gap = Math.abs(Date.parse(date) - Date.parse(d)) / DAY;
+    if (!QUALITY.has(p?.type) || gap > 21) continue;
+    const rep = p.steps?.find((s) => s.kind === "reps");
+    if (!rep) continue;
+    for (const reps of sets) {
+      const md = median(reps.map((r) => r.distM)), n = reps.filter((r) => r.distM >= 0.5 * rep.distM && r.distM <= 1.5 * rep.distM).length;
+      const off = Math.abs(md - rep.distM) / rep.distM;
+      if (off > 0.2 || Math.abs(n - rep.n) > 2) continue;
+      const cost = off + Math.abs(n - rep.n) * 0.1 + gap * 0.01;
+      if (!best || cost < best.cost) best = { cost, date, p };
+    }
+  }
+  if (!best) return null;
+  const rep = best.p.steps.find((s) => s.kind === "reps"), at = paces?.[rep.pace];
+  const p = { ...best.p, ...(paces ? { paces } : {}), ...(at ? { pace: [r0(at - 3), r0(at + 3)] } : {}) };
+  delete p.orig; delete p.adapted;
+  return { date: best.date, p };
 }
 
 /** A week (or any span) in one line: sessions planned, done, missed, and the mean score of the scored ones. */
